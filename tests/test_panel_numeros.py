@@ -66,6 +66,8 @@ else:
 from apps.master_dueno.main import AppDueno  # noqa: E402
 
 app = AppDueno()
+# La ventanita de "¿costo o ganancia?" se prueba en test_ajuste_masivo.py.
+app._elegir_que_se_ajusta = lambda *a: "ganancia"
 app.update()
 
 

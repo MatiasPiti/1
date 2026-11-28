@@ -951,6 +951,16 @@ producto. Lleva tres columnas nuevas que la carga masiva de siempre ignora: `Rub
   dejaría a Leo sin panel el día que la PC del local falle, que es exactamente el escenario para el
   que existe (misma lógica que `USB_Caja`).
 
+- **La edición masiva pregunta: ¿costo o ganancia?** (28/11/2026, pedido de Matías). Desde que la
+  lista del sistema viejo trae costo y % de ganancia, subir solo la venta dejaba esos dos números
+  mintiendo. Al apretar "Aplicar %" / "Aplicar $" sale una ventanita (flechas + Enter, Esc cancela,
+  arriba "Precio de costo"): **costo** sube el costo (y el sin IVA en la misma proporción) y la venta
+  igual que el costo; **ganancia** deja el costo y recalcula el %. Se usa la ganancia REAL (venta /
+  costo), no el % guardado, que puede estar atrasado. Sin costo cargado se ajusta la venta y el cartel
+  lo dice. El redondeo a la centena sigue igual, así que la ganancia "que queda igual" sube un poco.
+  La app del celular no manda `sobre` y sigue tocando solo la venta. **`sobre` es un argumento nuevo:
+  con el StockService viejo en el local, el Dueño Remoto da error al aplicar** — primero el local.
+  En Precios, la lista de coincidencias muestra también el precio de costo ("—" si no hay).
 - **Decisiones de la auditoría del 13/11/2026** (cada una con su prueba; el porqué largo está en
   el código):
   - **Un cobro en curso ignora el siguiente, y el carrito se vacía en un `finally`**

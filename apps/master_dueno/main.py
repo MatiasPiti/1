@@ -25,6 +25,7 @@ from pos_core.db import preparar_base
 from pos_core import arranque
 from pos_core.dueno_backend import LocalBackend, RemoteError
 from pos_core.precios import leer_numero
+from pos_core import bulk_edit as bulk_edit_core
 from pos_core import arca
 from apps.theme import (aplicar_tema, estriar_treeview, tag_fila,
                          habilitar_copiar_pegar_global, ajustar_ventana, MarcoDesplazable,
@@ -435,13 +436,13 @@ class AppDueno(tk.Tk):
         # --- lista de coincidencias (solo aparece si hay varias) ---
         self.marco_candidatos = ttk.Frame(caja)
         self.tree_candidatos = ttk.Treeview(
-            self.marco_candidatos, columns=("codigo", "nombre", "precio"),
+            self.marco_candidatos, columns=("codigo", "nombre", "precio", "costo"),
             show="headings", height=5)
-        for col, txt, ancho in (("codigo", "Código", 130), ("nombre", "Nombre", 420),
-                                 ("precio", "Precio actual", 120)):
+        for col, txt, ancho in (("codigo", "Código", 130), ("nombre", "Nombre", 360),
+                                 ("precio", "Precio venta", 120), ("costo", "Precio costo", 120)):
             self.tree_candidatos.heading(col, text=txt)
             self.tree_candidatos.column(col, width=ancho,
-                                         anchor="e" if col == "precio" else "w")
+                                         anchor="e" if col in ("precio", "costo") else "w")
         estriar_treeview(self.tree_candidatos)
         self.tree_candidatos.pack(fill="x")
         agregar_scroll_vertical(self.tree_candidatos)
@@ -523,7 +524,10 @@ class AppDueno(tk.Tk):
         for i, p in enumerate(candidatos):
             self.tree_candidatos.insert(
                 "", "end", iid=p["codigo"],
-                values=(p["codigo"], p["nombre"], f"${(p.get('precio_venta') or 0):.2f}"),
+                values=(p["codigo"], p["nombre"], f"${(p.get('precio_venta') or 0):.2f}",
+                        # Sin costo cargado va una raya, no "$0.00": un 0 parece
+                        # un dato real (misma convención que los campos de abajo).
+                        f"${float(p['precio_compra']):.2f}" if p.get("precio_compra") else "—"),
                 tags=(tag_fila(i),))
         self.marco_candidatos.pack(fill="x", pady=(0, 8))
 
@@ -1053,6 +1057,84 @@ class AppDueno(tk.Tk):
             esperados[codigo] = dato[1]
         return esperados
 
+    # Las dos opciones de la ventanita de "¿qué se ajusta?", en el orden en que
+    # aparecen. El texto dice qué le pasa a cada número, que es lo que el
+    # dueño tiene que poder decidir sin saber cómo se guarda.
+    OPCIONES_AJUSTE = (
+        (bulk_edit_core.SOBRE_COSTO,
+         "Precio de costo  —  subió el proveedor: sube el costo y el precio de venta, "
+         "la ganancia queda igual"),
+        (bulk_edit_core.SOBRE_GANANCIA,
+         "Ganancia  —  el costo queda igual: sube el precio de venta y la ganancia"),
+    )
+
+    def _elegir_que_se_ajusta(self, ajuste_texto: str):
+        """Ventanita que pregunta si el ajuste va al costo o a la ganancia.
+
+        Se maneja con teclado: flechas para elegir, Enter para confirmar,
+        Escape para no hacer nada. Devuelve SOBRE_COSTO, SOBRE_GANANCIA o
+        None si se canceló (y entonces no se toca ningún precio).
+        """
+        ventana = tk.Toplevel(self)
+        ventana.title("¿Qué se ajusta?")
+        ventana.transient(self)
+        ventana.resizable(False, False)
+        marco = ttk.Frame(ventana, padding=14)
+        marco.pack(fill="both", expand=True)
+        ttk.Label(marco, text=f"¿A qué le aplicás {ajuste_texto}?",
+                  style="Header.TLabel").pack(anchor="w", pady=(0, 8))
+        lista = tk.Listbox(marco, height=len(self.OPCIONES_AJUSTE), width=92,
+                           font=("Segoe UI", 11), activestyle="none",
+                           exportselection=False)
+        for _, texto in self.OPCIONES_AJUSTE:
+            lista.insert("end", texto)
+        lista.pack(fill="x")
+        lista.selection_set(0)
+        lista.activate(0)
+        ttk.Label(marco, text="Flechas para elegir  ·  Enter para confirmar  ·  Esc para cancelar",
+                  style="Muted.TLabel").pack(anchor="w", pady=(8, 0))
+
+        elegido = {"valor": None}
+
+        def mover(paso):
+            actual = (lista.curselection() or (0,))[0]
+            nuevo = max(0, min(lista.size() - 1, actual + paso))
+            lista.selection_clear(0, "end")
+            lista.selection_set(nuevo)
+            lista.activate(nuevo)
+            return "break"
+
+        def confirmar(event=None):
+            sel = lista.curselection()
+            if sel:
+                elegido["valor"] = self.OPCIONES_AJUSTE[sel[0]][0]
+            ventana.destroy()
+            return "break"
+
+        def cancelar(event=None):
+            ventana.destroy()
+            return "break"
+
+        lista.bind("<Up>", lambda e: mover(-1))
+        lista.bind("<Down>", lambda e: mover(1))
+        lista.bind("<Return>", confirmar)
+        lista.bind("<KP_Enter>", confirmar)
+        lista.bind("<Double-1>", confirmar)
+        ventana.bind("<Escape>", cancelar)
+        ventana.protocol("WM_DELETE_WINDOW", cancelar)
+
+        ventana.update_idletasks()
+        x = self.winfo_rootx() + max(0, (self.winfo_width() - ventana.winfo_reqwidth()) // 2)
+        y = self.winfo_rooty() + max(0, (self.winfo_height() - ventana.winfo_reqheight()) // 3)
+        ventana.geometry(f"+{x}+{y}")
+        try:
+            ventana.grab_set()
+        except tk.TclError:
+            pass    # sin grab la ventana anda igual; no puede trabar el Panel
+        lista.focus_force()
+        self.wait_window(ventana)
+        return elegido["valor"]
+
     def _aplicar_bulk(self, codigos, **ajuste):
         """Aplica el ajuste mandando, con cada código, el precio que el dueño
         está VIENDO en la grilla.
@@ -1065,10 +1147,17 @@ class AppDueno(tk.Tk):
         el aumento OTRA VEZ a lo que ya había subido. La app del celular ya
         trabajaba así; el Panel no.
         """
+        if ajuste.get("porcentaje") is not None:
+            ajuste_texto = f"el {ajuste['porcentaje']:+g} %".replace(".", ",")
+        else:
+            ajuste_texto = f"los ${ajuste['monto_fijo']:+.2f}"
+        sobre = self._elegir_que_se_ajusta(f"{ajuste_texto} a {len(codigos)} productos")
+        if sobre is None:
+            return      # canceló: no se toca nada
         try:
             resultados = self.backend.bulk_edit.aplicar_ajuste_masivo(
                 codigos, usuario=USUARIO, origen=ORIGEN,
-                esperados=self._precios_en_pantalla(codigos), **ajuste)
+                esperados=self._precios_en_pantalla(codigos), sobre=sobre, **ajuste)
         except Exception as e:
             # No se refresca la grilla a propósito: mientras muestre los
             # precios de ANTES, repetir no puede sumar el aumento dos veces.
@@ -1084,7 +1173,17 @@ class AppDueno(tk.Tk):
     def _mostrar_resultado_bulk(self, resultados):
         ok = [r for r in resultados if r["ok"]]
         fallidos = [r for r in resultados if not r["ok"]]
-        detalle = "\n".join(f"{r['codigo']}: ${r['precio_anterior']:.2f} -> ${r['precio_nuevo']:.2f}" for r in ok)
+        def _linea(r):
+            linea = f"{r['codigo']}: venta ${r['precio_anterior']:.2f} -> ${r['precio_nuevo']:.2f}"
+            if r.get("costo_nuevo") and r.get("costo_anterior") != r.get("costo_nuevo"):
+                linea += f"  (costo ${r['costo_anterior']:.2f} -> ${r['costo_nuevo']:.2f})"
+            return linea
+        detalle = "\n".join(_linea(r) for r in ok)
+        sin_costo = sum(1 for r in ok if r.get("nota"))
+        if sin_costo:
+            # Que se note: el dueño eligió "costo" y a estos no había costo que subirles.
+            detalle = (f"{sin_costo} no tenían precio de costo cargado: a esos se les "
+                       f"ajustó el precio de venta.\n\n" + detalle)
         for r in ok:
             if r["codigo"] in self.filtro_nombres:
                 nombre, _ = self.filtro_nombres[r["codigo"]]
