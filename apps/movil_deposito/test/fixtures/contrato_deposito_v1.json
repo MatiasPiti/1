@@ -1,0 +1,612 @@
+{
+ "descripcion": "Ejemplos REALES de cada respuesta de la API del depósito (services/api_celular.py, rutas /api/deposito/...). Lo escribe tests/test_contrato_deposito.py --escribir; lo leen esa prueba y test/contrato_test.dart. No se edita a mano.",
+ "ejemplos": {
+  "cambios": {
+   "respuestas": [
+    {
+     "cambios": [],
+     "hay_mas": false,
+     "reiniciado": false,
+     "resumen": {
+      "bajaron": 0,
+      "subieron": 0,
+      "total": 0
+     },
+     "ultimo_id": 0
+    },
+    {
+     "cambios": [
+      {
+       "antes": 3000.0,
+       "codigo": "7790008",
+       "despues": 3300.0,
+       "diferencia": 300.0,
+       "fecha_hora": "2026-11-28T23:27:32.157",
+       "id": 1,
+       "nombre": "Fideos Guisero 500g",
+       "porcentaje": 10.0,
+       "subio": true
+      },
+      {
+       "antes": 1000.0,
+       "codigo": "7790004",
+       "despues": 900.0,
+       "diferencia": -100.0,
+       "fecha_hora": "2026-11-28T23:27:32.164",
+       "id": 2,
+       "nombre": "Alfajor Triple",
+       "porcentaje": -10.0,
+       "subio": false
+      }
+     ],
+     "hay_mas": false,
+     "reiniciado": false,
+     "resumen": {
+      "bajaron": 1,
+      "subieron": 1,
+      "total": 2
+     },
+     "ultimo_id": 2
+    },
+    {
+     "cambios": [],
+     "hay_mas": false,
+     "reiniciado": true,
+     "resumen": {
+      "bajaron": 0,
+      "subieron": 0,
+      "total": 0
+     },
+     "ultimo_id": 2
+    }
+   ],
+   "status": 200
+  },
+  "catalogo": {
+   "respuestas": [
+    [
+     {
+      "codigo": "7790004",
+      "en_depositos": 0,
+      "nombre": "Alfajor Triple",
+      "precio_venta": 1000.0,
+      "stock_local": 12
+     },
+     {
+      "codigo": "7790007",
+      "en_depositos": 0,
+      "nombre": "Bolsa de regalo",
+      "precio_venta": 0.0,
+      "stock_local": 0
+     },
+     {
+      "codigo": "7790002",
+      "en_depositos": 6,
+      "nombre": "Café Molido 500g",
+      "precio_venta": 4300.0,
+      "stock_local": 28
+     },
+     {
+      "codigo": "7790009",
+      "en_depositos": 0,
+      "nombre": "Chicle de menta",
+      "precio_venta": 300.0,
+      "stock_local": 25
+     },
+     {
+      "codigo": "7790003",
+      "en_depositos": 0,
+      "nombre": "Coca Cola 2,25 L",
+      "precio_venta": 2500.0,
+      "stock_local": 0
+     },
+     {
+      "codigo": "7790005",
+      "en_depositos": 0,
+      "nombre": "Galletitas 50%_off",
+      "precio_venta": 900.0,
+      "stock_local": 100
+     },
+     {
+      "codigo": "7799001",
+      "en_depositos": 48,
+      "nombre": "Galletitas del depósito",
+      "precio_venta": 1350.0,
+      "stock_local": 0
+     },
+     {
+      "codigo": "7790001",
+      "en_depositos": 20,
+      "nombre": "Yerba Mate 1kg",
+      "precio_venta": 3500.0,
+      "stock_local": 48
+     }
+    ]
+   ],
+   "status": 200
+  },
+  "deposito": {
+   "respuestas": [
+    {
+     "activo": true,
+     "actualizado_en": "2026-11-28T23:27:31.941",
+     "creado_en": "2026-11-28T23:27:31.895",
+     "id": 1,
+     "lista": [
+      {
+       "activo": true,
+       "actualizado_en": "2026-11-28T23:27:31.919",
+       "cantidad": 6,
+       "codigo": "7790002",
+       "nombre": "Café Molido 500g",
+       "precio_venta": 4300.0,
+       "stock_local": 28
+      },
+      {
+       "activo": true,
+       "actualizado_en": "2026-11-28T23:27:31.941",
+       "cantidad": 10,
+       "codigo": "7790001",
+       "nombre": "Yerba Mate 1kg",
+       "precio_venta": 3500.0,
+       "stock_local": 48
+      }
+     ],
+     "nombre": "Galpón Norte",
+     "productos": 2,
+     "productos_con_stock": 2,
+     "unidades": 16
+    }
+   ],
+   "status": 200
+  },
+  "deposito_resumen": {
+   "respuestas": [
+    {
+     "activo": true,
+     "actualizado_en": "2026-11-28T23:27:31.895",
+     "creado_en": "2026-11-28T23:27:31.895",
+     "id": 1,
+     "nombre": "Galpón Norte",
+     "productos": 0,
+     "productos_con_stock": 0,
+     "repetida": false,
+     "unidades": 0
+    },
+    {
+     "activo": true,
+     "actualizado_en": "2026-11-28T23:27:31.900",
+     "creado_en": "2026-11-28T23:27:31.900",
+     "id": 2,
+     "nombre": "Depósito Sur",
+     "productos": 0,
+     "productos_con_stock": 0,
+     "repetida": false,
+     "unidades": 0
+    },
+    {
+     "activo": true,
+     "actualizado_en": "2026-11-28T23:27:31.904",
+     "creado_en": "2026-11-28T23:27:31.900",
+     "id": 2,
+     "nombre": "Depósito Sur (ruta 33)",
+     "productos": 0,
+     "productos_con_stock": 0,
+     "repetida": false,
+     "unidades": 0
+    }
+   ],
+   "status": 200
+  },
+  "depositos": {
+   "respuestas": [
+    [],
+    [
+     {
+      "activo": true,
+      "actualizado_en": "2026-11-28T23:27:31.945",
+      "creado_en": "2026-11-28T23:27:31.900",
+      "id": 2,
+      "nombre": "Depósito Sur (ruta 33)",
+      "productos": 2,
+      "productos_con_stock": 2,
+      "unidades": 58
+     },
+     {
+      "activo": true,
+      "actualizado_en": "2026-11-28T23:27:31.941",
+      "creado_en": "2026-11-28T23:27:31.895",
+      "id": 1,
+      "nombre": "Galpón Norte",
+      "productos": 2,
+      "productos_con_stock": 2,
+      "unidades": 16
+     }
+    ]
+   ],
+   "status": 200
+  },
+  "error": {
+   "respuestas": [
+    {
+     "codigo": "pin_incorrecto",
+     "detail": "PIN incorrecto."
+    },
+    {
+     "codigo": "sesion_invalida",
+     "detail": "Sesión vencida o inválida. Ingresá el PIN de nuevo."
+    },
+    {
+     "codigo": "deposito_existe",
+     "detail": "Ya hay un depósito que se llama «galpon norte»."
+    },
+    {
+     "actual": 24,
+     "codigo": "cantidad_cambio",
+     "detail": "La cantidad de «Yerba Mate 1kg» en «Galpón Norte» cambió mientras tanto: era 1, ahora es 24. Revisala de nuevo."
+    },
+    {
+     "codigo": "stock_insuficiente",
+     "detail": "En «Galpón Norte» hay 6 de «Café Molido 500g»: no se pueden sacar 50.",
+     "disponible": 6
+    },
+    {
+     "codigo": "no_existe",
+     "detail": "Producto con código 'NO-EXISTE' no existe o está inactivo"
+    },
+    {
+     "campo": "cantidad",
+     "codigo": "dato_invalido",
+     "detail": "Dato inválido en «cantidad»: tiene que ser un número entero"
+    },
+    {
+     "codigo": "producto_existe",
+     "detail": "Ya hay un producto con el código 7790001: «Yerba Mate 1kg».",
+     "producto": {
+      "activo": true,
+      "codigo": "7790001",
+      "nombre": "Yerba Mate 1kg",
+      "por_deposito": [
+       {
+        "cantidad": 10,
+        "id": 2,
+        "nombre": "Depósito Sur (ruta 33)"
+       },
+       {
+        "cantidad": 10,
+        "id": 1,
+        "nombre": "Galpón Norte"
+       }
+      ],
+      "precio_venta": 3500.0,
+      "stock_local": 48,
+      "total_depositos": 20
+     }
+    },
+    {
+     "codigo": "deposito_no_existe",
+     "detail": "Ese depósito no existe: lo eliminaron desde otro celular."
+    },
+    {
+     "codigo": "deposito_con_mercaderia",
+     "detail": "«Galpón Norte» todavía tiene 16 unidades de 2 productos: pasalas a otro depósito o al local antes de eliminarlo.",
+     "productos": 2,
+     "unidades": 16
+    },
+    {
+     "codigo": "acceso_quitado",
+     "detail": "A este celular le quitaron el acceso al depósito. Si es un error, hablá con Leo."
+    }
+   ],
+   "status": 401
+  },
+  "estado": {
+   "respuestas": [
+    {
+     "detalle": "Todavía no hay PIN para el celular del depósito: lo define Leo en la PC del local (menú Inicio > Otter > «Otter - PIN del depósito»).",
+     "disponible": false,
+     "motivo": "pin_no_definido"
+    },
+    {
+     "detalle": "",
+     "disponible": true,
+     "motivo": null
+    },
+    {
+     "detalle": "A este celular le quitaron el acceso al depósito. Si es un error, hablá con Leo.",
+     "disponible": false,
+     "motivo": "acceso_quitado"
+    }
+   ],
+   "status": 200
+  },
+  "historial": {
+   "respuestas": [
+    [
+     {
+      "antes": 1000.0,
+      "codigo": "7790004",
+      "despues": 900.0,
+      "diferencia": -100.0,
+      "fecha_hora": "2026-11-28T23:27:32.164",
+      "id": 2,
+      "nombre": "Alfajor Triple",
+      "porcentaje": -10.0,
+      "subio": false
+     },
+     {
+      "antes": 3000.0,
+      "codigo": "7790008",
+      "despues": 3300.0,
+      "diferencia": 300.0,
+      "fecha_hora": "2026-11-28T23:27:32.157",
+      "id": 1,
+      "nombre": "Fideos Guisero 500g",
+      "porcentaje": 10.0,
+      "subio": true
+     }
+    ]
+   ],
+   "status": 200
+  },
+  "login": {
+   "respuestas": [
+    {
+     "expira": 1798500451,
+     "nombre_local": "El Galpón Del Nono (prueba)",
+     "token": "v2.eyJ2IjoyLCJ1IjoiZGVwXHUwMGYzc2l0byIsInNpZCI6ImI2Yzk2N2U4IiwiaWF0IjoxNzk1OTA4NDUxLCJleHAiOjE3OTg1MDA0NTEsImgiOiJkODE1MzVjNDI4YTU4N2M4IiwiciI6ImRlcG9zaXRvIn0.rc7lx5tGNNEjXtG2L_m9XuSMrfZhDuwPugOwyYMwO4w",
+     "usuario": "depósito"
+    }
+   ],
+   "status": 200
+  },
+  "movimientos": {
+   "respuestas": [
+    [
+     {
+      "cantidad": 10,
+      "cantidad_resultante": 10,
+      "codigo": "7790001",
+      "deposito": "Galpón Norte",
+      "deposito_id": 1,
+      "destino": "Depósito Sur (ruta 33)",
+      "detalle": null,
+      "fecha_hora": "2026-11-28T23:27:31.941",
+      "id": 7,
+      "nombre": "Yerba Mate 1kg",
+      "tipo": "TRASPASO_SALIDA",
+      "usuario": "depósito (celular)"
+     },
+     {
+      "cantidad": 4,
+      "cantidad_resultante": 20,
+      "codigo": "7790001",
+      "deposito": "Galpón Norte",
+      "deposito_id": 1,
+      "destino": "local",
+      "detalle": "el local quedó con 48",
+      "fecha_hora": "2026-11-28T23:27:31.936",
+      "id": 6,
+      "nombre": "Yerba Mate 1kg",
+      "tipo": "AL_LOCAL",
+      "usuario": "depósito (celular)"
+     },
+     {
+      "cantidad": 6,
+      "cantidad_resultante": 6,
+      "codigo": "7790002",
+      "deposito": "Galpón Norte",
+      "deposito_id": 1,
+      "destino": null,
+      "detalle": "agregado al depósito con 6",
+      "fecha_hora": "2026-11-28T23:27:31.920",
+      "id": 5,
+      "nombre": "Café Molido 500g",
+      "tipo": "CORRECCION",
+      "usuario": "depósito (celular)"
+     },
+     {
+      "cantidad": 24,
+      "cantidad_resultante": 24,
+      "codigo": "7790001",
+      "deposito": "Galpón Norte",
+      "deposito_id": 1,
+      "destino": null,
+      "detalle": null,
+      "fecha_hora": "2026-11-28T23:27:31.912",
+      "id": 4,
+      "nombre": "Yerba Mate 1kg",
+      "tipo": "ENTRADA",
+      "usuario": "depósito (celular)"
+     },
+     {
+      "cantidad": 0,
+      "cantidad_resultante": null,
+      "codigo": null,
+      "deposito": "Galpón Norte",
+      "deposito_id": 1,
+      "destino": null,
+      "detalle": "Galpón Norte",
+      "fecha_hora": "2026-11-28T23:27:31.895",
+      "id": 1,
+      "nombre": null,
+      "tipo": "CREAR",
+      "usuario": "depósito (celular)"
+     }
+    ]
+   ],
+   "status": 200
+  },
+  "producto": {
+   "respuestas": [
+    {
+     "activo": true,
+     "codigo": "7790001",
+     "nombre": "Yerba Mate 1kg",
+     "por_deposito": [
+      {
+       "cantidad": 10,
+       "id": 2,
+       "nombre": "Depósito Sur (ruta 33)"
+      },
+      {
+       "cantidad": 10,
+       "id": 1,
+       "nombre": "Galpón Norte"
+      }
+     ],
+     "precio_venta": 3500.0,
+     "stock_local": 48,
+     "total_depositos": 20
+    }
+   ],
+   "status": 200
+  },
+  "quitado": {
+   "respuestas": [
+    {
+     "codigo": "7790002",
+     "deposito_id": 1,
+     "quitado": true,
+     "repetida": false
+    }
+   ],
+   "status": 200
+  },
+  "resultado": {
+   "respuestas": [
+    {
+     "antes": 0,
+     "cantidad": 24,
+     "codigo": "7790001",
+     "deposito": "Galpón Norte",
+     "deposito_id": 1,
+     "nombre": "Yerba Mate 1kg",
+     "precio_venta": 3500.0,
+     "repetida": false,
+     "stock_local": 44
+    },
+    {
+     "antes": null,
+     "cantidad": 24,
+     "codigo": "7790001",
+     "deposito": "Galpón Norte",
+     "deposito_id": 1,
+     "nombre": "Yerba Mate 1kg",
+     "precio_venta": 3500.0,
+     "repetida": true,
+     "stock_local": 44
+    },
+    {
+     "antes": 0,
+     "cantidad": 6,
+     "codigo": "7790002",
+     "deposito": "Galpón Norte",
+     "deposito_id": 1,
+     "nombre": "Café Molido 500g",
+     "precio_venta": 4300.0,
+     "repetida": false,
+     "stock_local": 28
+    },
+    {
+     "antes": 0,
+     "cantidad": 48,
+     "codigo": "7799001",
+     "deposito": "Depósito Sur (ruta 33)",
+     "deposito_id": 2,
+     "nombre": "Galletitas del depósito",
+     "precio_venta": 1350.0,
+     "repetida": false,
+     "stock_local": 0
+    },
+    {
+     "antes": 6,
+     "cantidad": 0,
+     "codigo": "7790002",
+     "deposito": "Galpón Norte",
+     "deposito_id": 1,
+     "nombre": "Café Molido 500g",
+     "precio_venta": 4300.0,
+     "repetida": false,
+     "stock_local": 28
+    }
+   ],
+   "status": 200
+  },
+  "salud": {
+   "respuestas": [
+    {
+     "base": {
+      "detalle": "ok",
+      "ok": true
+     },
+     "compilado": "desarrollo",
+     "contrato": 3,
+     "estado_al": "2026-11-28T23:27:31",
+     "hora_servidor": "2026-11-28T23:27:31",
+     "login_disponible": true,
+     "motivo": null,
+     "nombre_local": "El Galpón Del Nono (prueba)",
+     "ok": true,
+     "pin_configurado": true,
+     "servicio": "otter-api-celular",
+     "version_api": "2.1.0"
+    }
+   ],
+   "status": 200
+  },
+  "traspaso": {
+   "respuestas": [
+    {
+     "antes": 24,
+     "cantidad": 20,
+     "codigo": "7790001",
+     "deposito": "Galpón Norte",
+     "deposito_id": 1,
+     "destino": {
+      "stock_local": 48,
+      "tipo": "local"
+     },
+     "nombre": "Yerba Mate 1kg",
+     "precio_venta": 3500.0,
+     "repetida": false,
+     "stock_local": 48,
+     "ventas_pendientes": {
+      "lineas": 0,
+      "unidades": 0
+     }
+    },
+    {
+     "antes": 20,
+     "cantidad": 10,
+     "codigo": "7790001",
+     "deposito": "Galpón Norte",
+     "deposito_id": 1,
+     "destino": {
+      "cantidad": 10,
+      "id": 2,
+      "nombre": "Depósito Sur (ruta 33)",
+      "tipo": "deposito"
+     },
+     "nombre": "Yerba Mate 1kg",
+     "precio_venta": 3500.0,
+     "repetida": false,
+     "stock_local": 48
+    }
+   ],
+   "status": 200
+  },
+  "valores": {
+   "respuestas": [
+    [
+     "ALMACEN",
+     "BEBIDAS",
+     "KIOSCO"
+    ]
+   ],
+   "status": 200
+  }
+ },
+ "firma": "otter-api-celular",
+ "version": 1
+}

@@ -651,11 +651,14 @@ def cambios_de_precio(desde_id: int = None, limite: int = 100) -> dict:
         return vacio
     if desde_id > ultimo:
         return dict(vacio, reiniciado=True)
+    # Todo hasta `ultimo`, el que se devuelve como cursor: un cambio que entra
+    # justo en el medio de estas consultas queda para la vuelta siguiente en
+    # vez de mostrarse ahora Y en la próxima.
     r = conn.execute("SELECT COUNT(*) AS total, COALESCE(SUM(precio_despues > precio_antes), 0) AS subieron, "
-                     "COALESCE(SUM(precio_despues < precio_antes), 0) AS bajaron FROM Cambios_Precio WHERE id > ?",
-                     (desde_id,)).fetchone()
-    filas = conn.execute("SELECT * FROM Cambios_Precio WHERE id > ? ORDER BY id LIMIT ?",
-                         (desde_id, int(limite))).fetchall()
+                     "COALESCE(SUM(precio_despues < precio_antes), 0) AS bajaron FROM Cambios_Precio "
+                     "WHERE id > ? AND id <= ?", (desde_id, ultimo)).fetchone()
+    filas = conn.execute("SELECT * FROM Cambios_Precio WHERE id > ? AND id <= ? ORDER BY id LIMIT ?",
+                         (desde_id, ultimo, int(limite))).fetchall()
     cambios = [_cambio(f) for f in filas]
     return {"cambios": cambios, "ultimo_id": ultimo,
             "resumen": {"total": r["total"], "subieron": r["subieron"], "bajaron": r["bajaron"]},

@@ -1,0 +1,253 @@
+// Las pantallas de verdad contra una PC de mentira (test/servidor_falso.dart,
+// con las respuestas reales del contrato). Se mira lo que ve el empleado y lo
+// que la app le manda a la PC.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:otter_deposito/api/cliente.dart';
+import 'package:otter_deposito/estado.dart';
+import 'package:otter_deposito/main.dart';
+import 'package:otter_deposito/widgets/aviso_precio.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'servidor_falso.dart';
+
+final _operacionValida = RegExp(r'^[A-Za-z0-9-]{8,64}$');
+
+void main() {
+  setUpAll(() => initializeDateFormatting('es_AR'));
+
+  late ServidorFalso pc;
+  late SharedPreferences prefs;
+  late SesionEstado sesion;
+
+  Future<void> armar(WidgetTester tester, {bool conSesion = true}) async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    pc = ServidorFalso();
+    final almacen = AlmacenMemoria();
+    if (conSesion) {
+      almacen.datos.addAll({
+        'servidor': 'http://$ipPc:8766',
+        'token': 'TOKEN-DE-PRUEBA',
+        'token_expira': '${DateTime.now().add(const Duration(days: 20)).millisecondsSinceEpoch ~/ 1000}',
+        'nombre_local': 'El Galpón Del Nono (prueba)',
+      });
+    }
+    sesion = SesionEstado(
+      almacen: almacen,
+      crearCliente: (s) => ClienteDeposito(servidor: s, client: MockClient(pc.manejar)),
+    );
+    await sesion.cargar();
+    await tester.binding.setSurfaceSize(const Size(420, 900));
+    await tester.pumpWidget(OtterDepositoApp(sesion: sesion, prefs: prefs, intervaloAvisos: const Duration(hours: 1)));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> desarmar(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.binding.setSurfaceSize(null);
+  }
+
+  testWidgets('login: si la PC no tiene PIN del depósito, dice que lo define Leo (sin mandar el PIN)', (tester) async {
+    await armar(tester, conSesion: false);
+    pc.rutas['GET /api/deposito/estado'] = (_) => respuesta(ejemplo('estado', 0));
+    await tester.enterText(find.byKey(const Key('campo_servidor')), ipPc);
+    await tester.enterText(find.byKey(const Key('campo_pin')), '730591');
+    await tester.tap(find.byKey(const Key('boton_ingresar')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('lo define Leo'), findsOneWidget);
+    expect(pc.de('POST', '/api/deposito/auth/login'), isEmpty);
+    await desarmar(tester);
+  });
+
+  testWidgets('login: una dirección que no es de Tailscale no sale a la red', (tester) async {
+    await armar(tester, conSesion: false);
+    await tester.enterText(find.byKey(const Key('campo_servidor')), '192.168.0.10');
+    await tester.enterText(find.byKey(const Key('campo_pin')), '730591');
+    await tester.tap(find.byKey(const Key('boton_ingresar')));
+    await tester.pumpAndSettle();
+    expect(find.text(mensajeNoTailscale), findsOneWidget);
+    expect(pc.pedidos, isEmpty);
+    await desarmar(tester);
+  });
+
+  testWidgets('login bien: lo primero es elegir a qué depósito se entra', (tester) async {
+    await armar(tester, conSesion: false);
+    await tester.enterText(find.byKey(const Key('campo_servidor')), ipPc);
+    await tester.enterText(find.byKey(const Key('campo_pin')), '730591');
+    await tester.tap(find.byKey(const Key('boton_ingresar')));
+    await tester.pumpAndSettle();
+    expect(find.text('¿A qué depósito entrás?'), findsOneWidget);
+    expect(find.text('Galpón Norte'), findsOneWidget);
+    expect(find.text('Depósito Sur (ruta 33)'), findsOneWidget);
+    expect(cuerpoDe(pc.de('POST', '/api/deposito/auth/login').single)['pin'], '730591');
+    await desarmar(tester);
+  });
+
+  testWidgets('crear un depósito manda el nombre con su número de operación', (tester) async {
+    await armar(tester);
+    await tester.tap(find.byKey(const Key('boton_nuevo_deposito')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('campo_texto')), 'Galpón Oeste');
+    await tester.tap(find.text('Crear'));
+    await tester.pumpAndSettle();
+    final cuerpo = cuerpoDe(pc.de('POST', '/api/deposito/depositos').single);
+    expect(cuerpo['nombre'], 'Galpón Oeste');
+    expect(cuerpo['operacion'], matches(_operacionValida));
+    await desarmar(tester);
+  });
+
+  testWidgets('adentro de un depósito se ve cada producto con lo que hay; "Llegaron más" suma', (tester) async {
+    await armar(tester);
+    await tester.tap(find.text('Galpón Norte'));
+    await tester.pumpAndSettle();
+    expect(find.text('Escanear lo que llegó'), findsOneWidget);
+    expect(find.text('Yerba Mate 1kg'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cantidad_7790001')), findsOneWidget);
+    await tester.tap(find.text('Yerba Mate 1kg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Llegaron más'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('campo_cantidad')), '12');
+    await tester.tap(find.text('Sumar'));
+    await tester.pumpAndSettle();
+    final cuerpo = cuerpoDe(pc.de('POST', '/api/deposito/depositos/1/movimiento').single);
+    expect(cuerpo, containsPair('accion', 'sumar'));
+    expect(cuerpo, containsPair('cantidad', 12));
+    expect(cuerpo['codigo'], '7790001');
+    expect(cuerpo['operacion'], matches(_operacionValida));
+    await desarmar(tester);
+  });
+
+  testWidgets('si se corta la señal, Reintentar manda la MISMA operación (no suma dos veces)', (tester) async {
+    await armar(tester);
+    await tester.tap(find.text('Galpón Norte'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yerba Mate 1kg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Llegaron más'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('campo_cantidad')), '6');
+    pc.cortes = 1;
+    await tester.tap(find.text('Sumar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Se cortó la señal'), findsOneWidget);
+    await tester.tap(find.text('Reintentar'));
+    await tester.pumpAndSettle();
+    final envios = pc.de('POST', '/api/deposito/depositos/1/movimiento');
+    expect(envios.length, 2);
+    expect(cuerpoDe(envios[0])['operacion'], cuerpoDe(envios[1])['operacion']);
+    await desarmar(tester);
+  });
+
+  testWidgets('contar con una cantidad vieja en pantalla no pisa nada: avisa y recarga', (tester) async {
+    await armar(tester);
+    final conflicto = ejemplos('error').firstWhere((e) => e['codigo'] == 'cantidad_cambio') as Map<String, dynamic>;
+    pc.rutas['POST /api/deposito/depositos/1/movimiento'] = (_) =>
+        errorApi(409, 'cantidad_cambio', conflicto['detail'] as String, {'actual': conflicto['actual']});
+    await tester.tap(find.text('Galpón Norte'));
+    await tester.pumpAndSettle();
+    final cargas = pc.de('GET', '/api/deposito/depositos/1').length;
+    await tester.tap(find.text('Yerba Mate 1kg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Contar: corregir la cantidad'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('campo_cantidad')), '99');
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    final cuerpo = cuerpoDe(pc.de('POST', '/api/deposito/depositos/1/movimiento').single);
+    expect(cuerpo['accion'], 'corregir');
+    expect(cuerpo['esperado'], 10, reason: 'manda lo que el empleado estaba viendo');
+    expect(find.textContaining('cambió mientras tanto'), findsOneWidget);
+    expect(pc.de('GET', '/api/deposito/depositos/1').length, greaterThan(cargas));
+    await desarmar(tester);
+  });
+
+  testWidgets('pasar al local manda el traspaso sin destino de depósito', (tester) async {
+    await armar(tester);
+    await tester.tap(find.text('Galpón Norte'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yerba Mate 1kg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pasar al local'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('campo_cantidad')), '4');
+    await tester.tap(find.text('Pasar'));
+    await tester.pumpAndSettle();
+    final cuerpo = cuerpoDe(pc.de('POST', '/api/deposito/depositos/1/traspaso').single);
+    expect(cuerpo['destino'], 'local');
+    expect(cuerpo['cantidad'], 4);
+    expect(find.textContaining('el local tiene'), findsOneWidget);
+    await desarmar(tester);
+  });
+
+  testWidgets('el aviso de un cambio de precio dice qué producto, de cuánto a cuánto y si subió', (tester) async {
+    await armar(tester);
+    final avisos = tester.element(find.byType(CapaAvisos)).read<AvisosPrecio>();
+    final lote = ejemplo('cambios', 1) as Map<String, dynamic>;
+    pc.rutas['GET /api/deposito/cambios-precio'] = (_) => respuesta(lote);
+    await avisos.revisar();
+    await tester.pumpAndSettle();
+    expect(find.byType(TarjetaAviso), findsOneWidget);
+    expect(find.text('Fideos Guisero 500g'), findsOneWidget);
+    expect(find.text(r'$ 3.000  →  $ 3.300'), findsOneWidget);
+    expect(find.text('Subió 10 %'), findsOneWidget);
+    expect(find.text('+1'), findsOneWidget, reason: 'detrás viene el del alfajor');
+    await tester.tap(find.byKey(const ValueKey('cerrar_aviso')));
+    await tester.pumpAndSettle();
+    expect(find.text('Alfajor Triple'), findsOneWidget);
+    expect(find.text('Bajó 10 %'), findsOneWidget);
+    await tester.tap(find.byType(TarjetaAviso));
+    await tester.pumpAndSettle();
+    expect(find.text('Cambios de precio'), findsOneWidget, reason: 'tocar el aviso abre la lista');
+    expect(find.byType(TarjetaAviso), findsNothing);
+    await desarmar(tester);
+  });
+
+  testWidgets('con muchos cambios juntos hay UN aviso con cuántos subieron y bajaron', (tester) async {
+    await armar(tester);
+    final avisos = tester.element(find.byType(CapaAvisos)).read<AvisosPrecio>();
+    final lote = ejemplo('cambios', 1) as Map<String, dynamic>;
+    lote['resumen'] = {'total': 1292, 'subieron': 800, 'bajaron': 492};
+    lote['hay_mas'] = true;
+    pc.rutas['GET /api/deposito/cambios-precio'] = (_) => respuesta(lote);
+    await avisos.revisar();
+    await tester.pumpAndSettle();
+    expect(find.text('Cambiaron 1.292 precios'), findsOneWidget);
+    expect(find.text(' 800 subieron'), findsOneWidget);
+    expect(find.text(' 492 bajaron'), findsOneWidget);
+    expect(avisos.cola.length, 1);
+    await desarmar(tester);
+  });
+
+  testWidgets('el aviso se va solo a los 10 segundos', (tester) async {
+    await armar(tester);
+    final avisos = tester.element(find.byType(CapaAvisos)).read<AvisosPrecio>();
+    final lote = ejemplo('cambios', 1) as Map<String, dynamic>;
+    lote['cambios'] = [(lote['cambios'] as List).first];
+    lote['resumen'] = {'total': 1, 'subieron': 1, 'bajaron': 0};
+    pc.rutas['GET /api/deposito/cambios-precio'] = (_) => respuesta(lote);
+    await avisos.revisar();
+    await tester.pumpAndSettle();
+    expect(find.byType(TarjetaAviso), findsOneWidget);
+    await tester.pump(duracionAviso + const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byType(TarjetaAviso), findsNothing);
+    await desarmar(tester);
+  });
+
+  testWidgets('con la sesión vencida vuelve al login y deja de preguntar por avisos', (tester) async {
+    await armar(tester);
+    final avisos = tester.element(find.byType(CapaAvisos)).read<AvisosPrecio>();
+    expect(avisos.activo, isTrue, reason: 'con la app en pantalla, pregunta');
+    pc.rutas['GET /api/deposito/depositos'] = (_) => errorApi(401, 'sesion_invalida', 'Sesión vencida o inválida.');
+    await tester.drag(find.text('Galpón Norte'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('campo_pin')), findsOneWidget);
+    expect(avisos.activo, isFalse);
+    await desarmar(tester);
+  });
+}
