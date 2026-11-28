@@ -25,6 +25,7 @@ from pos_core.db import preparar_base
 from pos_core import arranque
 from pos_core.dueno_backend import LocalBackend, RemoteError
 from pos_core.precios import leer_numero
+from pos_core import bulk_edit as bulk_edit_core
 from pos_core import arca
 from apps.theme import (aplicar_tema, estriar_treeview, tag_fila,
                          habilitar_copiar_pegar_global, ajustar_ventana, MarcoDesplazable,
@@ -435,13 +436,13 @@ class AppDueno(tk.Tk):
         # --- lista de coincidencias (solo aparece si hay varias) ---
         self.marco_candidatos = ttk.Frame(caja)
         self.tree_candidatos = ttk.Treeview(
-            self.marco_candidatos, columns=("codigo", "nombre", "precio"),
+            self.marco_candidatos, columns=("codigo", "nombre", "precio", "costo"),
             show="headings", height=5)
-        for col, txt, ancho in (("codigo", "Código", 130), ("nombre", "Nombre", 420),
-                                 ("precio", "Precio actual", 120)):
+        for col, txt, ancho in (("codigo", "Código", 130), ("nombre", "Nombre", 360),
+                                 ("precio", "Precio venta", 120), ("costo", "Precio costo", 120)):
             self.tree_candidatos.heading(col, text=txt)
             self.tree_candidatos.column(col, width=ancho,
-                                         anchor="e" if col == "precio" else "w")
+                                         anchor="e" if col in ("precio", "costo") else "w")
         estriar_treeview(self.tree_candidatos)
         self.tree_candidatos.pack(fill="x")
         agregar_scroll_vertical(self.tree_candidatos)
@@ -482,8 +483,9 @@ class AppDueno(tk.Tk):
             # cada tecla: ver números cambiar solos mientras se escribe es
             # exactamente lo que hace que una pantalla se sienta rota.
             entrada.bind("<FocusOut>", lambda e, c=clave: self._recalcular_precios(c))
-            entrada.bind("<Return>", lambda e, c=clave: self._recalcular_precios(c))
+            entrada.bind("<FocusIn>", lambda e, c=clave: self._anotar_texto_precio(c))
             self.entradas_precio[clave] = entrada
+        self._texto_precio_visto = {}
 
         ttk.Label(datos, text="(opcional — con el precio final alcanza)", style="Muted.TLabel"
                   ).grid(row=2, column=2, columnspan=2, sticky="w", padx=4)
@@ -498,12 +500,50 @@ class AppDueno(tk.Tk):
         self.btn_guardar_precio = ttk.Button(botones, text="GUARDAR CAMBIOS",
                                               style="Accent.TButton", command=self._guardar_precios)
         self.btn_guardar_precio.pack(side="left")
-        ttk.Label(botones, text="Escaneá el próximo producto para seguir — no hace falta limpiar.",
+        ttk.Label(botones, text="Enter pasa al campo siguiente; en GUARDAR CAMBIOS, Enter guarda. "
+                                "Después escaneá el próximo, no hace falta limpiar.",
                   style="Muted.TLabel").pack(side="left", padx=12)
+        self._encadenar_enter_precios()
 
         self._producto_en_precios = None
         self._mostrar_candidatos([])
         self._precios_habilitar(False)
+
+    def _encadenar_enter_precios(self):
+        """Enter completa el campo y pasa al siguiente, hasta GUARDAR CAMBIOS.
+
+        Pedido de Leo: cargar Costo, Enter, el próximo número, Enter... sin
+        tocar el mouse, y en el botón un Enter más guarda. Va también el Enter
+        del teclado numérico (KP_Enter), que es donde se tipean los precios y
+        que Tk trata como otra tecla. Un ttk.Button no se aprieta con Enter
+        (solo con la barra), así que se le enseña acá.
+        """
+        orden = [self.precio_nombre, self.precio_rubro, self.precio_subrubro]
+        orden += [self.entradas_precio[c] for c, _ in self.CAMPOS_PRECIO]
+        orden.append(self.btn_guardar_precio)
+        for actual, siguiente in zip(orden, orden[1:]):
+            clave = next((c for c, e in self.entradas_precio.items() if e is actual), None)
+            manejador = (lambda e, c=clave, s=siguiente: self._enter_en_precio(c, s))
+            for tecla in ("<Return>", "<KP_Enter>"):
+                actual.bind(tecla, manejador)
+
+        def _guardar_con_enter(event=None):
+            self.btn_guardar_precio.invoke()   # invoke() no hace nada si está deshabilitado
+            return "break"
+        for tecla in ("<Return>", "<KP_Enter>"):
+            self.btn_guardar_precio.bind(tecla, _guardar_con_enter)
+        self.precio_buscar.bind("<KP_Enter>", self._buscar_para_precios)
+
+    def _enter_en_precio(self, clave, siguiente):
+        # Se recalcula ANTES de moverse, así el campo siguiente ya muestra el
+        # número deducido (el FocusOut lo volvería a hacer, con el mismo
+        # resultado: es la misma cuenta sobre los mismos valores).
+        if clave is not None:
+            self._recalcular_precios(clave)
+        siguiente.focus_set()
+        if isinstance(siguiente, ttk.Entry):   # Combobox también es un Entry
+            siguiente.selection_range(0, "end")   # tipear reemplaza lo que había
+        return "break"
 
     # ---------------- helpers de la sección de precios ---------------- #
     def _precios_habilitar(self, habilitado: bool):
@@ -523,7 +563,10 @@ class AppDueno(tk.Tk):
         for i, p in enumerate(candidatos):
             self.tree_candidatos.insert(
                 "", "end", iid=p["codigo"],
-                values=(p["codigo"], p["nombre"], f"${(p.get('precio_venta') or 0):.2f}"),
+                values=(p["codigo"], p["nombre"], f"${(p.get('precio_venta') or 0):.2f}",
+                        # Sin costo cargado va una raya, no "$0.00": un 0 parece
+                        # un dato real (misma convención que los campos de abajo).
+                        f"${float(p['precio_compra']):.2f}" if p.get("precio_compra") else "—"),
                 tags=(tag_fila(i),))
         self.marco_candidatos.pack(fill="x", pady=(0, 8))
 
@@ -599,6 +642,7 @@ class AppDueno(tk.Tk):
             # parece un dato real.
             if valor not in (None, "") and float(valor) != 0:
                 entrada.insert(0, self._texto_precio(valor))
+            self._texto_precio_visto[clave] = entrada.get().strip()
 
         self.lbl_precio_anterior.config(
             text=f"Precio actual: ${float(producto.get('precio_venta') or 0):.2f}")
@@ -611,9 +655,22 @@ class AppDueno(tk.Tk):
         self.entradas_precio["precio_final"].focus_set()
         self.entradas_precio["precio_final"].selection_range(0, "end")
 
+    def _anotar_texto_precio(self, clave: str):
+        self._texto_precio_visto[clave] = self.entradas_precio[clave].get().strip()
+
     def _recalcular_precios(self, campo_cambiado: str):
-        """Completa los otros tres números a partir del que se acaba de tocar."""
+        """Completa los otros tres números a partir del que se acaba de tocar.
+
+        Solo si el campo CAMBIÓ desde que se entró en él. Con los costos del
+        sistema viejo cargados, pasar por un campo sin tocarlo (con Enter o
+        Tab) recalculaba la cadena entera y el precio final quedaba con
+        centavos que nadie puso ($4601 pasaba a $4600.73): el sistema viejo
+        guarda el precio redondo, no la cuenta exacta.
+        """
         if self._producto_en_precios is None:
+            return
+        entrada = self.entradas_precio[campo_cambiado]
+        if entrada.get().strip() == self._texto_precio_visto.get(campo_cambiado):
             return
         actuales = {c: e.get() for c, e in self.entradas_precio.items()}
         try:
@@ -634,6 +691,9 @@ class AppDueno(tk.Tk):
                 entrada.delete(0, "end")
                 if texto:
                     entrada.insert(0, texto)
+        # Lo que quedó es lo "visto": volver a salir del campo no recalcula de nuevo.
+        for clave, e in self.entradas_precio.items():
+            self._texto_precio_visto[clave] = e.get().strip()
 
     def _guardar_precios(self):
         if self._producto_en_precios is None:
@@ -1053,6 +1113,84 @@ class AppDueno(tk.Tk):
             esperados[codigo] = dato[1]
         return esperados
 
+    # Las dos opciones de la ventanita de "¿qué se ajusta?", en el orden en que
+    # aparecen. El texto dice qué le pasa a cada número, que es lo que el
+    # dueño tiene que poder decidir sin saber cómo se guarda.
+    OPCIONES_AJUSTE = (
+        (bulk_edit_core.SOBRE_COSTO,
+         "Precio de costo  —  subió el proveedor: sube el costo y el precio de venta, "
+         "la ganancia queda igual"),
+        (bulk_edit_core.SOBRE_GANANCIA,
+         "Ganancia  —  el costo queda igual: sube el precio de venta y la ganancia"),
+    )
+
+    def _elegir_que_se_ajusta(self, ajuste_texto: str):
+        """Ventanita que pregunta si el ajuste va al costo o a la ganancia.
+
+        Se maneja con teclado: flechas para elegir, Enter para confirmar,
+        Escape para no hacer nada. Devuelve SOBRE_COSTO, SOBRE_GANANCIA o
+        None si se canceló (y entonces no se toca ningún precio).
+        """
+        ventana = tk.Toplevel(self)
+        ventana.title("¿Qué se ajusta?")
+        ventana.transient(self)
+        ventana.resizable(False, False)
+        marco = ttk.Frame(ventana, padding=14)
+        marco.pack(fill="both", expand=True)
+        ttk.Label(marco, text=f"¿A qué le aplicás {ajuste_texto}?",
+                  style="Header.TLabel").pack(anchor="w", pady=(0, 8))
+        lista = tk.Listbox(marco, height=len(self.OPCIONES_AJUSTE), width=92,
+                           font=("Segoe UI", 11), activestyle="none",
+                           exportselection=False)
+        for _, texto in self.OPCIONES_AJUSTE:
+            lista.insert("end", texto)
+        lista.pack(fill="x")
+        lista.selection_set(0)
+        lista.activate(0)
+        ttk.Label(marco, text="Flechas para elegir  ·  Enter para confirmar  ·  Esc para cancelar",
+                  style="Muted.TLabel").pack(anchor="w", pady=(8, 0))
+
+        elegido = {"valor": None}
+
+        def mover(paso):
+            actual = (lista.curselection() or (0,))[0]
+            nuevo = max(0, min(lista.size() - 1, actual + paso))
+            lista.selection_clear(0, "end")
+            lista.selection_set(nuevo)
+            lista.activate(nuevo)
+            return "break"
+
+        def confirmar(event=None):
+            sel = lista.curselection()
+            if sel:
+                elegido["valor"] = self.OPCIONES_AJUSTE[sel[0]][0]
+            ventana.destroy()
+            return "break"
+
+        def cancelar(event=None):
+            ventana.destroy()
+            return "break"
+
+        lista.bind("<Up>", lambda e: mover(-1))
+        lista.bind("<Down>", lambda e: mover(1))
+        lista.bind("<Return>", confirmar)
+        lista.bind("<KP_Enter>", confirmar)
+        lista.bind("<Double-1>", confirmar)
+        ventana.bind("<Escape>", cancelar)
+        ventana.protocol("WM_DELETE_WINDOW", cancelar)
+
+        ventana.update_idletasks()
+        x = self.winfo_rootx() + max(0, (self.winfo_width() - ventana.winfo_reqwidth()) // 2)
+        y = self.winfo_rooty() + max(0, (self.winfo_height() - ventana.winfo_reqheight()) // 3)
+        ventana.geometry(f"+{x}+{y}")
+        try:
+            ventana.grab_set()
+        except tk.TclError:
+            pass    # sin grab la ventana anda igual; no puede trabar el Panel
+        lista.focus_force()
+        self.wait_window(ventana)
+        return elegido["valor"]
+
     def _aplicar_bulk(self, codigos, **ajuste):
         """Aplica el ajuste mandando, con cada código, el precio que el dueño
         está VIENDO en la grilla.
@@ -1065,10 +1203,17 @@ class AppDueno(tk.Tk):
         el aumento OTRA VEZ a lo que ya había subido. La app del celular ya
         trabajaba así; el Panel no.
         """
+        if ajuste.get("porcentaje") is not None:
+            ajuste_texto = f"el {ajuste['porcentaje']:+g} %".replace(".", ",")
+        else:
+            ajuste_texto = f"los ${ajuste['monto_fijo']:+.2f}"
+        sobre = self._elegir_que_se_ajusta(f"{ajuste_texto} a {len(codigos)} productos")
+        if sobre is None:
+            return      # canceló: no se toca nada
         try:
             resultados = self.backend.bulk_edit.aplicar_ajuste_masivo(
                 codigos, usuario=USUARIO, origen=ORIGEN,
-                esperados=self._precios_en_pantalla(codigos), **ajuste)
+                esperados=self._precios_en_pantalla(codigos), sobre=sobre, **ajuste)
         except Exception as e:
             # No se refresca la grilla a propósito: mientras muestre los
             # precios de ANTES, repetir no puede sumar el aumento dos veces.
@@ -1084,7 +1229,17 @@ class AppDueno(tk.Tk):
     def _mostrar_resultado_bulk(self, resultados):
         ok = [r for r in resultados if r["ok"]]
         fallidos = [r for r in resultados if not r["ok"]]
-        detalle = "\n".join(f"{r['codigo']}: ${r['precio_anterior']:.2f} -> ${r['precio_nuevo']:.2f}" for r in ok)
+        def _linea(r):
+            linea = f"{r['codigo']}: venta ${r['precio_anterior']:.2f} -> ${r['precio_nuevo']:.2f}"
+            if r.get("costo_nuevo") and r.get("costo_anterior") != r.get("costo_nuevo"):
+                linea += f"  (costo ${r['costo_anterior']:.2f} -> ${r['costo_nuevo']:.2f})"
+            return linea
+        detalle = "\n".join(_linea(r) for r in ok)
+        sin_costo = sum(1 for r in ok if r.get("nota"))
+        if sin_costo:
+            # Que se note: el dueño eligió "costo" y a estos no había costo que subirles.
+            detalle = (f"{sin_costo} no tenían precio de costo cargado: a esos se les "
+                       f"ajustó el precio de venta.\n\n" + detalle)
         for r in ok:
             if r["codigo"] in self.filtro_nombres:
                 nombre, _ = self.filtro_nombres[r["codigo"]]

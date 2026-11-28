@@ -98,6 +98,7 @@ messagebox.askyesno = lambda *a, **k: True
 
 from apps.master_dueno.main import AppDueno
 app = AppDueno()
+app._elegir_que_se_ajusta = lambda *a: "ganancia"   # la ventanita se prueba en la sección 7
 app.update()
 app.buscar_filtro.insert(0, "fideos")
 app._refrescar_lista_filtros()
@@ -213,6 +214,7 @@ _libre.close()
 servidor = remote_api.iniciar_servidor(puerto=puerto, token="token-de-prueba", escuchar_en="127.0.0.1")
 try:
     remoto = AppDueno(backend=RemoteBackend(f"http://127.0.0.1:{puerto}", "token-de-prueba"))
+    remoto._elegir_que_se_ajusta = lambda *a: "ganancia"
     remoto.update()
     remoto.buscar_filtro.insert(0, "fideos")
     remoto._refrescar_lista_filtros()

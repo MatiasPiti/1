@@ -12,6 +12,13 @@ from datetime import datetime
 
 from pos_core.db import transaction
 
+# Qué se mueve en un ajuste masivo. Lo elige el dueño cada vez (ver
+# aplicar_ajuste_masivo): desde que la lista del sistema viejo trae el costo
+# y la ganancia de cada producto, subir "el precio" puede querer decir dos
+# cosas distintas, y adivinar cuál deja la mitad de los números mal.
+SOBRE_COSTO = "costo"         # subió el proveedor: sube el costo, la ganancia queda igual
+SOBRE_GANANCIA = "ganancia"   # el costo queda igual: sube la venta y con ella la ganancia
+
 
 def redondear_a_centena_superior(valor: float) -> int:
     """math.ceil a la centena: redondea siempre hacia arriba, incluso si
@@ -47,9 +54,55 @@ def calcular_nuevo_precio(precio_actual: float, *, porcentaje: float = None,
     return redondear_a_centena_superior(nuevo) if redondear else nuevo
 
 
+def _calcular_fila(row, *, sobre, porcentaje, monto_fijo, redondear):
+    """Los cuatro números nuevos de un producto: (costo_sin_iva, precio_compra,
+    margen_ganancia, precio_venta), y una nota si no se pudo hacer lo pedido.
+
+    - SOBRE_COSTO: el ajuste va al precio de costo (y al costo sin IVA, en la
+      misma proporción) y el precio de venta sube en la misma proporción que
+      el costo, así la ganancia queda la que el producto tiene HOY. Se usa la
+      ganancia real (venta / costo), no el % guardado: si una edición vieja
+      subió la venta sin tocar el %, ese % quedó atrasado y usarlo bajaría el
+      precio. Sin costo cargado no hay costo que subir: se ajusta el precio de
+      venta, que es lo que haría un aumento del proveedor con la ganancia fija.
+    - SOBRE_GANANCIA: el costo no se toca, sube la venta, y el % de ganancia se
+      recalcula para que diga la verdad.
+    - None: solo el precio de venta, como fue siempre (lo usa el celular).
+    """
+    venta = float(row["precio_venta"] or 0)
+    costo = float(row["precio_compra"] or 0)
+    sin_iva = float(row["costo_sin_iva"] or 0)
+    margen = row["margen_ganancia"]
+    nota = None
+
+    if sobre == SOBRE_COSTO and costo > 0:
+        if porcentaje is not None:
+            costo_nuevo = costo * (1 + porcentaje / 100.0)
+        else:
+            costo_nuevo = costo + monto_fijo
+        costo_nuevo = round(costo_nuevo, 2)
+        if costo_nuevo <= 0:
+            raise ValueError("el costo quedaría en cero o menos: no se tocó")
+        factor = costo_nuevo / costo
+        sin_iva = round(sin_iva * factor, 2) if sin_iva > 0 else sin_iva
+        # Con un % la venta sube ese mismo %, con la cuenta de siempre (y el
+        # mismo redondeo); con $ fijo, en la proporción en que subió el costo.
+        pct_venta = porcentaje if porcentaje is not None else (factor - 1) * 100.0
+        venta_nueva = calcular_nuevo_precio(venta, porcentaje=pct_venta, redondear=redondear)
+        costo = costo_nuevo
+    else:
+        if sobre == SOBRE_COSTO:
+            nota = "sin precio de costo cargado: se ajustó el precio de venta"
+        venta_nueva = calcular_nuevo_precio(venta, porcentaje=porcentaje, monto_fijo=monto_fijo,
+                                            redondear=redondear)
+    if sobre is not None and costo > 0:
+        margen = round((venta_nueva / costo - 1) * 100.0, 2)
+    return sin_iva, costo, margen, venta_nueva, nota
+
+
 def aplicar_ajuste_masivo(codigos: list, *, porcentaje: float = None, monto_fijo: float = None,
                            redondear: bool = True, usuario: str, origen: str = "MAESTRO",
-                           esperados: dict = None) -> list:
+                           esperados: dict = None, sobre: str = None) -> list:
     """Aplica el ajuste a una lista de códigos de producto (resultado de
     un filtro guardado o de una selección manual en la grilla). Cada
     producto se actualiza en su propia transacción para no bloquear toda
@@ -61,7 +114,13 @@ def aplicar_ajuste_masivo(codigos: list, *, porcentaje: float = None, monto_fijo
     después de un corte con datos móviles: si el primer intento llegó, todos
     tienen ya el precio nuevo y el segundo no suma el aumento otra vez. Con
     None (el Panel no lo manda) el comportamiento es el de siempre.
+
+    `sobre` dice qué se ajusta: SOBRE_COSTO o SOBRE_GANANCIA (lo elige el
+    dueño en el Panel y en el Dueño Remoto; ver _calcular_fila). None es lo
+    de antes: solo el precio de venta (la app del celular no lo manda).
     """
+    if sobre not in (None, SOBRE_COSTO, SOBRE_GANANCIA):
+        raise ValueError(f"sobre tiene que ser '{SOBRE_COSTO}' o '{SOBRE_GANANCIA}'")
     # El ajuste se valida ANTES de tocar el primer producto: si los
     # parámetros están mal, la excepción tiene que salir con cero precios
     # modificados. Validándolo recién adentro del bucle (como estaba), el
@@ -80,7 +139,8 @@ def aplicar_ajuste_masivo(codigos: list, *, porcentaje: float = None, monto_fijo
         try:
             with transaction() as conn:
                 row = conn.execute(
-                    "SELECT precio_venta FROM Productos WHERE codigo = ? AND activo = 1", (codigo,)
+                    "SELECT precio_venta, precio_compra, costo_sin_iva, margen_ganancia "
+                    "FROM Productos WHERE codigo = ? AND activo = 1", (codigo,)
                 ).fetchone()
                 if row is None:
                     resultados.append({"codigo": codigo, "ok": False, "error": "no encontrado"})
@@ -97,18 +157,33 @@ def aplicar_ajuste_masivo(codigos: list, *, porcentaje: float = None, monto_fijo
                             "error": f"el precio cambió mientras tanto (era {visto}, ahora es "
                                      f"{float(precio_anterior or 0)}): no se tocó"})
                         continue
-                precio_nuevo = calcular_nuevo_precio(
-                    precio_anterior, porcentaje=porcentaje, monto_fijo=monto_fijo,
+                sin_iva, costo, margen, precio_nuevo, nota = _calcular_fila(
+                    row, sobre=sobre, porcentaje=porcentaje, monto_fijo=monto_fijo,
                     redondear=redondear)
-                conn.execute(
-                    "UPDATE Productos SET precio_venta = ?, actualizado_en = ?, version = version + 1 "
-                    "WHERE codigo = ?",
-                    (precio_nuevo, now, codigo),
-                )
-            resultados.append({
+                if sobre is None:
+                    conn.execute(
+                        "UPDATE Productos SET precio_venta = ?, actualizado_en = ?, "
+                        "version = version + 1 WHERE codigo = ?",
+                        (precio_nuevo, now, codigo),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE Productos SET precio_venta = ?, precio_compra = ?, costo_sin_iva = ?, "
+                        "margen_ganancia = ?, actualizado_en = ?, version = version + 1 "
+                        "WHERE codigo = ?",
+                        (precio_nuevo, costo, sin_iva, margen, now, codigo),
+                    )
+            resultado = {
                 "codigo": codigo, "ok": True,
                 "precio_anterior": precio_anterior, "precio_nuevo": precio_nuevo,
-            })
+            }
+            if sobre is not None:
+                resultado["costo_anterior"] = float(row["precio_compra"] or 0)
+                resultado["costo_nuevo"] = costo
+                resultado["margen_nuevo"] = margen
+            if nota:
+                resultado["nota"] = nota
+            resultados.append(resultado)
         except Exception as e:
             resultados.append({"codigo": codigo, "ok": False, "error": str(e)})
     return resultados
