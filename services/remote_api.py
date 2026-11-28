@@ -74,7 +74,7 @@ def _json_default(valor):
 def _construir_allowlist() -> dict:
     from pos_core import (stock_service, bulk_edit, pdf_import, excel_import, filters, config,
                            alerts, audit, products, ofertas, reports, sales, precios,
-                           telegram_bot, actualizacion_precios)
+                           telegram_bot, actualizacion_precios, depositos)
 
     return {
         "reports.resumen_dashboard": reports.resumen_dashboard,
@@ -118,6 +118,11 @@ def _construir_allowlist() -> dict:
         "precios.actualizar_precios": precios.actualizar_precios,
         "precios.listar_rubros": precios.listar_rubros,
         "precios.listar_subrubros": precios.listar_subrubros,
+        # Depósitos: SOLO para mirar desde el Dueño Remoto. Los maneja el
+        # empleado desde su celular (API del celular, con su propio PIN).
+        "depositos.listar_depositos": depositos.listar_depositos,
+        "depositos.productos_del_deposito": depositos.productos_del_deposito,
+        "depositos.movimientos": depositos.movimientos,
     }
 
 

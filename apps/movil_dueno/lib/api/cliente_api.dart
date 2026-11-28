@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import 'package:otter_comun/modelos_deposito.dart';
 import 'package:otter_comun/red.dart';
 
 import 'modelos.dart';
@@ -381,6 +382,22 @@ class ClienteApi {
   }
 
   // ------------------------------ filtros ----------------------------- //
+
+  // ----------------------------- depósitos ----------------------------- //
+
+  /// Los depósitos que maneja el empleado desde su celular (app "Otter
+  /// Depósito"). Leo solo los mira. Una PC que todavía no los tiene contesta
+  /// `ruta_inexistente` ([ApiError.pcVieja]) o 503 `base_desactualizada`.
+  Future<List<Deposito>> depositos() async =>
+      [for (final d in await _get('/api/depositos') as List) Deposito.fromJson(d as Map<String, dynamic>)];
+
+  Future<DepositoConLista> deposito(int id) async =>
+      DepositoConLista.fromJson(await _get('/api/depositos/$id') as Map<String, dynamic>);
+
+  Future<List<MovimientoDeposito>> movimientosDepositos({int limite = 50}) async => [
+        for (final m in await _get('/api/depositos/movimientos', {'limite': '$limite'}) as List)
+          MovimientoDeposito.fromJson(m as Map<String, dynamic>)
+      ];
 
   Future<List<FiltroResumen>> filtros() async {
     final lista = await _get('/api/filtros') as List;

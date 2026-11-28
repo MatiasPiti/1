@@ -48,7 +48,7 @@ FIRMA = "otter-api-celular"
 # anda contra esta API, y una app nueva contra una PC de contrato 2 recibe
 # "ruta_inexistente" solo en lo nuevo.
 CONTRATO = 3
-VERSION_API = "2.1.0"
+VERSION_API = "2.2.0"
 PUERTO_POR_DEFECTO = 8766
 SERVICIO = "SistemaDualApiCelular"
 
@@ -1420,6 +1420,41 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
                                                            "forzar": datos.forzar},
                 {"ok": aplicados, "error": len(resultado) - aplicados})
         return resultado
+
+    # ------------------------------------------------------------------ #
+    # Depósitos para LEO: solo mirar (la app de Leo, con SU sesión). Los
+    # maneja el empleado; Leo ve qué hay y lo último que pasó. Misma forma
+    # que las rutas del empleado (la app de Leo usa los mismos modelos).
+    # "movimientos" va antes que "{deposito_id}": si no, se leería como un id.
+    # ------------------------------------------------------------------ #
+
+    def _depositos_o_503():
+        try:
+            if not depositos.tablas_listas(panel_celular.ruta_base_datos()):
+                raise ErrorApi(503, "base_desactualizada", TEXTO_DEPOSITO_BASE_VIEJA)
+        except (FileNotFoundError, sqlite3.DatabaseError):
+            raise ErrorApi(503, "base_no_disponible", TEXTO_BASE_NO)
+
+    @app.get("/api/depositos")
+    @con_base
+    def depositos_para_leo(sesion: dict = Depends(autenticar)):
+        _depositos_o_503()
+        return depositos.listar_depositos()
+
+    @app.get("/api/depositos/movimientos")
+    @con_base
+    def depositos_movimientos_para_leo(limite: int = Query(50, ge=1, le=500), sesion: dict = Depends(autenticar)):
+        _depositos_o_503()
+        return depositos.movimientos(limite=limite)
+
+    @app.get("/api/depositos/{deposito_id}")
+    @con_base
+    def deposito_para_leo(deposito_id: int, sesion: dict = Depends(autenticar)):
+        _depositos_o_503()
+        d = depositos.obtener_deposito(deposito_id)
+        if d is None:
+            raise ErrorApi(404, "deposito_no_existe", "Ese depósito no existe: lo eliminaron desde el celular del depósito.")
+        return dict(d, lista=depositos.productos_del_deposito(deposito_id))
 
     # ------------------------------------------------------------------ #
     # Depósito: la app "Otter Depósito" del empleado de Leo

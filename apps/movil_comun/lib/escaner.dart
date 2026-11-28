@@ -18,7 +18,7 @@ const formatosProducto = [
 ];
 
 /// El nombre que se muestra en el aviso de permisos de la cámara ("Ajustes >
-/// Apps > <nombre> > Permisos"). Cada app pasa el suyo; el de siempre es el de Leo.
+/// Apps > (nombre) > Permisos"). Cada app pasa el suyo; el de siempre es el de Leo.
 const nombreAppPorDefecto = 'Panel Dueño';
 
 /// Abre la cámara, lee UN código y lo devuelve (o null si se cancela).

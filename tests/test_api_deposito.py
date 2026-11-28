@@ -298,13 +298,30 @@ with B.cliente(app) as c:
               f"búsqueda: {respuestas[2][:1]} {respuestas[3]}")
 
     # ================================================================= #
+    # Leo ve lo mismo (solo mirar) desde su app, con SU sesión
+    # ================================================================= #
+    hl = B.auth(token_leo)
+    r_leo = c.get("/api/depositos", headers=hl)
+    verificar(r_leo.status_code == 200 and r_leo.json() == respuestas[0],
+              "la app de Leo ve los mismos depósitos que el empleado", f"Leo /api/depositos: {r_leo.status_code} {r_leo.text[:200]}")
+    r_leo = c.get(f"/api/depositos/{norte}", headers=hl)
+    verificar(r_leo.status_code == 200 and r_leo.json() == respuestas[1],
+              "y lo que hay adentro de cada uno", f"Leo /api/depositos/id: {r_leo.status_code}")
+    r_leo = c.get("/api/depositos/movimientos", headers=hl)
+    verificar(r_leo.status_code == 200 and r_leo.json()[0]["usuario"] == "depósito (celular)" and r_leo.json()[0]["tipo"] == "ALTA",
+              "y lo último que hizo el empleado, firmado por él", f"Leo movimientos: {r_leo.status_code} {r_leo.text[:200]}")
+    verificar(c.get("/api/depositos", headers=h).status_code == 401
+              and c.get("/api/depositos/999", headers=hl).json().get("codigo") == "deposito_no_existe",
+              "el empleado no entra por las rutas de Leo, y un depósito que no existe da deposito_no_existe",
+              "rutas de Leo para depósitos")
+
+    # ================================================================= #
     # El cambio de precio de Leo le llega al empleado
     # ================================================================= #
     r = c.get("/api/deposito/cambios-precio", headers=h)
     cursor = r.json()["ultimo_id"]
     verificar(r.status_code == 200 and r.json()["cambios"] == [],
               "la primera vez la app solo toma el punto de partida", f"sin cursor: {r.text}")
-    hl = B.auth(token_leo)
     vista = c.get(f"/api/precios/{B.FIDEOS}", headers=hl).json()
     r = c.put(f"/api/precios/{B.FIDEOS}", headers=hl, json={"precio_final": 3300, "esperado": vista["crudos"]})
     verificar(r.status_code == 200, "Leo cambia el precio de los fideos desde su celular", f"PUT precio: {r.text}")
@@ -372,6 +389,10 @@ with B.cliente(app) as c:
     r = c.get("/api/dashboard", headers=B.auth(tok))
     verificar(r.status_code == 200, "con la base sin las tablas del depósito, la app de Leo anda",
               f"dashboard en base vieja: {r.status_code} {r.text[:200]}")
+    r = c.get("/api/depositos", headers=B.auth(tok))
+    verificar(r.status_code == 503 and r.json()["codigo"] == "base_desactualizada",
+              "la pantalla de depósitos de Leo dice que hay que actualizar la PC (503, no 500)",
+              f"Leo /api/depositos en base vieja: {r.status_code} {r.text}")
     r = c.get("/api/deposito/estado")
     verificar(r.json()["motivo"] == "base_desactualizada" and "Actualizador" in r.json()["detalle"],
               "y la del depósito dice que hay que actualizar la PC", f"estado: {r.text}")

@@ -9,6 +9,7 @@ import '../tema.dart';
 import '../widgets/comunes.dart';
 import 'inicio.dart';
 import 'modo_lector.dart';
+import 'depositos.dart';
 import 'producto_nuevo.dart';
 
 /// Aviso de ventas pendientes (D22). Con el catálogo en 0, las ventas
@@ -164,6 +165,13 @@ class _PantallaStockState extends State<PantallaStock> {
     final p = _producto;
     return Scaffold(
       appBar: AppBar(title: const Text('Stock'), actions: [
+        IconButton(
+          key: const Key('boton_depositos'),
+          tooltip: 'Depósitos',
+          icon: const Icon(Icons.warehouse_outlined),
+          onPressed: () =>
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PantallaDepositosLeo())),
+        ),
         IconButton(
           key: const Key('boton_producto_nuevo'),
           tooltip: 'Producto nuevo',

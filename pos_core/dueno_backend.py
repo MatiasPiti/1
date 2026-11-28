@@ -21,7 +21,7 @@ import os
 # tests/test_umbral_global.py apretando el botón, no llamando a la función.
 _NOMBRES_MODULOS = ("reports", "products", "stock_service", "filters", "bulk_edit",
                      "pdf_import", "excel_import", "config", "sales", "alerts", "ofertas",
-                     "audit", "precios", "actualizacion_precios", "telegram_bot")
+                     "audit", "precios", "actualizacion_precios", "telegram_bot", "depositos")
 
 
 def _normalizar(valor):
@@ -63,12 +63,13 @@ class LocalBackend:
     def __init__(self):
         from pos_core import (stock_service, bulk_edit, pdf_import, excel_import, filters,
                                config, alerts, audit, products, ofertas, reports, sales,
-                               precios, actualizacion_precios, telegram_bot)
+                               precios, actualizacion_precios, telegram_bot, depositos)
         modulos = {"stock_service": stock_service, "bulk_edit": bulk_edit, "pdf_import": pdf_import,
                    "excel_import": excel_import, "filters": filters, "config": config,
                    "alerts": alerts, "audit": audit, "products": products, "ofertas": ofertas,
                    "reports": reports, "sales": sales, "precios": precios,
-                   "actualizacion_precios": actualizacion_precios, "telegram_bot": telegram_bot}
+                   "actualizacion_precios": actualizacion_precios, "telegram_bot": telegram_bot,
+                   "depositos": depositos}
         for nombre, modulo in modulos.items():
             setattr(self, nombre, _ModuloLocal(modulo))
 

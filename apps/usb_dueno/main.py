@@ -25,6 +25,9 @@ maestro_mod.USUARIO = os.environ.get("USERNAME", "dueño_emergencia")
 
 
 class AppUsbDueno(maestro_mod.AppDueno):
+    # Los depósitos viven solo en la base del Maestro: acá la pestaña saldría vacía.
+    MUESTRA_DEPOSITOS = False
+
     def __init__(self):
         super().__init__()
         self.title("Otter Dueño (Emergencia)")

@@ -44,6 +44,10 @@ def _leer_entero(texto):
 
 
 class AppDueno(tk.Tk):
+    # La pestaña Depósitos (lo que carga el empleado desde su celular). El
+    # Panel del pendrive de emergencia la apaga: su base no tiene esos datos.
+    MUESTRA_DEPOSITOS = True
+
     def __init__(self, backend=None):
         super().__init__()
         aplicar_tema(self)
@@ -88,6 +92,7 @@ class AppDueno(tk.Tk):
         self.tab_arca = MarcoDesplazable(nb)
         self.tab_alertas = MarcoDesplazable(nb)
         self.tab_auditoria = MarcoDesplazable(nb)
+        self.tab_depositos = MarcoDesplazable(nb) if self.MUESTRA_DEPOSITOS else None
 
         nb.add(self.tab_dashboard, text="Dashboard")
         nb.add(self.tab_stock, text="Stock")
@@ -98,6 +103,8 @@ class AppDueno(tk.Tk):
         nb.add(self.tab_arca, text="Facturación ARCA")
         nb.add(self.tab_alertas, text="Alertas")
         nb.add(self.tab_auditoria, text="Auditoría")
+        if self.tab_depositos is not None:
+            nb.add(self.tab_depositos, text="Depósitos")
 
         # Cada pestaña se arma de forma aislada: varias consultan datos al
         # armarse, y en modo remoto esa consulta puede fallar (el local
@@ -117,6 +124,7 @@ class AppDueno(tk.Tk):
             (self._armar_arca, self.tab_arca, "Facturación ARCA"),
             (self._armar_alertas, self.tab_alertas, "Alertas"),
             (self._armar_auditoria, self.tab_auditoria, "Auditoría"),
+            *([(self._armar_depositos, self.tab_depositos, "Depósitos")] if self.tab_depositos is not None else []),
         ):
             try:
                 armar(tab.interior)
@@ -788,6 +796,8 @@ class AppDueno(tk.Tk):
     def _on_cambio_pestana(self, event=None):
         if self.nb.select() == str(self.tab_stock):
             self._refrescar_stock_actual()
+        elif self.tab_depositos is not None and self.nb.select() == str(self.tab_depositos):
+            self._refrescar_depositos()
 
     def _refrescar_stock_actual(self):
         for row in self.tree_stock_actual.get_children():
@@ -2170,6 +2180,130 @@ class AppDueno(tk.Tk):
                 values=(fecha, r["producto_codigo"], r["producto_nombre"], r["cantidad"],
                         f"${r['precio_unitario']:.2f}", f"${r['subtotal']:.2f}", r["usuario"]),
                 tags=(tag_fila(i),))
+
+    # ------------------------------------------------------------------ #
+    # Depósitos: lo que el empleado carga desde la app "Otter Depósito"
+    # ------------------------------------------------------------------ #
+    def _armar_depositos(self, frame):
+        """Solo para mirar: los depósitos, qué hay en cada uno y lo último que
+        hizo el empleado. Lo que hay en un depósito NO es el stock de la Caja
+        (ese es el de la pestaña Stock): llega al local cuando el empleado lo
+        pasa desde su celular."""
+        top = ttk.Frame(frame, padding=(0, 0, 0, 6))
+        top.pack(fill="x")
+        ttk.Label(top, text="Depósitos (los maneja el empleado desde su celular)",
+                  style="Header.TLabel").pack(side="left")
+        ttk.Button(top, text="Actualizar", command=self._refrescar_depositos).pack(side="right")
+        self.lbl_depositos_aviso = ttk.Label(
+            frame, text="Lo que hay en un depósito no es el stock de la Caja: llega al local cuando el "
+                        "empleado lo pasa desde su celular.", wraplength=900, justify="left")
+        self.lbl_depositos_aviso.pack(fill="x", pady=(0, 8))
+
+        arriba = ttk.Frame(frame)
+        arriba.pack(fill="both", expand=True)
+        izq = ttk.Frame(arriba)
+        izq.pack(side="left", fill="y", padx=(0, 10))
+        ttk.Label(izq, text="Depósitos").pack(anchor="w")
+        self.tree_depositos = ttk.Treeview(izq, columns=("nombre", "productos", "unidades"), show="headings",
+                                           height=10, selectmode="browse")
+        for col, txt, w in (("nombre", "Depósito", 200), ("productos", "Productos", 80),
+                            ("unidades", "Unidades", 80)):
+            self.tree_depositos.heading(col, text=txt)
+            self.tree_depositos.column(col, width=w)
+        estriar_treeview(self.tree_depositos)
+        self.tree_depositos.pack(fill="y", expand=True)
+        agregar_scroll_vertical(self.tree_depositos)
+        self.tree_depositos.bind("<<TreeviewSelect>>", lambda _e: self._refrescar_productos_deposito())
+
+        der = ttk.Frame(arriba)
+        der.pack(side="left", fill="both", expand=True)
+        self.lbl_deposito_elegido = ttk.Label(der, text="Elegí un depósito para ver qué tiene")
+        self.lbl_deposito_elegido.pack(anchor="w")
+        self.tree_deposito_productos = ttk.Treeview(
+            der, columns=("codigo", "producto", "cantidad", "local"), show="headings", height=10)
+        for col, txt, w in (("codigo", "Código", 120), ("producto", "Producto", 300),
+                            ("cantidad", "En el depósito", 110), ("local", "En el local", 90)):
+            self.tree_deposito_productos.heading(col, text=txt)
+            self.tree_deposito_productos.column(col, width=w)
+        estriar_treeview(self.tree_deposito_productos)
+        self.tree_deposito_productos.pack(fill="both", expand=True)
+        agregar_scroll_vertical(self.tree_deposito_productos)
+
+        ttk.Label(frame, text="Lo último que pasó en los depósitos").pack(anchor="w", pady=(10, 0))
+        self.tree_deposito_movs = ttk.Treeview(
+            frame, columns=("fecha", "deposito", "codigo", "producto", "que", "queda", "usuario"),
+            show="headings", height=8)
+        for col, txt, w in (("fecha", "Fecha y hora", 140), ("deposito", "Depósito", 150), ("codigo", "Código", 110),
+                            ("producto", "Producto", 220), ("que", "Qué pasó", 220), ("queda", "Quedó", 60),
+                            ("usuario", "Quién", 130)):
+            self.tree_deposito_movs.heading(col, text=txt)
+            self.tree_deposito_movs.column(col, width=w)
+        estriar_treeview(self.tree_deposito_movs)
+        self.tree_deposito_movs.pack(fill="both", expand=True)
+        agregar_scroll_vertical(self.tree_deposito_movs)
+        self._refrescar_depositos()
+
+    _TEXTO_MOVIMIENTO = {
+        "ENTRADA": "Llegaron {n}", "SALIDA": "Salieron {n}", "CORRECCION": "Conteo",
+        "ALTA": "Producto nuevo con {n}", "QUITAR": "Sacado de la lista", "AL_LOCAL": "Pasaron {n} al local",
+        "TRASPASO_SALIDA": "Pasaron {n} a «{destino}»", "TRASPASO_ENTRADA": "Llegaron {n} de «{destino}»",
+        "CREAR": "Depósito creado", "RENOMBRAR": "Nombre cambiado", "ELIMINAR": "Depósito eliminado",
+    }
+
+    def _refrescar_depositos(self):
+        for tree in (self.tree_depositos, self.tree_deposito_productos, self.tree_deposito_movs):
+            for row in tree.get_children():
+                tree.delete(row)
+        try:
+            lista = self.backend.depositos.listar_depositos()
+            movimientos = self.backend.depositos.movimientos(limite=50)
+        except Exception as e:
+            # El local todavía no tiene lo de los depósitos (un StockService
+            # viejo contesta "función no permitida", o la base no tiene las
+            # tablas): se dice acá, sin cartel ni traceback.
+            texto = str(e)
+            if "no permitida" in texto or "no such table" in texto or "has no attribute" in texto:
+                texto = ("La PC del local todavía no tiene lo de los depósitos: hay que correr el "
+                         "Actualizador ahí.")
+            self.lbl_depositos_aviso.config(text=texto)
+            return
+        self._depositos_por_iid = {}
+        for i, d in enumerate(lista):
+            iid = self.tree_depositos.insert("", "end", values=(d["nombre"], d["productos_con_stock"], d["unidades"]),
+                                             tags=(tag_fila(i),))
+            self._depositos_por_iid[iid] = d
+        if not lista:
+            self.lbl_deposito_elegido.config(text="Todavía no hay depósitos: los crea el empleado desde su celular.")
+        for i, m in enumerate(movimientos):
+            que = self._TEXTO_MOVIMIENTO.get(m["tipo"], m["tipo"]).format(n=m["cantidad"], destino=m["destino"] or "")
+            if m["tipo"] in ("SALIDA", "CORRECCION") and m["detalle"]:
+                que += f" ({m['detalle']})"
+            self.tree_deposito_movs.insert(
+                "", "end", tags=(tag_fila(i),),
+                values=((m["fecha_hora"] or "")[:16].replace("T", " "), m["deposito"] or "", m["codigo"] or "",
+                        m["nombre"] or "", que, "" if m["cantidad_resultante"] is None else m["cantidad_resultante"],
+                        m["usuario"]))
+        hijos = self.tree_depositos.get_children()
+        if hijos:
+            self.tree_depositos.selection_set(hijos[0])
+            self._refrescar_productos_deposito()
+
+    def _refrescar_productos_deposito(self):
+        for row in self.tree_deposito_productos.get_children():
+            self.tree_deposito_productos.delete(row)
+        elegido = self.tree_depositos.selection()
+        d = getattr(self, "_depositos_por_iid", {}).get(elegido[0]) if elegido else None
+        if d is None:
+            return
+        try:
+            productos = self.backend.depositos.productos_del_deposito(d["id"])
+        except Exception as e:
+            self.lbl_deposito_elegido.config(text=str(e))
+            return
+        self.lbl_deposito_elegido.config(text=f"«{d['nombre']}»: {d['unidades']} unidades")
+        for i, p in enumerate(productos):
+            self.tree_deposito_productos.insert(
+                "", "end", values=(p["codigo"], p["nombre"], p["cantidad"], p["stock_local"]), tags=(tag_fila(i),))
 
     # ------------------------------------------------------------------ #
     # Módulo oculto de sincronización (Ctrl+Shift+M)

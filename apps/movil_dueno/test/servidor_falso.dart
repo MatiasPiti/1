@@ -12,6 +12,15 @@ import 'package:panel_dueno/formato.dart';
 final Map<String, dynamic> fixture =
     jsonDecode(File('test/fixtures/contrato_api_celular_v3.json').readAsStringSync()) as Map<String, dynamic>;
 
+/// El contrato de la app del depósito (respuestas reales de las rutas de
+/// depósitos): las de Leo tienen la misma forma.
+final Map<String, dynamic> fixtureDeposito =
+    jsonDecode(File('../movil_deposito/test/fixtures/contrato_deposito_v1.json').readAsStringSync())
+        as Map<String, dynamic>;
+
+dynamic ejemploDeposito(String nombre, [int i = 0]) =>
+    jsonDecode(jsonEncode(((fixtureDeposito['ejemplos'] as Map)[nombre] as Map)['respuestas'][i]));
+
 /// Copia (para poder modificarla) de la respuesta [i] del ejemplo [nombre].
 dynamic ejemplo(String nombre, [int i = 0]) =>
     jsonDecode(jsonEncode(((fixture['ejemplos'] as Map)[nombre] as Map)['respuestas'][i]));
@@ -172,6 +181,9 @@ class ServidorFalso {
 
   /// false: la PC tiene el contrato 2 (no conoce las rutas nuevas).
   bool contrato3 = true;
+
+  /// false: la PC todavía no tiene lo de los depósitos (contesta ruta_inexistente).
+  bool depositosEnLaPc = true;
 
   String _huellaNueva() => (++_versionFiltros).toRadixString(16).padLeft(64, '0');
 
@@ -516,6 +528,17 @@ class ServidorFalso {
         (r.method == 'POST' && ruta == '/api/productos');
     if (nuevas && !contrato3) {
       return errorApi(404, 'ruta_inexistente', 'Esa función no existe en la PC del local: hay que actualizarla.');
+    }
+
+    if (r.method == 'GET' && (ruta == '/api/depositos' || ruta.startsWith('/api/depositos/'))) {
+      if (!depositosEnLaPc) {
+        return errorApi(404, 'ruta_inexistente', 'Esa función no existe en la PC del local: hay que actualizarla.');
+      }
+      if (ruta == '/api/depositos') return respuesta(ejemploDeposito('depositos', 1));
+      if (ruta == '/api/depositos/movimientos') return respuesta(ejemploDeposito('movimientos'));
+      final d = ejemploDeposito('deposito') as Map<String, dynamic>;
+      if (resto('/api/depositos/') == '${d['id']}') return respuesta(d);
+      return errorApi(404, 'deposito_no_existe', 'Ese depósito no existe.');
     }
 
     switch ((r.method, ruta)) {
