@@ -227,10 +227,21 @@ def _columnas_por_tabla_en_schema() -> dict:
     return tablas
 
 
-def columnas_faltantes(path: str) -> list:
+# Las tablas que solo usa la app del depósito. La API del celular NO las
+# exige para lo de Leo: con una base que todavía no las tiene (el servicio
+# de stock, que las crea, no arrancó después de actualizar), la app de Leo
+# tiene que seguir andando y solo la del depósito decir "falta actualizar".
+TABLAS_DEPOSITO = ("Depositos", "Stock_Deposito", "Movimientos_Deposito", "Accesos_Deposito",
+                   "Cambios_Precio")
+
+
+def columnas_faltantes(path: str, *, solo=None, excluir=()) -> list:
     """Lo que le falta a una base ya instalada para estar al día con
     sql/schema.sql: ['Tabla'] si falta la tabla entera, ['Tabla.columna']
     si falta una columna. Vacía = al día.
+
+    `solo` mira únicamente esas tablas y `excluir` saltea esas (las usa la
+    API del celular con TABLAS_DEPOSITO).
 
     SOLO LEE, y nunca crea nada: si el archivo no está lanza
     FileNotFoundError ANTES de conectar (sqlite3.connect lo crearía). Abre
@@ -242,6 +253,8 @@ def columnas_faltantes(path: str) -> list:
     try:
         faltan = []
         for tabla, columnas in _columnas_por_tabla_en_schema().items():
+            if (solo is not None and tabla not in solo) or tabla in excluir:
+                continue
             existentes = {row[1] for row in conn.execute(f"PRAGMA table_info({tabla})")}
             if not existentes:
                 faltan.append(tabla)

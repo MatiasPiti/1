@@ -137,8 +137,32 @@ def _respaldar_si_corresponde():
         log.exception("No se pudo intentar la copia diaria")
 
 
+# Los avisos de cambio de precio de la app del depósito (Cambios_Precio, los
+# llena un trigger) se podan acá por lo mismo que el respaldo: es lo único
+# que corre siempre. Sin poda la tabla crece para siempre, como tickets\.
+_ultima_poda_avisos = 0.0
+
+
+def _podar_avisos_de_precio_si_corresponde():
+    global _ultima_poda_avisos
+    ahora = time.time()
+    if ahora - _ultima_poda_avisos < INTERVALO_RESPALDO_SEGUNDOS:
+        return
+    _ultima_poda_avisos = ahora
+    try:
+        from pos_core import depositos
+        borrados = depositos.purgar_cambios_de_precio()
+        if borrados:
+            log.info("[AVISOS] Se borraron %s avisos de precio de más de %s días", borrados,
+                     depositos.DIAS_CAMBIOS_PRECIO)
+    except Exception:
+        # Como el respaldo: nunca puede frenar el descuento de stock.
+        log.exception("No se pudieron podar los avisos de precio")
+
+
 def ciclo_watchdog():
     _respaldar_si_corresponde()
+    _podar_avisos_de_precio_si_corresponde()
     pendientes = _ventas_con_stock_pendiente()
     siguen_pendientes = set()
     for p in pendientes:

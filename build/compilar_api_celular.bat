@@ -15,7 +15,7 @@ python -m PyInstaller --noconfirm --clean --onedir ^
     --collect-submodules uvicorn --collect-submodules anyio --hidden-import python_multipart ^
     --collect-data pdfminer ^
     --hidden-import pos_core.servicio_windows --hidden-import pos_core.acceso_celular ^
-    --hidden-import pos_core.panel_celular --hidden-import pos_core.telegram_bot ^
+    --hidden-import pos_core.panel_celular --hidden-import pos_core.telegram_bot --hidden-import pos_core.depositos ^
     --hidden-import services.api_celular --hidden-import services.api_celular_cli ^
     --hidden-import services.api_celular_autoprueba ^
     --exclude-module tkinter --exclude-module matplotlib --exclude-module numpy ^

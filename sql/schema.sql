@@ -201,3 +201,123 @@ CREATE TABLE IF NOT EXISTS Ofertas (
     creado_en           TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ofertas_producto ON Ofertas(producto_codigo);
+
+-- =====================================================================
+-- DEPÓSITOS (app "Otter Depósito" del empleado, noviembre 2026)
+--
+-- Todo lo de abajo son tablas NUEVAS: no cambia ninguna de las de arriba.
+-- Una base vieja las recibe sola con init_db() (CREATE TABLE IF NOT
+-- EXISTS), y un programa viejo que abra una base nueva no se entera.
+--
+-- El stock del LOCAL sigue siendo Productos.stock (el que descuenta la
+-- Caja). Lo que hay en cada depósito vive aparte, en Stock_Deposito, y
+-- solo llega a la Caja con un traspaso "al local" (ver pos_core/depositos.py).
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- Depositos (los galpones de la ciudad)
+-- Eliminar uno lo deja activo = 0, no borra la fila: el historial de
+-- Movimientos_Deposito sigue diciendo de qué depósito era cada cosa.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS Depositos (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    uuid_unico      TEXT UNIQUE NOT NULL,
+    nombre          TEXT NOT NULL,
+    nombre_clave    TEXT NOT NULL,       -- nombre normalizado (matching.normalizar): no hay dos activos iguales
+    activo          INTEGER NOT NULL DEFAULT 1,
+    creado_en       TEXT NOT NULL,
+    actualizado_en  TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_depositos_nombre_activo ON Depositos(nombre_clave) WHERE activo = 1;
+
+-- ---------------------------------------------------------------------
+-- Stock_Deposito (cuánto hay de cada producto en cada depósito)
+-- El producto va por uuid_unico y NO por código a propósito: la
+-- reimportación de la lista le cambia el código a un producto cuando en
+-- el sistema viejo le cambiaron el código de barras (pasó con PUGLISI
+-- CABALLA), y por código el depósito perdería ese stock sin avisar.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS Stock_Deposito (
+    deposito_id     INTEGER NOT NULL REFERENCES Depositos(id),
+    producto_uuid   TEXT NOT NULL,
+    cantidad        INTEGER NOT NULL DEFAULT 0 CHECK (cantidad >= 0),
+    actualizado_en  TEXT NOT NULL,
+    PRIMARY KEY (deposito_id, producto_uuid)
+);
+CREATE INDEX IF NOT EXISTS idx_stock_deposito_producto ON Stock_Deposito(producto_uuid);
+
+-- ---------------------------------------------------------------------
+-- Movimientos_Deposito (auditoría de todo lo que pasa en un depósito)
+-- `operacion` es el número que genera el celular para cada cosa que
+-- manda: si se corta la señal y la app reintenta, la segunda vez se
+-- reconoce y no suma dos veces. Un traspaso deja dos filas con la misma
+-- operación (la salida de un depósito y la entrada del otro).
+-- Sin CHECK sobre `tipo` a propósito: agregar un tipo después obligaría
+-- a rehacer la tabla en la base real (lo que se evita con Movimientos_Stock).
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS Movimientos_Deposito (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    uuid_unico          TEXT UNIQUE NOT NULL,
+    operacion           TEXT NOT NULL,
+    deposito_id         INTEGER NOT NULL,
+    tipo                TEXT NOT NULL,
+    producto_uuid       TEXT,            -- NULL en lo que es del depósito en sí (crear, renombrar, eliminar)
+    producto_codigo     TEXT,            -- snapshot: el código pudo cambiar después
+    producto_nombre     TEXT,            -- snapshot
+    cantidad            INTEGER NOT NULL DEFAULT 0,   -- cuánto se movió (siempre positivo; el signo lo da el tipo)
+    cantidad_resultante INTEGER,         -- lo que quedó en el depósito
+    destino             TEXT,            -- traspasos: nombre del otro depósito o "local"
+    detalle             TEXT,            -- motivo, nombre anterior, etc.
+    usuario             TEXT NOT NULL,
+    fecha_hora          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mov_deposito_operacion ON Movimientos_Deposito(operacion);
+CREATE INDEX IF NOT EXISTS idx_mov_deposito_deposito ON Movimientos_Deposito(deposito_id, fecha_hora);
+
+-- ---------------------------------------------------------------------
+-- Accesos_Deposito (PIN del empleado del depósito)
+-- Aparte de Usuarios a propósito: ahí el rol tiene un CHECK que no
+-- admite otro valor sin rehacer la tabla, y separado es imposible que un
+-- token del empleado pase por uno del dueño (la API de Leo solo mira
+-- Usuarios). Mismo formato de hash que el PIN del dueño
+-- (pos_core/acceso_celular.py): PBKDF2 con sal y la pimienta de afuera.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS Accesos_Deposito (
+    nombre          TEXT PRIMARY KEY,
+    pin_hash        TEXT NOT NULL,
+    activo          INTEGER NOT NULL DEFAULT 1,
+    actualizado_en  TEXT NOT NULL
+);
+
+-- ---------------------------------------------------------------------
+-- Cambios_Precio (los avisos de precio de la app del depósito)
+-- La llena SOLO el trigger de abajo: cualquier camino que cambie un
+-- precio de venta (pantalla de precios, ajuste masivo, reimportación de
+-- la lista, carga de Excel, conciliación del pendrive, el celular de Leo,
+-- el Dueño Remoto, y lo que se agregue mañana) deja su renglón sin que
+-- nadie se tenga que acordar de anotarlo. Una venta nunca toca
+-- precio_venta, así que nunca lo dispara. La poda (30 días) la hace el
+-- servicio de stock.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS Cambios_Precio (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    producto_uuid   TEXT,
+    producto_codigo TEXT NOT NULL,
+    producto_nombre TEXT NOT NULL,
+    precio_antes    REAL NOT NULL,
+    precio_despues  REAL NOT NULL,
+    fecha_hora      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_cambios_precio_fecha ON Cambios_Precio(fecha_hora);
+
+-- Medio centavo de tolerancia: un precio reescrito con la "pelusa" de los
+-- REAL (3300 contra 3300.0000000004) no es un cambio y no tiene que avisar.
+-- Si algún día hay que cambiar el trigger, va con OTRO nombre y la
+-- migración borra este: CREATE TRIGGER IF NOT EXISTS no pisa uno viejo.
+CREATE TRIGGER IF NOT EXISTS trg_cambios_precio
+AFTER UPDATE OF precio_venta ON Productos
+WHEN abs(NEW.precio_venta - OLD.precio_venta) >= 0.005
+BEGIN
+    INSERT INTO Cambios_Precio (producto_uuid, producto_codigo, producto_nombre, precio_antes, precio_despues)
+    VALUES (NEW.uuid_unico, NEW.codigo, NEW.nombre, OLD.precio_venta, NEW.precio_venta);
+END;

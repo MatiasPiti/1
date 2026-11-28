@@ -127,6 +127,9 @@ REM indirectos (remote_api -> _construir_allowlist, que importa adentro de
 REM la funcion). Si PyInstaller no lo agarra, el .exe compila igual y el
 REM Panel contesta "funcion no permitida" recien en el local, con el
 REM negocio esperando.
+REM pos_core.depositos: la poda de los avisos de precio de la app del deposito
+REM lo importa adentro de una funcion, y la API remota lo usa para la pestana
+REM Depositos del Panel. Mismo motivo.
 python -m PyInstaller --noconfirm --clean --onedir %DATA% %ICON% ^
     --name StockService --paths . ^
     --hidden-import win32timezone ^
@@ -135,6 +138,7 @@ python -m PyInstaller --noconfirm --clean --onedir %DATA% %ICON% ^
     --hidden-import win32service ^
     --hidden-import win32event ^
     --hidden-import pos_core.actualizacion_precios ^
+    --hidden-import pos_core.depositos ^
     services\stock_windows_service.py
 
 echo.

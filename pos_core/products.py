@@ -15,9 +15,8 @@ class ProductoExistenteError(ValueError):
     API del celular lo distingue para contestar 409 con el producto."""
 
 
-def crear_producto(*, codigo: str, nombre: str, precio_venta: float, stock_inicial: int = 0,
-                    proveedor: str = None, marca: str = None, categoria: str = None,
-                    usuario: str, origen: str = "MAESTRO") -> None:
+def validar_alta(*, codigo: str, nombre: str, precio_venta: float, stock_inicial: int = 0) -> tuple:
+    """(codigo, nombre) limpios, o ValueError con el texto para mostrar."""
     from pos_core.sales import CODIGO_SIN_BARRA
 
     codigo = (codigo or "").strip()
@@ -32,35 +31,56 @@ def crear_producto(*, codigo: str, nombre: str, precio_venta: float, stock_inici
                          f"barras: elegí otro.")
     if precio_venta < 0 or stock_inicial < 0:
         raise ValueError("Precio y stock no pueden ser negativos")
+    return codigo, nombre
 
+
+def insertar_producto(conn, *, codigo: str, nombre: str, precio_venta: float, stock_inicial: int = 0,
+                      proveedor: str = None, marca: str = None, categoria: str = None,
+                      usuario: str, origen: str = "MAESTRO") -> str:
+    """El alta propiamente dicha, ADENTRO de una transacción ya abierta (la
+    de crear_producto, o la del depósito, que en la misma transacción le
+    carga la cantidad al depósito: o quedan las dos cosas o ninguna).
+    Devuelve el uuid_unico del producto nuevo. Los datos ya vienen
+    validados con validar_alta()."""
     now = datetime.now().isoformat(timespec="milliseconds")
     sincronizado = 1 if origen == "MAESTRO" else 0
+    existente = conn.execute("SELECT 1 FROM Productos WHERE codigo = ?", (codigo,)).fetchone()
+    if existente:
+        raise ProductoExistenteError(
+            f"Ya existe un producto con código '{codigo}'. "
+            f"Usá 'Carga Excel' o la edición masiva si querés actualizarlo.")
 
-    with transaction() as conn:
-        existente = conn.execute("SELECT 1 FROM Productos WHERE codigo = ?", (codigo,)).fetchone()
-        if existente:
-            raise ProductoExistenteError(
-                f"Ya existe un producto con código '{codigo}'. "
-                f"Usá 'Carga Excel' o la edición masiva si querés actualizarlo.")
+    uuid_producto = str(uuid.uuid4())
+    conn.execute(
+        """INSERT INTO Productos
+           (uuid_unico, codigo, nombre, precio_venta, stock, proveedor, marca, categoria,
+            origen, sincronizado)
+           VALUES (?,?,?,?,?,?,?,?,?,?)""",
+        (uuid_producto, codigo, nombre, precio_venta, stock_inicial,
+         proveedor or None, marca or None, categoria or None, origen, sincronizado),
+    )
 
+    if stock_inicial:
         conn.execute(
-            """INSERT INTO Productos
-               (uuid_unico, codigo, nombre, precio_venta, stock, proveedor, marca, categoria,
-                origen, sincronizado)
+            """INSERT INTO Movimientos_Stock
+               (uuid_unico, producto_codigo, tipo, cantidad, stock_resultante, motivo,
+                usuario, origen, fecha_hora, sincronizado)
                VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            (str(uuid.uuid4()), codigo, nombre, precio_venta, stock_inicial,
-             proveedor or None, marca or None, categoria or None, origen, sincronizado),
+            (str(uuid.uuid4()), codigo, "ENTRADA_MANUAL", stock_inicial, stock_inicial,
+             "Alta de producto nuevo", usuario, origen, now, sincronizado),
         )
+    return uuid_producto
 
-        if stock_inicial:
-            conn.execute(
-                """INSERT INTO Movimientos_Stock
-                   (uuid_unico, producto_codigo, tipo, cantidad, stock_resultante, motivo,
-                    usuario, origen, fecha_hora, sincronizado)
-                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                (str(uuid.uuid4()), codigo, "ENTRADA_MANUAL", stock_inicial, stock_inicial,
-                 "Alta de producto nuevo", usuario, origen, now, sincronizado),
-            )
+
+def crear_producto(*, codigo: str, nombre: str, precio_venta: float, stock_inicial: int = 0,
+                    proveedor: str = None, marca: str = None, categoria: str = None,
+                    usuario: str, origen: str = "MAESTRO") -> None:
+    codigo, nombre = validar_alta(codigo=codigo, nombre=nombre, precio_venta=precio_venta,
+                                  stock_inicial=stock_inicial)
+    with transaction() as conn:
+        insertar_producto(conn, codigo=codigo, nombre=nombre, precio_venta=precio_venta,
+                          stock_inicial=stock_inicial, proveedor=proveedor, marca=marca,
+                          categoria=categoria, usuario=usuario, origen=origen)
 
 
 def listar_stock(busqueda: str = None) -> list:
