@@ -858,13 +858,10 @@ def estado_tarea(nombre: str) -> dict | None:
         return None
 
 
-def acceso_directo_pin_celular(exe: str) -> tuple:
-    """(ok, detalle). "Otter - PIN del celular" en el menú Inicio de todos los usuarios.
-
-    Apunta a `ApiCelular.exe definir-pin --pausa`. Existe para que Leo pueda
-    cambiar el PIN que olvidó sin consola de administrador ni Matías. Si ya
-    existe se pisa: la ruta del .exe puede haber cambiado.
-    """
+def _acceso_directo_api(exe: str, nombre: str, argumentos: str, descripcion: str) -> tuple:
+    """(ok, detalle). Un acceso directo a ApiCelular.exe en el menú Inicio de
+    todos los usuarios, carpeta Otter. Si ya existe se pisa: la ruta del .exe
+    puede haber cambiado."""
     try:
         if not _ES_WINDOWS:
             return False, "solo en Windows"
@@ -879,19 +876,44 @@ def acceso_directo_pin_celular(exe: str) -> tuple:
                                      "Microsoft", "Windows", "Start Menu", "Programs")
         carpeta = os.path.join(programas, "Otter")
         os.makedirs(carpeta, exist_ok=True)
-        ruta = os.path.join(carpeta, "Otter - PIN del celular.lnk")
+        ruta = os.path.join(carpeta, f"{nombre}.lnk")
         acceso = shell.CreateShortCut(ruta)
         acceso.TargetPath = exe
-        acceso.Arguments = "definir-pin --pausa"
+        acceso.Arguments = argumentos
         acceso.WorkingDirectory = os.path.dirname(exe)
         acceso.IconLocation = exe
-        acceso.Description = "Cambiar el PIN de la app del celular"
+        acceso.Description = descripcion
         acceso.save()
         if not os.path.isfile(ruta):
             return False, "se mandó a crear pero no aparece en el menú Inicio"
-        return True, "menú Inicio > Otter > «Otter - PIN del celular»"
+        return True, f"menú Inicio > Otter > «{nombre}»"
     except Exception as e:
         return False, f"no se pudo crear el acceso directo: {e}"
+
+
+def acceso_directo_pin_celular(exe: str) -> tuple:
+    """(ok, detalle). "Otter - PIN del celular" en el menú Inicio de todos los usuarios.
+
+    Apunta a `ApiCelular.exe definir-pin --pausa`. Existe para que Leo pueda
+    cambiar el PIN que olvidó sin consola de administrador ni Matías.
+    """
+    return _acceso_directo_api(exe, "Otter - PIN del celular", "definir-pin --pausa",
+                               "Cambiar el PIN de la app del celular")
+
+
+def accesos_directos_deposito(exe: str) -> tuple:
+    """(ok, detalle). Los dos del empleado del depósito, para que Leo los use
+    sin Matías: "Otter - PIN del depósito" (darle acceso o cambiarle el PIN)
+    y "Otter - Quitar acceso del depósito" (el día que deja de trabajar o
+    pierde el celular: queda afuera al instante)."""
+    ok_pin, detalle_pin = _acceso_directo_api(exe, "Otter - PIN del depósito", "definir-pin-deposito --pausa",
+                                              "Darle o cambiarle el PIN al celular del depósito")
+    ok_quitar, detalle_quitar = _acceso_directo_api(exe, "Otter - Quitar acceso del depósito",
+                                                    "quitar-acceso-deposito --pausa",
+                                                    "Dejar afuera al celular del depósito")
+    if ok_pin and ok_quitar:
+        return True, "menú Inicio > Otter > «Otter - PIN del depósito» y «Otter - Quitar acceso del depósito»"
+    return False, "; ".join(d for ok, d in ((ok_pin, detalle_pin), (ok_quitar, detalle_quitar)) if not ok)
 
 
 def restos_api_dueno() -> list | None:

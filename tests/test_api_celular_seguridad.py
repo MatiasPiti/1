@@ -633,7 +633,7 @@ def prohibidos_en(codigo: str, nombre: str = "<texto>") -> list:
 
 
 MODULOS = ["services/api_celular.py", "services/api_celular_cli.py", "pos_core/panel_celular.py",
-           "pos_core/acceso_celular.py"]
+           "pos_core/acceso_celular.py", "pos_core/depositos.py"]
 hallados = {}
 for rel in MODULOS:
     with open(os.path.join(RAIZ, rel), encoding="utf-8") as f:
@@ -689,6 +689,18 @@ for rel in MODULOS:
 verificar(altas == {"services/api_celular.py": ["alta_producto"]},
           "la API da de alta productos SOLO desde POST /api/productos (aplicar una factura o el lector nunca crean uno)",
           f"quién llama a crear_producto: {altas}")
+altas_deposito = {}
+for rel in MODULOS:
+    with open(os.path.join(RAIZ, rel), encoding="utf-8") as f:
+        fuente = f.read()
+    for nombre in ("alta_producto", "insertar_producto"):
+        quienes = quienes_llaman(fuente, nombre)
+        if quienes:
+            altas_deposito.setdefault(rel, {})[nombre] = quienes
+verificar(altas_deposito == {"services/api_celular.py": {"alta_producto": ["deposito_alta"]},
+                             "pos_core/depositos.py": {"insertar_producto": ["alta_producto"]}},
+          "el depósito da de alta productos SOLO desde POST /api/deposito/depositos/{id}/alta",
+          f"quién da de alta desde el depósito: {altas_deposito}")
 verificar(quienes_llaman("def a():\n    def b():\n        products.crear_producto()\n    crear_producto()\n",
                          "crear_producto") == ["b", "a"],
           "la lectura de quién llama a qué distingue funciones anidadas", "detector de quién llama")

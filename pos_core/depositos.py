@@ -369,6 +369,24 @@ def stock_de_producto(codigo: str):
             "total_depositos": sum(d["cantidad"] for d in por_deposito)}
 
 
+def buscar_catalogo(q: str = "", limite: int = 50) -> list:
+    """Productos activos por código o nombre, para que el empleado encuentre
+    uno sin el escáner. Sin costos ni márgenes (no los tiene que ver): código,
+    nombre, precio de venta, stock del local y cuánto hay en los depósitos."""
+    termino = (q or "").strip()
+    like = f"%{_escapar_like(termino)}%"
+    filas = get_connection().execute(
+        """SELECT p.codigo, p.nombre, p.precio_venta, p.stock AS stock_local,
+                  (SELECT COALESCE(SUM(s.cantidad), 0) FROM Stock_Deposito s
+                   JOIN Depositos d ON d.id = s.deposito_id AND d.activo = 1
+                   WHERE s.producto_uuid = p.uuid_unico) AS en_depositos
+           FROM Productos p
+           WHERE p.activo = 1 AND (p.codigo LIKE ? ESCAPE '\\' OR p.nombre LIKE ? ESCAPE '\\')
+           ORDER BY (p.codigo = ?) DESC, p.nombre LIMIT ?""", (like, like, termino, int(limite))).fetchall()
+    return [{"codigo": f["codigo"], "nombre": f["nombre"], "precio_venta": float(f["precio_venta"] or 0),
+             "stock_local": f["stock_local"], "en_depositos": f["en_depositos"]} for f in filas]
+
+
 def totales_por_codigo() -> dict:
     """{codigo: unidades en todos los depósitos activos}, para la columna
     "En depósitos" del Panel. Solo los que tienen algo."""

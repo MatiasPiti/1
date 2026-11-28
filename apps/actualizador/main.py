@@ -57,6 +57,9 @@ TEXTO_CASILLA_CELULAR = "Instalar también la API del celular (app del dueño, p
 TEXTO_CELULAR_YA_INSTALADA = "La API del celular ya está instalada: se actualiza junto con lo demás."
 AVISO_PIN = ("Se abrió una ventana negra: que Leo escriba ahí su PIN, dos veces. Nadie más lo "
              "mira, lo anota ni lo manda por chat.")
+AVISO_PIN_DEPOSITO = ("Se abrió una ventana negra: ahí va el PIN del celular del DEPÓSITO, dos veces. Lo "
+                      "escribe Leo (o el empleado con Leo al lado); nadie lo anota ni lo manda por chat. "
+                      "Tiene que ser distinto del PIN de Leo.")
 
 # Datos del cliente, no programa. Vale en las dos direcciones:
 #
@@ -386,6 +389,14 @@ def _instalar_celular(destino: str, pedida_ahora: bool, log) -> None:
         log(f"   Acceso directo del PIN: ATENCIÓN — {e}")
 
     try:
+        # Los del empleado del depósito: van siempre (no molestan si no hay
+        # empleado) para que Leo pueda darle o quitarle el acceso sin Matías.
+        ok, detalle = sw.accesos_directos_deposito(exe)
+        log(f"   Accesos directos del depósito: {'OK' if ok else 'ATENCIÓN'} — {detalle}")
+    except Exception as e:
+        log(f"   Accesos directos del depósito: ATENCIÓN — {e}")
+
+    try:
         if cfg["habilitado"] and sw.estado_y_pid(sw.SERVICIO_CELULAR)[0] == "corriendo":
             salud = _esperar_salud(cfg["puerto"])
             if salud is None:
@@ -690,6 +701,11 @@ class Actualizador(tk.Tk):
         self.boton_pin = ttk.Button(self.marco_celular, text="Definir PIN del celular",
                                     command=self._definir_pin_celular, state="disabled")
         self.boton_pin.pack(anchor="w", pady=(4, 0))
+        # El del empleado del depósito (app "Otter Depósito"). Solo hace falta
+        # si hay empleado; Leo también lo tiene en el menú Inicio.
+        self.boton_pin_deposito = ttk.Button(self.marco_celular, text="Definir PIN del celular del depósito",
+                                             command=self._definir_pin_deposito, state="disabled")
+        self.boton_pin_deposito.pack(anchor="w", pady=(4, 0))
         self.destino.bind("<FocusOut>", lambda _e: self._reevaluar_celular())
         self.destino.bind("<Return>", lambda _e: self._reevaluar_celular())
 
@@ -735,13 +751,14 @@ class Actualizador(tk.Tk):
             self._celular_ya_instalada = False
         exe = os.path.join(destino, APP_CELULAR, "ApiCelular.exe")
         self.boton_pin.config(state="normal" if os.path.isfile(exe) else "disabled")
+        self.boton_pin_deposito.config(state="normal" if os.path.isfile(exe) else "disabled")
 
     def _reevaluar_boton_pin(self):
         """Lo encola el hilo de trabajo al terminar: el botón del PIN se
         habilita apenas existe ApiCelular.exe. Corre en el hilo de Tk."""
         self._reevaluar_celular()
 
-    def _definir_pin_celular(self):
+    def _definir_pin_celular(self, verbo: str = "definir-pin", aviso: str = AVISO_PIN):
         exe = os.path.join(self.destino.get().strip(), APP_CELULAR, "ApiCelular.exe")
         if not os.path.isfile(exe):
             self._log(f"No está {exe}: primero hay que instalar la API del celular.")
@@ -750,11 +767,14 @@ class Actualizador(tk.Tk):
         try:
             # Consola NUEVA: getpass necesita una de verdad para que el PIN no
             # se vea al escribirlo. Hereda el administrador del Actualizador.
-            subprocess.Popen([exe, "definir-pin", "--pausa"],
+            subprocess.Popen([exe, verbo, "--pausa"],
                              creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
-            self._log(AVISO_PIN)
+            self._log(aviso)
         except Exception as e:
             self._log(f"No se pudo abrir la ventana del PIN: {e}")
+
+    def _definir_pin_deposito(self):
+        self._definir_pin_celular("definir-pin-deposito", AVISO_PIN_DEPOSITO)
 
     # ------------------------------------------------------------------ #
     def _log(self, texto):

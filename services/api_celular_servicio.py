@@ -3,6 +3,8 @@
     ApiCelular.exe                                   lo arranca el Administrador de servicios
     ApiCelular.exe install|update|start|stop|remove  pywin32 (install/update: --startup auto)
     ApiCelular.exe definir-pin [--base DIR] [--pausa]
+    ApiCelular.exe definir-pin-deposito [--base DIR] [--pausa]   el PIN del celular del depósito
+    ApiCelular.exe quitar-acceso-deposito [--base DIR] [--pausa] deja afuera al celular del depósito
     ApiCelular.exe cerrar-sesiones [--base DIR]
     ApiCelular.exe habilitar|deshabilitar [--base DIR]
     ApiCelular.exe diagnostico [--base DIR]
@@ -31,7 +33,8 @@ if __package__ in (None, ""):
 NOMBRE_SERVICIO = "SistemaDualApiCelular"
 VERBOS_PYWIN32 = ("install", "update", "start", "stop", "remove")
 VERBOS_RECHAZADOS = ("debug", "restart")
-VERBOS_CLI = ("definir-pin", "cerrar-sesiones", "habilitar", "deshabilitar", "diagnostico", "consola")
+VERBOS_CLI = ("definir-pin", "definir-pin-deposito", "quitar-acceso-deposito", "cerrar-sesiones", "habilitar",
+              "deshabilitar", "diagnostico", "consola")
 # Opciones que llevan un valor detrás (de pywin32 y nuestras).
 _CON_VALOR = {"--base", "--puerto", "--startup", "--username", "--password", "--perfmonini",
               "--perfmondll", "--wait"}

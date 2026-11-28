@@ -503,6 +503,8 @@ class Instalador(tk.Tk):
         self._log(f"   Firewall: {'OK' if ok_fw else 'ATENCIÓN'} — {detalle}")
         ok_ad, detalle = sw.acceso_directo_pin_celular(exe)
         self._log(f"   Acceso directo del PIN: {'OK' if ok_ad else 'ATENCIÓN'} — {detalle}")
+        ok_dep, detalle = sw.accesos_directos_deposito(exe)
+        self._log(f"   Accesos directos del depósito: {'OK' if ok_dep else 'ATENCIÓN'} — {detalle}")
 
         if sw.estado_y_pid(sw.SERVICIO_CELULAR)[0] == "corriendo":
             try:

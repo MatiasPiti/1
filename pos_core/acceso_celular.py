@@ -18,6 +18,12 @@ Por qué así:
 - El secreto no se regenera solo jamás: si está roto se dice y no se toca.
   Regenerarlo en silencio dejaría el PIN inservible sin que nadie lo note
   hasta que Leo no pueda entrar.
+- El empleado del depósito (app "Otter Depósito", noviembre 2026) tiene su
+  PIN propio en OTRA tabla (Accesos_Deposito), con el mismo hash y la misma
+  pimienta. Su token lleva "r": "deposito" y lo valida OTRA función
+  (validar_token_deposito): la de Leo rechaza cualquier token con rol, y la
+  del depósito cualquiera sin rol. Además los dos PIN no pueden ser iguales:
+  con el mismo, el empleado entraría a la app de Leo (el APK es público).
 """
 
 import base64
@@ -37,6 +43,8 @@ from pos_core.db import get_connection, transaction
 
 USUARIO_DUENO = "dueño"
 ROL_DUENO = "DUEÑO"
+USUARIO_DEPOSITO = "depósito"
+ROL_TOKEN_DEPOSITO = "deposito"    # el "r" de su token (el de Leo no lleva)
 ITERACIONES = 600_000
 PREFIJO = "pbkdf2_sha256"
 DURACION_TOKEN_S = 30 * 24 * 3600
@@ -152,9 +160,19 @@ def verificar_pin(pin: str):
     return USUARIO_DUENO if hmac.compare_digest(calculado, dk) else None
 
 
+class PinEnUsoError(ValueError):
+    """El PIN nuevo es el del otro (Leo o el depósito). El texto no dice de
+    quién a propósito: quien lo tipea no tiene que enterarse del PIN del otro."""
+
+
+TEXTO_PIN_EN_USO = "Ese PIN no se puede usar: elegí otro."
+
+
 def definir_pin_dueno(pin: str) -> None:
     """Crea o pisa la fila 'dueño' con el PIN nuevo (y pisa el hash viejo)."""
     validar_pin_nuevo(pin)
+    if es_pin_del_deposito(pin):
+        raise PinEnUsoError(TEXTO_PIN_EN_USO)
     secreto = asegurar_secreto()
     pin_hash = hashear_pin(pin, secreto)
     with transaction() as conn:
@@ -169,6 +187,104 @@ def definir_pin_dueno(pin: str) -> None:
 def autor(usuario: str) -> str:
     """Cómo queda firmado en la base todo lo que se escribe desde el celular."""
     return f"{usuario} (celular)"
+
+
+# --------------------------------------------------------------------- #
+# PIN del empleado del depósito (tabla Accesos_Deposito)
+# --------------------------------------------------------------------- #
+
+def _fila_deposito(nombre: str):
+    return get_connection().execute(
+        "SELECT nombre, pin_hash, activo FROM Accesos_Deposito WHERE nombre = ?", (nombre,)
+    ).fetchone()
+
+
+def estado_pin_deposito() -> str:
+    """'definido' | 'no_definido' | 'quitado' | 'anulado' | 'secreto_perdido' |
+    'secreto_ilegible' | 'base_no_disponible' | 'base_desactualizada' (la
+    base todavía no tiene las tablas del depósito). Nunca crea nada."""
+    try:
+        fila = _fila_deposito(USUARIO_DEPOSITO)
+    except sqlite3.OperationalError as e:
+        return "base_desactualizada" if "no such table" in str(e) else "base_no_disponible"
+    except sqlite3.DatabaseError:
+        return "base_no_disponible"
+    if fila is None:
+        return "no_definido"
+    if not fila["activo"]:
+        return "quitado"
+    partes = _partes_hash(fila["pin_hash"] or "")
+    if partes is None:
+        return "anulado"
+    try:
+        secreto = leer_secreto()
+    except SecretoIlegibleError:
+        return "secreto_ilegible"
+    if secreto is None or partes[1] != _idp(secreto):
+        return "secreto_perdido"
+    return "definido"
+
+
+def _coincide(pin: str, pin_hash: str, secreto: dict) -> bool:
+    partes = _partes_hash(pin_hash or "")
+    if partes is None or partes[1] != _idp(secreto):
+        return False
+    iteraciones, _, sal, dk = partes
+    return hmac.compare_digest(_derivar(str(pin), secreto["pimienta"], sal, iteraciones), dk)
+
+
+def verificar_pin_deposito(pin: str):
+    """USUARIO_DEPOSITO si el PIN coincide; None si no. Con un estado distinto
+    de 'definido' devuelve None SIN calcular nada (quien llama contesta 503)."""
+    if estado_pin_deposito() != "definido":
+        return None
+    fila = _fila_deposito(USUARIO_DEPOSITO)
+    return USUARIO_DEPOSITO if _coincide(pin, fila["pin_hash"], leer_secreto()) else None
+
+
+def es_pin_del_deposito(pin: str) -> bool:
+    """¿Este PIN es el del depósito? False si no hay (o la base no tiene la tabla)."""
+    try:
+        return verificar_pin_deposito(pin) is not None
+    except (sqlite3.DatabaseError, SecretoIlegibleError):
+        return False
+
+
+def es_pin_del_dueno(pin: str) -> bool:
+    try:
+        return verificar_pin(pin) is not None
+    except (sqlite3.DatabaseError, SecretoIlegibleError):
+        return False
+
+
+def definir_pin_deposito(pin: str) -> None:
+    """Crea o pisa el PIN del empleado del depósito (y lo vuelve a habilitar
+    si se le había quitado el acceso). sqlite3.OperationalError "no such
+    table" si la base todavía no tiene las tablas del depósito."""
+    validar_pin_nuevo(pin)
+    if es_pin_del_dueno(pin):
+        raise PinEnUsoError(TEXTO_PIN_EN_USO)
+    secreto = asegurar_secreto()
+    pin_hash = hashear_pin(pin, secreto)
+    ahora = time.strftime("%Y-%m-%dT%H:%M:%S")
+    with transaction() as conn:
+        conn.execute(
+            """INSERT INTO Accesos_Deposito (nombre, pin_hash, activo, actualizado_en) VALUES (?, ?, 1, ?)
+               ON CONFLICT(nombre) DO UPDATE SET pin_hash = excluded.pin_hash, activo = 1,
+                                                 actualizado_en = excluded.actualizado_en""",
+            (USUARIO_DEPOSITO, pin_hash, ahora),
+        )
+
+
+def quitar_acceso_deposito() -> bool:
+    """Deja afuera al celular del depósito AL INSTANTE (validar_token_deposito
+    mira la tabla en cada pedido). Borra el hash: para volver a entrar hay
+    que definir un PIN nuevo. True si había un acceso que quitar."""
+    ahora = time.strftime("%Y-%m-%dT%H:%M:%S")
+    with transaction() as conn:
+        cur = conn.execute("UPDATE Accesos_Deposito SET activo = 0, pin_hash = '', actualizado_en = ? "
+                           "WHERE nombre = ? AND activo = 1", (ahora, USUARIO_DEPOSITO))
+        return cur.rowcount > 0
 
 
 # --------------------------------------------------------------------- #
@@ -348,48 +464,95 @@ def _firmar(firma_hex: str, texto: str) -> str:
     return _b64(hmac.new(bytes.fromhex(firma_hex), texto.encode("ascii"), hashlib.sha256).digest())
 
 
-def emitir_token(usuario: str) -> dict:
-    """{"token", "expira" (epoch s), "sid"} para un usuario con PIN definido."""
+def emitir_token(usuario: str, *, rol: str = None) -> dict:
+    """{"token", "expira" (epoch s), "sid"} para un usuario con PIN definido.
+
+    Sin `rol`, el de Leo (igual que siempre: sus tokens no llevan "r"). Con
+    rol=ROL_TOKEN_DEPOSITO, el del empleado del depósito."""
     secreto = leer_secreto()
-    fila = _fila_usuario(usuario)
+    if rol is None:
+        fila = _fila_usuario(usuario)
+    elif rol == ROL_TOKEN_DEPOSITO:
+        fila = _fila_deposito(usuario)
+        if fila is not None and not fila["activo"]:
+            fila = None
+    else:
+        raise ValueError(f"Rol desconocido: {rol}")
     if secreto is None or fila is None or _partes_hash(fila["pin_hash"] or "") is None:
         raise ValueError("No se puede emitir una sesión sin PIN definido")
     ahora = _ahora()
     sid = secrets.token_hex(4)
     datos = {"v": 2, "u": usuario, "sid": sid, "iat": ahora, "exp": ahora + DURACION_TOKEN_S,
              "h": _huella(secreto["firma"], fila["pin_hash"])}
+    if rol is not None:
+        datos["r"] = rol
     cuerpo = PREFIJO_TOKEN + _b64(json.dumps(datos, separators=(",", ":")).encode("utf-8"))
     return {"token": f"{cuerpo}.{_firmar(secreto['firma'], cuerpo)}", "expira": datos["exp"], "sid": sid}
 
 
-def validar_token(token: str):
-    """{"usuario", "sid"} o None. Se revalida contra Usuarios en CADA pedido:
-    cambiar el PIN, desactivar el usuario o correr cerrar-sesiones deja
-    afuera a todos los celulares al instante, sin reiniciar nada.
-    SecretoIlegibleError sale para afuera (es un 503, no un 401)."""
+def _datos_del_token(token: str, secreto: dict):
+    """El contenido de un token bien firmado y vigente, o None."""
     if not isinstance(token, str) or not token.startswith(PREFIJO_TOKEN):
-        return None
-    secreto = leer_secreto()
-    if secreto is None:
         return None
     try:
         cuerpo, firma = token.rsplit(".", 1)
         if not hmac.compare_digest(firma, _firmar(secreto["firma"], cuerpo)):
             return None
         datos = json.loads(_unb64(cuerpo[len(PREFIJO_TOKEN):]))
-        if datos.get("v") != 2 or int(datos["exp"]) <= _ahora():
+        if not isinstance(datos, dict) or datos.get("v") != 2 or int(datos["exp"]) <= _ahora():
             return None
-        usuario, sid, huella = datos["u"], datos["sid"], datos["h"]
-        if not all(isinstance(x, str) for x in (usuario, sid, huella)):
+        if not all(isinstance(datos.get(x), str) for x in ("u", "sid", "h")):
             return None
+        return datos
     except (ValueError, KeyError, TypeError, UnicodeError):
         return None
-    fila = _fila_usuario(usuario)
-    if fila is None or not fila["activo"] or fila["rol"] != ROL_DUENO:
-        return None
+
+
+def _huella_vale(datos: dict, fila, secreto: dict) -> bool:
     partes = _partes_hash(fila["pin_hash"] or "")
     if partes is None or partes[1] != _idp(secreto):
+        return False
+    return hmac.compare_digest(datos["h"], _huella(secreto["firma"], fila["pin_hash"]))
+
+
+def validar_token(token: str):
+    """{"usuario", "sid"} o None, SOLO para el token de Leo. Se revalida
+    contra Usuarios en CADA pedido: cambiar el PIN, desactivar el usuario o
+    correr cerrar-sesiones deja afuera a todos los celulares al instante,
+    sin reiniciar nada. Un token con rol (el del depósito) no pasa nunca.
+    SecretoIlegibleError sale para afuera (es un 503, no un 401)."""
+    if not isinstance(token, str) or not token.startswith(PREFIJO_TOKEN):
         return None
-    if not hmac.compare_digest(huella, _huella(secreto["firma"], fila["pin_hash"])):
+    secreto = leer_secreto()
+    if secreto is None:
         return None
-    return {"usuario": usuario, "sid": sid}
+    datos = _datos_del_token(token, secreto)
+    if datos is None or "r" in datos:
+        return None
+    fila = _fila_usuario(datos["u"])
+    if fila is None or not fila["activo"] or fila["rol"] != ROL_DUENO:
+        return None
+    if not _huella_vale(datos, fila, secreto):
+        return None
+    return {"usuario": datos["u"], "sid": datos["sid"]}
+
+
+def validar_token_deposito(token: str):
+    """{"usuario", "sid"} o None, SOLO para el token del empleado del
+    depósito. Igual que el de Leo, se revalida en cada pedido: quitarle el
+    acceso o cambiarle el PIN lo deja afuera al instante."""
+    if not isinstance(token, str) or not token.startswith(PREFIJO_TOKEN):
+        return None
+    secreto = leer_secreto()
+    if secreto is None:
+        return None
+    datos = _datos_del_token(token, secreto)
+    if datos is None or datos.get("r") != ROL_TOKEN_DEPOSITO or datos["u"] != USUARIO_DEPOSITO:
+        return None
+    try:
+        fila = _fila_deposito(datos["u"])
+    except sqlite3.OperationalError:
+        return None       # base sin las tablas del depósito
+    if fila is None or not fila["activo"] or not _huella_vale(datos, fila, secreto):
+        return None
+    return {"usuario": datos["u"], "sid": datos["sid"]}

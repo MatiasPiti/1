@@ -1,5 +1,6 @@
-"""Verbos de consola de ApiCelular.exe: definir-pin, cerrar-sesiones,
-habilitar, deshabilitar, diagnostico y consola.
+"""Verbos de consola de ApiCelular.exe: definir-pin, definir-pin-deposito,
+quitar-acceso-deposito, cerrar-sesiones, habilitar, deshabilitar,
+diagnostico y consola.
 
 La base ya la fijó services/api_celular_servicio.py (--base, o la carpeta
 padre del exe). Todos escriben en logs\\api_celular_cli.log y NUNCA en el
@@ -24,6 +25,8 @@ from pos_core import acceso_celular, config, db, panel_celular, paths
 
 TEXTO_PIN_ARGUMENTO = ("No escribas el PIN en la línea de comandos: queda en el historial de PowerShell. "
                        "Corré solo «ApiCelular.exe definir-pin» y escribilo cuando lo pida.")
+TEXTO_DEPOSITO_SIN_TABLAS = ("La base todavía no tiene lo de los depósitos: corré el Actualizador (o abrí la Caja "
+                             "una vez) y probá de nuevo. No se guardó nada.")
 TEXTO_CONSOLA = ("Solo para desarrollo. En la PC del local NO: si aparece el cartel del firewall y alguien "
                  "aprieta Cancelar, Windows bloquea ApiCelular para siempre.")
 REGLA_FIREWALL = "OtterApiCelular-Tailscale"
@@ -59,12 +62,16 @@ def _pausar() -> None:
 # definir-pin
 # --------------------------------------------------------------------- #
 
-def definir_pin(args: list) -> int:
+def definir_pin(args: list, *, deposito: bool = False) -> int:
+    """definir-pin (el de Leo) y definir-pin-deposito (el del empleado del
+    depósito): el mismo camino, cada uno en su tabla. Los dos PIN no pueden
+    ser iguales, y el aviso no dice de quién es el otro."""
     pausa = "--pausa" in args
     resto = [a for a in args if a != "--pausa"]
+    verbo = "definir-pin-deposito" if deposito else "definir-pin"
     try:
         if resto:
-            print(TEXTO_PIN_ARGUMENTO)
+            print(TEXTO_PIN_ARGUMENTO.replace("definir-pin", verbo))
             return 2
         ruta = panel_celular.ruta_base_datos()
         if not os.path.isfile(ruta):
@@ -73,33 +80,81 @@ def definir_pin(args: list) -> int:
             return 2
         _configurar_logs()
         db.usar_solo_base_existente(ruta)
+        if deposito and acceso_celular.estado_pin_deposito() == "base_desactualizada":
+            print(TEXTO_DEPOSITO_SIN_TABLAS)
+            return 2
+        pregunta = ("PIN nuevo para el celular del DEPÓSITO (6 a 12 números, no se ve al escribir): " if deposito
+                    else "PIN nuevo para la app del celular (6 a 12 números, no se ve al escribir): ")
+        en_uso = acceso_celular.es_pin_del_dueno if deposito else acceso_celular.es_pin_del_deposito
+        guardar = acceso_celular.definir_pin_deposito if deposito else acceso_celular.definir_pin_dueno
         for _ in range(3):
-            pin = getpass.getpass("PIN nuevo para la app del celular (6 a 12 números, no se ve al escribir): ")
+            pin = getpass.getpass(pregunta)
             try:
                 acceso_celular.validar_pin_nuevo(pin)
             except ValueError as e:
                 print(e)
                 continue
+            if en_uso(pin):
+                print(acceso_celular.TEXTO_PIN_EN_USO)
+                continue
             if getpass.getpass("Repetilo: ") != pin:
                 print("Los dos PIN no coinciden. Probá de nuevo.")
                 continue
             try:
-                acceso_celular.definir_pin_dueno(pin)
+                guardar(pin)
             except acceso_celular.SecretoIlegibleError:
-                _log().error("definir-pin: secreto.json ilegible, no se tocó nada")
+                _log().error("%s: secreto.json ilegible, no se tocó nada", verbo)
                 print("El archivo de seguridad de la API (api_celular\\secreto.json) está dañado: no se guardó "
                       "nada. Hay que revisarlo en la PC.")
                 return 1
+            except acceso_celular.PinEnUsoError as e:
+                print(e)
+                continue
             finally:
                 pin = None
-            _log().info("PIN del celular definido desde la consola")
-            print("PIN guardado. Los celulares que estaban conectados tienen que volver a ingresar el PIN.")
+            if deposito:
+                _log().info("PIN del celular del depósito definido desde la consola")
+                print("PIN guardado. Si el celular del depósito estaba conectado, tiene que volver a ingresarlo.")
+            else:
+                _log().info("PIN del celular definido desde la consola")
+                print("PIN guardado. Los celulares que estaban conectados tienen que volver a ingresar el PIN.")
             return 0
         print("No se guardó ningún PIN (tres intentos).")
         return 1
     except (KeyboardInterrupt, EOFError):
         # Ctrl+C, o la ventana sin teclado (stdin cerrado): no se guarda nada.
         print("\nCancelado: no se guardó nada.")
+        return 1
+    finally:
+        db.cerrar_conexion()
+        if pausa:
+            _pausar()
+
+
+def quitar_acceso_deposito(args: list) -> int:
+    """El empleado del depósito dejó de trabajar (o perdió el celular): su
+    celular queda afuera al instante. El de Leo no se toca."""
+    pausa = "--pausa" in args
+    try:
+        ruta = panel_celular.ruta_base_datos()
+        if not os.path.isfile(ruta):
+            print(f"No encontré la base en {ruta}. ApiCelular tiene que estar en C:\\SistemaDual\\ApiCelular.")
+            return 2
+        _configurar_logs()
+        db.usar_solo_base_existente(ruta)
+        if acceso_celular.estado_pin_deposito() == "base_desactualizada":
+            print("La base todavía no tiene lo de los depósitos: no hay ningún acceso que quitar.")
+            return 0
+        if acceso_celular.quitar_acceso_deposito():
+            _log().info("quitar-acceso-deposito: el celular del depósito quedó afuera")
+            print("Listo: el celular del depósito ya no entra (la app de Leo sigue igual). Para darle acceso de "
+                  "nuevo hay que definir un PIN nuevo: «Otter - PIN del depósito».")
+        else:
+            print("El depósito no tenía acceso: no había nada que quitar.")
+        print("Si el celular no vuelve, sacalo también de Tailscale (consola de administración de Tailscale).")
+        return 0
+    except (KeyboardInterrupt, EOFError):
+        print("\nCancelado: no se cambió nada.")
         return 1
     finally:
         db.cerrar_conexion()
@@ -259,6 +314,23 @@ def diagnostico() -> int:
     }
     ok_pin, texto_pin = textos_pin.get(estado_pin, (False, estado_pin))
     _fila(ok_pin, "PIN del celular", texto_pin)
+    if hay_base:
+        db.usar_solo_base_existente(ruta)
+        estado_dep = acceso_celular.estado_pin_deposito()
+        db.cerrar_conexion()
+        textos_dep = {
+            "definido": (True, "definido"),
+            "no_definido": (None, "no hay (solo hace falta si hay empleado de depósito: "
+                                  "«Otter - PIN del depósito»)"),
+            "quitado": (None, "se le quitó el acceso (no entra nadie con la app del depósito)"),
+            "anulado": (False, "quedó anulado: hay que definir uno nuevo"),
+            "secreto_perdido": (False, "se perdió api_celular\\secreto.json: hay que volver a definirlo"),
+            "secreto_ilegible": (False, "api_celular\\secreto.json está dañado (no se regenera solo)"),
+            "base_desactualizada": (False, "la base no tiene las tablas del depósito: corré el Actualizador"),
+            "base_no_disponible": (False, "no se pudo leer la base"),
+        }
+        ok_dep, texto_dep = textos_dep.get(estado_dep, (False, estado_dep))
+        _fila(ok_dep, "PIN del celular del depósito", texto_dep)
 
     cfg = config.leer_config_celular()
     if not cfg["leido"]:
@@ -394,6 +466,10 @@ def consola(args: list) -> int:
 def main(verbo: str, args: list) -> int:
     if verbo == "definir-pin":
         return definir_pin(args)
+    if verbo == "definir-pin-deposito":
+        return definir_pin(args, deposito=True)
+    if verbo == "quitar-acceso-deposito":
+        return quitar_acceso_deposito(args)
     if verbo == "cerrar-sesiones":
         return cerrar_sesiones()
     if verbo == "habilitar":

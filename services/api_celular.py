@@ -71,6 +71,16 @@ TEXTO_BASE_OCUPADA = "La base está ocupada: no se aplicó nada. Probá de nuevo
 TEXTO_SECRETO = ("El archivo de seguridad de la API está dañado: hay que revisarlo en la PC "
                  "(no se regeneró nada).")
 TEXTO_SESION = "Sesión vencida o inválida. Ingresá el PIN de nuevo."
+TEXTO_DEPOSITO_BASE_VIEJA = ("La PC del local todavía no tiene lo de los depósitos: hay que correr el Actualizador "
+                             "(o abrir la Caja una vez). No se tocó nada.")
+TEXTOS_PIN_DEPOSITO = {
+    "no_definido": "Todavía no hay PIN para el celular del depósito: lo define Leo en la PC del local "
+                   "(menú Inicio > Otter > «Otter - PIN del depósito»).",
+    "quitado": "A este celular le quitaron el acceso al depósito. Si es un error, hablá con Leo.",
+    "anulado": "El PIN del depósito quedó anulado: hay que definir uno nuevo en la PC del local.",
+    "secreto_perdido": "Se perdió el secreto de la API: hay que volver a definir el PIN del depósito en la PC.",
+    "base_desactualizada": TEXTO_DEPOSITO_BASE_VIEJA,
+}
 TEXTO_RED = "Solo se aceptan conexiones por Tailscale."
 TEXTO_INTERNO = "Error inesperado en la PC: quedó anotado en el log."
 TEXTOS_PIN = {
@@ -637,7 +647,7 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
     from starlette.exceptions import HTTPException as StarletteHTTPException
     from starlette.middleware import Middleware
 
-    from pos_core import alerts, bulk_edit, filters, precios, products, stock_service
+    from pos_core import alerts, bulk_edit, depositos, filters, precios, products, stock_service
 
     db.usar_solo_base_existente(panel_celular.ruta_base_datos())
     estado = estado or EstadoApi()
@@ -713,6 +723,14 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
     async def _de_pdf(_req, exc):
         return JSONResponse(status_code=422, content={"detail": str(exc), "codigo": "pdf_danado"})
 
+    async def _de_deposito(_req, exc):
+        # Lo que no existe (el depósito, o el producto en ese depósito) es 404;
+        # lo demás (nombre repetido, con mercadería, la cantidad cambió, no
+        # alcanza, operación usada) es un 409 que la app explica tal cual.
+        no_existe = isinstance(exc, (depositos.DepositoNoExisteError, depositos.NoEstaEnDepositoError))
+        return JSONResponse(status_code=404 if no_existe else 409,
+                            content={"detail": str(exc), "codigo": exc.codigo, **exc.extra})
+
     for clase, manejador in (
             (ErrorApi, _de_error_api), (StarletteHTTPException, _de_http),
             (RequestValidationError, _de_validacion),
@@ -720,7 +738,8 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
             (stock_service.StockInsuficienteError, _de_stock_insuficiente),
             (precios.PrecioCambiadoError, _de_precio_cambiado), (sqlite3.Error, _de_sqlite),
             (RuntimeError, _de_runtime), (config.ConfigIlegibleError, _de_config_ilegible),
-            (acceso_celular.SecretoIlegibleError, _de_secreto), (panel_celular.PdfInvalidoError, _de_pdf)):
+            (acceso_celular.SecretoIlegibleError, _de_secreto), (panel_celular.PdfInvalidoError, _de_pdf),
+            (depositos.ErrorDeposito, _de_deposito)):
         app.add_exception_handler(clase, manejador)
 
     # ------------------------------------------------------------------ #
@@ -749,6 +768,43 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
             if tipo.lower() != "bearer" or not token.strip():
                 raise ErrorApi(401, "sesion_invalida", TEXTO_SESION)
             sesion = acceso_celular.validar_token(token.strip())
+            if not sesion:
+                raise ErrorApi(401, "sesion_invalida", TEXTO_SESION)
+            request.scope["otter_sesion"] = sesion["sid"]
+            return sesion
+        finally:
+            db.cerrar_conexion()
+
+    # Lo del depósito tiene su propio chequeo de base: lo de Leo no exige sus
+    # tablas (panel_celular.columnas_ok las saltea). Se cachea solo el "sí",
+    # como columnas_ok: apenas el servicio de stock las crea, anda.
+    cache_tablas_deposito = {"ruta": None, "hasta": 0.0}
+
+    def base_deposito_lista(_base: bool = Depends(base_lista)) -> bool:
+        try:
+            ruta = panel_celular.ruta_base_datos()
+            if cache_tablas_deposito["ruta"] == ruta and time.monotonic() < cache_tablas_deposito["hasta"]:
+                return True
+            try:
+                listas = depositos.tablas_listas(ruta)
+            except (FileNotFoundError, sqlite3.DatabaseError):
+                raise ErrorApi(503, "base_no_disponible", TEXTO_BASE_NO)
+            if not listas:
+                raise ErrorApi(503, "base_desactualizada", TEXTO_DEPOSITO_BASE_VIEJA)
+            cache_tablas_deposito["ruta"], cache_tablas_deposito["hasta"] = ruta, time.monotonic() + 600
+            return True
+        finally:
+            db.cerrar_conexion()
+
+    def autenticar_deposito(request: Request, _base: bool = Depends(base_deposito_lista)) -> dict:
+        """La sesión del empleado del depósito. Es la ÚNICA que entra a
+        /api/deposito/... y no entra a nada más: autenticar() (la de Leo)
+        rechaza su token, y esta rechaza el de Leo."""
+        try:
+            tipo, _, token = request.headers.get("authorization", "").partition(" ")
+            if tipo.lower() != "bearer" or not token.strip():
+                raise ErrorApi(401, "sesion_invalida", TEXTO_SESION)
+            sesion = acceso_celular.validar_token_deposito(token.strip())
             if not sesion:
                 raise ErrorApi(401, "sesion_invalida", TEXTO_SESION)
             request.scope["otter_sesion"] = sesion["sid"]
@@ -871,6 +927,54 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
         model_config = ConfigDict(str_strip_whitespace=True)
         codigos: ListaCodigos
         huella: Annotated[str, Field(min_length=64, max_length=64)]
+
+    # Depósito. El número de operación lo genera el celular para cada cosa que
+    # manda: si reintenta tras un corte, la PC lo reconoce y no aplica dos veces.
+    Operacion = Annotated[str, Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")]
+    NombreDeposito = Annotated[str, Field(min_length=1, max_length=depositos.LARGO_MAXIMO_NOMBRE)]
+    # strict: un "12" mandado como texto, o 12.5, no pueden volverse unidades.
+    CantidadDeposito = Annotated[int, Field(ge=0, le=depositos.MAXIMO_EN_DEPOSITO, strict=True)]
+
+    class DepositoIn(BaseModel):
+        model_config = ConfigDict(str_strip_whitespace=True)
+        nombre: NombreDeposito
+        operacion: Operacion
+
+    class MovimientoDepositoIn(BaseModel):
+        model_config = ConfigDict(str_strip_whitespace=True)
+        codigo: Codigo
+        accion: Literal["sumar", "restar", "corregir"]
+        cantidad: CantidadDeposito
+        esperado: Optional[CantidadDeposito] = None
+        motivo: Optional[Annotated[str, Field(max_length=200)]] = None
+        operacion: Operacion
+
+    class TraspasoIn(BaseModel):
+        model_config = ConfigDict(str_strip_whitespace=True)
+        codigo: Codigo
+        cantidad: Annotated[int, Field(ge=1, le=depositos.MAXIMA_CANTIDAD, strict=True)]
+        destino: Union[Literal["local"], Annotated[int, Field(ge=1, strict=True)]]
+        operacion: Operacion
+
+    class QuitarDelDepositoIn(BaseModel):
+        model_config = ConfigDict(str_strip_whitespace=True)
+        codigo: Codigo
+        operacion: Operacion
+
+    class AltaEnDepositoIn(BaseModel):
+        # El alta de Leo (ProductoNuevoIn) con dos diferencias: el precio es
+        # obligatorio y MAYOR a 0 (el empleado no cambia precios después, y un
+        # producto a $ 0 se cobraría a $ 0 en la Caja), y la cantidad va al
+        # depósito, no al local.
+        model_config = ConfigDict(str_strip_whitespace=True)
+        codigo: CodigoNuevo
+        nombre: Annotated[str, Field(min_length=1, max_length=120)]
+        precio_venta: Annotated[float, Field(gt=0, le=1e9, allow_inf_nan=False, strict=True)]
+        cantidad: Annotated[int, Field(ge=0, le=depositos.MAXIMA_CANTIDAD, strict=True)] = 0
+        marca: TextoOpcional = None
+        proveedor: TextoOpcional = None
+        categoria: TextoOpcional = None
+        operacion: Operacion
 
     # ------------------------------------------------------------------ #
     # Endpoints
@@ -1316,6 +1420,238 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
                                                            "forzar": datos.forzar},
                 {"ok": aplicados, "error": len(resultado) - aplicados})
         return resultado
+
+    # ------------------------------------------------------------------ #
+    # Depósito: la app "Otter Depósito" del empleado de Leo
+    #
+    # Todo bajo /api/deposito/ y con autenticar_deposito: el empleado no ve
+    # ventas, costos, márgenes, Telegram ni facturas, y no cambia precios.
+    # La lógica vive en pos_core/depositos.py.
+    # ------------------------------------------------------------------ #
+
+    @app.get("/api/deposito/estado")
+    @con_base
+    def deposito_estado():
+        """Si la app del depósito puede entrar, sin sesión (como /api/salud):
+        la app lo pregunta antes de pedir el PIN, para decir QUÉ falta."""
+        ruta = panel_celular.ruta_base_datos()
+        if not os.path.isfile(ruta):
+            return {"disponible": False, "motivo": "base_no_disponible", "detalle": TEXTO_BASE_NO}
+        try:
+            listas = depositos.tablas_listas(ruta)
+        except (FileNotFoundError, sqlite3.DatabaseError):
+            return {"disponible": False, "motivo": "base_no_disponible", "detalle": TEXTO_BASE_NO}
+        if not listas:
+            return {"disponible": False, "motivo": "base_desactualizada", "detalle": TEXTO_DEPOSITO_BASE_VIEJA}
+        estado_pin = acceso_celular.estado_pin_deposito()
+        if estado_pin == "definido":
+            return {"disponible": True, "motivo": None, "detalle": ""}
+        if estado_pin == "secreto_ilegible":
+            return {"disponible": False, "motivo": "secreto_ilegible", "detalle": TEXTO_SECRETO}
+        if estado_pin == "base_no_disponible":
+            return {"disponible": False, "motivo": "base_no_disponible", "detalle": TEXTO_BASE_NO}
+        motivo = "acceso_quitado" if estado_pin == "quitado" else "pin_no_definido"
+        return {"disponible": False, "motivo": motivo,
+                "detalle": TEXTOS_PIN_DEPOSITO.get(estado_pin, TEXTOS_PIN_DEPOSITO["no_definido"])}
+
+    @app.post("/api/deposito/auth/login")
+    @con_base
+    def deposito_login(datos: LoginIn, request: Request, _base: bool = Depends(base_deposito_lista)):
+        ip = _ip_cliente(request.scope)
+        with lock_login:
+            # El mismo bloqueo que el login de Leo: probar PINs acá frena igual.
+            restante = bloqueo.segundos_restantes(ip)
+            if restante:
+                raise ErrorApi(429, "demasiados_intentos",
+                               f"Demasiados intentos. Probá de nuevo en {math.ceil(restante / 60)} min.",
+                               reintentar_en_s=restante)
+            estado_pin = acceso_celular.estado_pin_deposito()
+            if estado_pin == "secreto_ilegible":
+                raise ErrorApi(503, "secreto_ilegible", TEXTO_SECRETO)
+            if estado_pin == "base_no_disponible":
+                raise ErrorApi(503, "base_no_disponible", TEXTO_BASE_NO)
+            if estado_pin == "quitado":
+                raise ErrorApi(403, "acceso_quitado", TEXTOS_PIN_DEPOSITO["quitado"])
+            if estado_pin != "definido":
+                raise ErrorApi(503, "pin_no_definido",
+                               TEXTOS_PIN_DEPOSITO.get(estado_pin, TEXTOS_PIN_DEPOSITO["no_definido"]))
+            usuario = acceso_celular.verificar_pin_deposito(datos.pin)
+            if usuario is None:
+                r = bloqueo.registrar_fallo(ip)
+                log.warning("LOGIN DEPOSITO FALLIDO ip=%s (%d/%d)", ip, r["fallos"], MAX_INTENTOS_PIN)
+                if r["bloqueo_ip"]:
+                    log.warning("BLOQUEO ip=%s 5 min", ip)
+                if r["bloqueo_global"]:
+                    log.warning("BLOQUEO GLOBAL: todos los logins frenados 5 min")
+                raise ErrorApi(401, "pin_incorrecto", "PIN incorrecto.")
+            bloqueo.registrar_exito(ip)
+            emitido = acceso_celular.emitir_token(usuario, rol=acceso_celular.ROL_TOKEN_DEPOSITO)
+        request.scope["otter_sesion"] = emitido["sid"]
+        log.info("LOGIN DEPOSITO OK ip=%s sesion=%s", ip, emitido["sid"])
+        return {"token": emitido["token"], "usuario": usuario, "expira": emitido["expira"],
+                "nombre_local": panel_celular.nombre_local_real()}
+
+    @app.get("/api/deposito/auth/yo")
+    def deposito_yo(sesion: dict = Depends(autenticar_deposito)):
+        return {"usuario": sesion["usuario"]}
+
+    def _quien(sesion: dict) -> str:
+        return acceso_celular.autor(sesion["usuario"])
+
+    @app.get("/api/deposito/depositos")
+    @con_base
+    def deposito_listar(sesion: dict = Depends(autenticar_deposito)):
+        return depositos.listar_depositos()
+
+    @app.post("/api/deposito/depositos")
+    @con_base
+    def deposito_crear(datos: DepositoIn, request: Request, sesion: dict = Depends(autenticar_deposito)):
+        with _como_dato_invalido():
+            r = depositos.crear_deposito(datos.nombre, usuario=_quien(sesion), operacion=datos.operacion)
+        _cambio(request, sesion, "deposito_crear", None, None, {"id": r["id"], "nombre": r["nombre"]},
+                "repetida" if r["repetida"] else "ok")
+        return r
+
+    @app.put("/api/deposito/depositos/{deposito_id}")
+    @con_base
+    def deposito_renombrar(deposito_id: int, datos: DepositoIn, request: Request,
+                           sesion: dict = Depends(autenticar_deposito)):
+        antes = depositos.obtener_deposito(deposito_id)
+        with _como_dato_invalido():
+            r = depositos.renombrar_deposito(deposito_id, datos.nombre, usuario=_quien(sesion),
+                                             operacion=datos.operacion)
+        _cambio(request, sesion, "deposito_renombrar", None, antes and antes["nombre"], r["nombre"],
+                "repetida" if r["repetida"] else "ok")
+        return r
+
+    @app.delete("/api/deposito/depositos/{deposito_id}")
+    @con_base
+    def deposito_eliminar(deposito_id: int, request: Request,
+                          operacion: str = Query(..., min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$"),
+                          sesion: dict = Depends(autenticar_deposito)):
+        with _como_dato_invalido():
+            r = depositos.eliminar_deposito(deposito_id, usuario=_quien(sesion), operacion=operacion)
+        _cambio(request, sesion, "deposito_eliminar", None, {"id": deposito_id, "nombre": r["nombre"]}, None,
+                "repetida" if r["repetida"] else "ok")
+        return r
+
+    @app.get("/api/deposito/depositos/{deposito_id}")
+    @con_base
+    def deposito_ver(deposito_id: int, q: str = Query("", max_length=200),
+                     limite: int = Query(500, ge=1, le=5000), sesion: dict = Depends(autenticar_deposito)):
+        d = depositos.obtener_deposito(deposito_id)
+        if d is None:
+            raise ErrorApi(404, "deposito_no_existe", "Ese depósito no existe: lo eliminaron desde otro celular.")
+        return dict(d, lista=depositos.productos_del_deposito(deposito_id, q=q, limite=limite))
+
+    @app.get("/api/deposito/depositos/{deposito_id}/movimientos")
+    @con_base
+    def deposito_movimientos(deposito_id: int, limite: int = Query(50, ge=1, le=500),
+                             codigo: Optional[str] = Query(None, max_length=64),
+                             sesion: dict = Depends(autenticar_deposito)):
+        return depositos.movimientos(deposito_id=deposito_id, codigo=(codigo or "").strip() or None, limite=limite)
+
+    @app.post("/api/deposito/depositos/{deposito_id}/movimiento")
+    @con_base
+    def deposito_mover(deposito_id: int, datos: MovimientoDepositoIn, request: Request,
+                       sesion: dict = Depends(autenticar_deposito)):
+        with _como_dato_invalido():
+            r = depositos.mover(deposito_id, datos.codigo, accion=datos.accion, cantidad=datos.cantidad,
+                                esperado=datos.esperado, motivo=datos.motivo, usuario=_quien(sesion),
+                                operacion=datos.operacion)
+        _cambio(request, sesion, f"deposito_{datos.accion}", r["codigo"], r["antes"],
+                {"deposito": deposito_id, "cantidad": r["cantidad"]}, "repetida" if r["repetida"] else "ok")
+        return r
+
+    @app.post("/api/deposito/depositos/{deposito_id}/traspaso")
+    @con_base
+    def deposito_traspaso(deposito_id: int, datos: TraspasoIn, request: Request,
+                          sesion: dict = Depends(autenticar_deposito)):
+        with _como_dato_invalido():
+            r = depositos.traspasar(deposito_id, datos.codigo, datos.cantidad, destino=datos.destino,
+                                    usuario=_quien(sesion), operacion=datos.operacion)
+        if datos.destino == depositos.LOCAL:
+            # Lo que el StockService todavía va a descontar de este producto
+            # (ventas con el local en 0): pasar 12 puede quedar en 6 a los 5 s.
+            r["ventas_pendientes"] = panel_celular.ventas_pendientes_de_descontar(r["codigo"])
+        _cambio(request, sesion, "deposito_traspaso", r["codigo"], {"deposito": deposito_id},
+                {"cantidad": datos.cantidad, "destino": datos.destino}, "repetida" if r["repetida"] else "ok")
+        return r
+
+    @app.post("/api/deposito/depositos/{deposito_id}/quitar")
+    @con_base
+    def deposito_quitar(deposito_id: int, datos: QuitarDelDepositoIn, request: Request,
+                        sesion: dict = Depends(autenticar_deposito)):
+        with _como_dato_invalido():
+            r = depositos.quitar_del_deposito(deposito_id, datos.codigo, usuario=_quien(sesion),
+                                              operacion=datos.operacion)
+        _cambio(request, sesion, "deposito_quitar", r["codigo"], {"deposito": deposito_id}, None,
+                "repetida" if r["repetida"] else "ok")
+        return r
+
+    @app.post("/api/deposito/depositos/{deposito_id}/alta")
+    @con_base
+    def deposito_alta(deposito_id: int, datos: AltaEnDepositoIn, request: Request,
+                      sesion: dict = Depends(autenticar_deposito)):
+        nuevo = {"nombre": datos.nombre, "precio_venta": datos.precio_venta, "cantidad": datos.cantidad,
+                 "marca": datos.marca or None, "proveedor": datos.proveedor or None,
+                 "categoria": datos.categoria or None}
+        try:
+            r = depositos.alta_producto(deposito_id, codigo=datos.codigo, usuario=_quien(sesion),
+                                        operacion=datos.operacion, **nuevo)
+        except products.ProductoExistenteError as e:
+            # El código ya está en el sistema: la app ofrece sumarlo al depósito.
+            existente = depositos.stock_de_producto(datos.codigo)
+            _cambio(request, sesion, "deposito_alta", datos.codigo, None, nuevo, "ya_existia")
+            if existente is None or not existente["activo"]:
+                raise ErrorApi(409, "producto_existe",
+                               f"Ya hay un producto con el código {datos.codigo}, pero está dado de baja: "
+                               f"avisale a Leo.", producto=None) from e
+            raise ErrorApi(409, "producto_existe",
+                           f"Ya hay un producto con el código {datos.codigo}: «{existente['nombre']}».",
+                           producto=existente) from e
+        except ValueError as e:
+            raise ErrorApi(400, "dato_invalido", str(e)) from e
+        _cambio(request, sesion, "deposito_alta", r["codigo"], None, dict(nuevo, deposito=deposito_id),
+                "repetida" if r["repetida"] else "ok")
+        return r
+
+    @app.get("/api/deposito/productos")
+    @con_base
+    def deposito_buscar(q: str = Query("", max_length=200), limite: int = Query(50, ge=1, le=500),
+                        sesion: dict = Depends(autenticar_deposito)):
+        # Sin costos ni márgenes: solo lo que el empleado necesita para cargar.
+        return depositos.buscar_catalogo(q, limite=limite)
+
+    @app.get("/api/deposito/productos/{codigo:path}")
+    @con_base
+    def deposito_producto(codigo: str, sesion: dict = Depends(autenticar_deposito)):
+        p = depositos.stock_de_producto(codigo.strip())
+        if p is None:
+            raise _no_existe(codigo.strip())
+        return p
+
+    @app.get("/api/deposito/catalogo/valores")
+    @con_base
+    def deposito_catalogo_valores(campo: str = Query(..., max_length=20), q: str = Query("", max_length=80),
+                                  limite: int = Query(20, ge=1, le=100),
+                                  sesion: dict = Depends(autenticar_deposito)):
+        with _como_dato_invalido():
+            return panel_celular.valores_catalogo(campo, q, limite)
+
+    @app.get("/api/deposito/cambios-precio")
+    @con_base
+    def deposito_cambios_precio(desde: Optional[int] = Query(None, ge=-1), limite: int = Query(100, ge=1, le=500),
+                                sesion: dict = Depends(autenticar_deposito)):
+        return depositos.cambios_de_precio(desde, limite=limite)
+
+    @app.get("/api/deposito/cambios-precio/historial")
+    @con_base
+    def deposito_historial_precios(limite: int = Query(100, ge=1, le=500),
+                                   antes_de: Optional[int] = Query(None, ge=1),
+                                   q: str = Query("", max_length=200),
+                                   sesion: dict = Depends(autenticar_deposito)):
+        return depositos.historial_cambios_de_precio(limite=limite, antes_de_id=antes_de, q=q)
 
     return app
 
