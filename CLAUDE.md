@@ -82,11 +82,9 @@ Matías pidió buscar fallas en todo el sistema y arreglarlas. El 13/11 se leyó
 el Panel, la conciliación de emergencia, el Actualizador, el Instalador y el Mantenimiento; el
 14/11, lo que había quedado por arriba: el servicio que corre 24/7, la API remota, el bot de
 Telegram, el Dueño Remoto, el acceso del celular y los scripts de blindaje. **Todo lo de abajo está
-arreglado en `main`, con prueba que falla sin el arreglo (32 pruebas, verdes en Linux y en el CI de
-Windows). En la PC del local lo único que llegó es la Caja**, copiada a mano en noviembre: como se
-compila de `main`, trae los arreglos que corren adentro de ella (ver "Qué versión corre en cada
-lado", abajo). **Todo lo demás falta: compilar y correr el Actualizador, primero en el local y
-después en la laptop de Leo. Los pasos están en `scripts/desplegar_auditoria_PASOS.txt`.**
+arreglado en `main`, con prueba que falla sin el arreglo (hoy 34 pruebas, verdes en Linux y en
+Windows). **Desplegado en la PC del local y en la laptop de Leo el 27/11/2026** (ver "Despliegue del
+26 y 27/11", abajo); faltan los pendrives de emergencia.
 
 **Lo que NO se leyó entero** (para no dar por revisado lo que no lo está): `services/api_celular.py`
 y la app Flutter (tienen sus propias pruebas y su trabajo de CI en Windows; solo se miraron el
