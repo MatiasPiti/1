@@ -55,7 +55,7 @@ PASO 1 - Traer el codigo y correr las pruebas
   again? (y/n)", contesta n todas las veces: el codigo ya
   bajo (lo dice la linea "Fast-forward").
 
-  Tienen que dar 32 en verde. Tarda unos 4 minutos: no uses
+  Tienen que dar 34 en verde. Tarda unos 4 minutos: no uses
   la PC mientras corre. Si la unica en rojo es
   test_config_atomico.py, segui: es la que ya conocemos (en
   Windows falla con la maquina cargada). Si es cualquier
@@ -100,8 +100,14 @@ y, si es otra, cambia la letra en cada comando.
 
 
 PASO 4 - Antes de tocar nada, copiar las bases del sistema viejo
+  CERRA PRIMERO EL SISTEMA VIEJO (mmarket). El 27/11/2026 la
+  primera copia salio vieja: el Excel traia 2637 productos y 1
+  solo precio cambiado; cerrando y copiando con /IS (que pisa
+  aunque robocopy crea que es igual) salieron 2646 productos y
+  198 modificados desde el 11/11. Mira la linea de MAS_STO.DBF:
+  si la copia trae algo nuevo, dice "Mas reciente".
 
-    robocopy "C:\mmarket\bases" "D:\bases" /E; if ($LASTEXITCODE -ge 8) { Write-Host "FALLO ($LASTEXITCODE)" -ForegroundColor Red } else { Write-Host "OK" -ForegroundColor Green }
+    robocopy "C:\mmarket\bases" "D:\bases" /E /IS; if ($LASTEXITCODE -ge 8) { Write-Host "FALLO ($LASTEXITCODE)" -ForegroundColor Red } else { Write-Host "OK" -ForegroundColor Green }
 
 
 PASO 5 - Hablar con Leo
@@ -109,7 +115,9 @@ PASO 5 - Hablar con Leo
     directamente en Otter (en el Panel, la laptop o el
     celular). Si cambio alguno, no hagas el paso 10 sin
     resolverlo antes: la reimportacion se lo pisaria con el
-    precio del sistema viejo.
+    precio del sistema viejo. Lo mismo con los costos: desde
+    esta version tambien se traen el Costo S/IVA, el Precio
+    Costo y el % Ganancia, y pisan los de Otter.
   - Pedile uno de los codigos que le daban "no registrado", y
     la botella de COLON SELECTO DULCE FRESCO: los vas a usar
     en el paso 12.
@@ -142,6 +150,11 @@ PASO 8 - Generar el Excel
 
     venv\Scripts\pip install dbfread
 
+    venv\Scripts\python -c "from dbfread import DBF; import datetime as d; t=list(DBF(r'E:\bases\MAS_STO.DBF',encoding='latin-1',char_decode_errors='replace')); f=[r['ULT_ACT'] for r in t if r['ULT_ACT']]; print('productos:', len(t)); print('ultima modificacion:', max(f))"
+
+  "ultima modificacion" tiene que ser de estos dias. Si no, la
+  copia del paso 4 es vieja: no generes, repeti el paso 4.
+
     venv\Scripts\python scripts\generar_lista_precios.py E:\bases E:\lista
 
   (dbfread no esta en requirements.txt porque solo lo usa este
@@ -168,12 +181,22 @@ PASO 9 - Ensayo (no escribe nada)
     DON YEYO LACTAL y PUGLISI CABALLA.
   - En "Cambian de precio": solo lo que Leo cambio en el
     sistema viejo desde la ultima importacion.
+  - "Productos a los que se les cargan los costos": esta vez
+    unos 4400 (con los .DBF de septiembre dio 4398), porque
+    en Otter estan todos vacios. En una reimportacion
+    siguiente, solo los que cambiaron. SI DICE 0 o NO APARECE,
+    frena: el Excel es del generador viejo (repeti el paso 8
+    con el repo al dia) o el Panel es el viejo.
 
 
 PASO 10 - Aplicar
   Apreta "2. Actualizar los precios..." y confirma. El
   resultado queda en Escritorio\otter_actualizacion_precios.txt.
   Es idempotente: lo que ya estaba aplicado no cambia.
+  Para verificar los costos: pestana Stock -> "Actualizacion
+  de precios", escanea un SAPHIRUS TEXTIL 250ML.: tienen que
+  aparecer Costo S/IVA, Precio Costo y % Ganancia llenos, y el
+  precio final igual al del sistema viejo.
 
 
 PASO 11 - Corregir a mano los 12 codigos compartidos
@@ -242,6 +265,15 @@ PASO 15 - Probar
   - En Alertas, los campos del umbral global tienen que
     mostrar numeros. Si salen vacios, el local quedo con la
     version vieja (volve al paso 7).
+  - Stock -> "Actualizacion de precios": escanea o busca un
+    producto. Tienen que aparecer el Costo S/IVA, el Precio
+    Costo y el % Ganancia. Apreta Enter en cada campo: va
+    bajando hasta GUARDAR CAMBIOS (que se oscurece), y un
+    Enter mas guarda. Si pasaste sin cambiar nada, el precio
+    tiene que quedar igual, sin centavos nuevos.
+  - Mostrale a Leo como se usa: al abrir el producto el
+    cursor ya esta en el Precio Final; para cambiar el costo,
+    clic en Costo y despues Enter, Enter...
 
 
 ===========================================================

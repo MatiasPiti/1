@@ -82,11 +82,9 @@ Matías pidió buscar fallas en todo el sistema y arreglarlas. El 13/11 se leyó
 el Panel, la conciliación de emergencia, el Actualizador, el Instalador y el Mantenimiento; el
 14/11, lo que había quedado por arriba: el servicio que corre 24/7, la API remota, el bot de
 Telegram, el Dueño Remoto, el acceso del celular y los scripts de blindaje. **Todo lo de abajo está
-arreglado en `main`, con prueba que falla sin el arreglo (32 pruebas, verdes en Linux y en el CI de
-Windows). En la PC del local lo único que llegó es la Caja**, copiada a mano en noviembre: como se
-compila de `main`, trae los arreglos que corren adentro de ella (ver "Qué versión corre en cada
-lado", abajo). **Todo lo demás falta: compilar y correr el Actualizador, primero en el local y
-después en la laptop de Leo. Los pasos están en `scripts/desplegar_auditoria_PASOS.txt`.**
+arreglado en `main`, con prueba que falla sin el arreglo (hoy 34 pruebas, verdes en Linux y en
+Windows). **Desplegado en la PC del local y en la laptop de Leo el 27/11/2026** (ver "Despliegue del
+26 y 27/11", abajo); faltan los pendrives de emergencia.
 
 **Lo que NO se leyó entero** (para no dar por revisado lo que no lo está): `services/api_celular.py`
 y la app Flutter (tienen sus propias pruebas y su trabajo de CI en Windows; solo se miraron el
@@ -163,14 +161,67 @@ años de ventas el Dashboard tarda medio segundo en una PC rápida. No es una fa
 nuevo (saltea la carga del catálogo aunque venga en el archivo), pero para que "Preparar
 sincronización" exporte TODO hay que regrabarlos con el `USB_Caja` / `USB_Dueno` nuevos.
 
-### Qué versión corre en cada lado (26/11/2026)
+### DESPLIEGUE DEL 26 y 27/11/2026 — leer esto primero
+
+**La auditoría quedó desplegada en la PC del local y en la laptop de Leo.** Build completo en la
+laptop de Matías el 26/11 (34 pruebas en verde en Windows, las 11 apps compiladas), Actualizador en
+el local y en la laptop el 27/11. Con eso llegaron también lo de este día: **Enter pasa de campo en
+Precios** y **los costos del sistema viejo**.
 
 | Dónde | Qué versión | Cómo llegó |
 |---|---|---|
-| PC del local: `MaestroCaja` | `ed4b8eb` (`main` del 23/11) | Copiada a mano, sin build completo, tres veces (16, 20 y 23/11). Matías confirmó el 26/11 que anda bien. |
-| PC del local: `MaestroDueno`, `StockService`, `ApiCelular`, `OtterBlindaje` | la del 11/11 | El Actualizador del 11/11. Matías confirmó el 26/11 que después de eso solo se tocó la Caja. |
-| Laptop de Leo: `DuenoRemoto` | anterior al 11/11 | La última actualización anotada es la del 21/9. |
-| Pendrives `USB_Caja` y `USB_Dueno` | anteriores a la auditoría | Sin la letra grande ni los arreglos de la conciliación. |
+| PC del local: todo (`MaestroCaja`, `MaestroDueno`, `StockService`, `ApiCelular`, `OtterBlindaje`) | `main` del 26/11 | Actualizador, 27/11. **La revisión final no se reportó** (se pidió que diera todo SI; Matías siguió adelante). |
+| Laptop de Leo: `DuenoRemoto` | `main` del 26/11 | Actualizador, 27/11. Conecta y muestra los costos. |
+| Pendrives `USB_Caja` y `USB_Dueno` | anteriores a la auditoría | **Pendiente** (pasos 16 y 17 de la guía). |
+
+**La reimportación del 27/11, con los números reales** (Excel de `D:\lista2`):
+- 2646 productos viejos → 4886 filas. **285 cambian de precio**, 4536 iguales, 0 cambios de código,
+  **27 nuevos (14 eran códigos que le faltaban a un producto)**, **35 sin resolver**, 0 errores, y
+  **costos cargados a 4640**. Matías confirmó después que los costos se ven en la laptop.
+- **La primera copia de las bases salió VIEJA**: 2637 productos y 1 solo precio cambiado. Matías
+  vio que no podía ser. Se cerró el sistema viejo y se copió con `robocopy /IS`: `MAS_STO.DBF`
+  figuró "Más reciente", 2646 productos y 198 modificados desde el 11/11 (`ULT_ACT`). Probable
+  causa: con `mmarket` abierto, la fecha del archivo no refleja los últimos cambios y robocopy lo
+  saltea. **La guía ya lo dice (paso 4: cerrar mmarket y `/IS`; paso 8: mirar `ULT_ACT` antes de
+  generar).** Un ensayo con muy pocos cambios es la señal: frenar y mirar la copia.
+- Se esperaban ~86 "códigos que le faltaban" y salieron 14. Explicación probable, **no
+  verificada**: en esas dos semanas Leo cargó a mano los que la caja le daba "no registrado".
+- **No se reportó** el resultado de Aplicar ("Errores al aplicar"), ni si COLON SELECTO DULCE
+  FRESCO escanea, ni si se corrigieron a mano los códigos compartidos (paso 11), ni el paso 13
+  (exportar la lista para los pendrives). Preguntarlo antes de dar algo por cerrado.
+- **Los compartidos de este ensayo son 11, no 12**: BUCKINGHAM salió de la disputa y entró NUCETE
+  ACEITUNAS (`7792070004523`). Lista: `7798434460028 0707273535528 7793551001895 7793551001888
+  7793551001840 7622300631574 7622300990213 7622300844943 7792070004523 7798349010028
+  7790742358608`.
+
+**ITAMARATY (28/11), y por qué quedan "no registrados" después de reimportar.** En septiembre era
+UN producto viejo (interno `1571`) con 6 códigos de barras; Otter tiene 6 productos sueltos llamados
+igual. Después Leo le cambió los códigos en el sistema viejo: hoy son 4, uno de los de antes y tres
+nuevos (`7891340365682`, `7891340365675`, `7891340365668`). El que siguió igual se actualizó y entró
+al grupo ITAMARATY (por eso el filtro tiene uno solo); los 3 nuevos fueron a SIN RESOLVER ("hay 5
+productos en Otter con ese mismo nombre": los 5 códigos viejos, libres) y **la caja los da "no
+registrado"**. Los 5 viejos quedaron sueltos con el precio de antes. **Se resuelve a mano desde el
+Dueño Remoto**: alta de los 3 códigos + sumarlos al filtro (guía para Leo en
+`docs/guia_leo_productos_y_filtros.md`). Al guardar el filtro a mano pasa a ser de Leo y la
+reimportación ya no lo toca. Lo mismo les pasa a los "el producto con ese nombre ya lo tomó otra
+fila": ROSAMONTE SUAVE 1KG, RAPIDITAS CLASICAS, RAID MMM SIN OLOR, NESTLE BIDON, MORTIMER GUANTES,
+FANTOCHE PANETTONE, ALWAYS PROTECTORES, MILKA RELLENO `...844967`, MARVAVIC `...001857`; y DON YEYO.
+- **Arreglo propuesto, NO hecho (Matías no contestó):** en `planificar()`, si una fila del MISMO
+  código interno ya reclamó un producto de Otter con ese nombre, el código es uno nuevo del mismo
+  producto y se crea (como los "agregados"), aunque queden productos libres con ese nombre (los
+  códigos viejos, que siguen intactos). Solo para ese caso: con un producto de UN código que cambió
+  (PUGLISI) sigue el recodificado de siempre. Necesita build + actualizar el local.
+- **También ofrecido y no pedido:** que doble clic / Enter sobre la lista "Stock actual" abra el
+  producto arriba en Precios con sus costos. Hoy solo se abre buscando o escaneando, y Matías al
+  principio no encontraba los costos por eso.
+
+**Dos lecciones de las pruebas en Windows (26/11):**
+- **Un `print` con un caracter fuera de cp1252 (`→`) hace fallar la prueba en la consola de
+  Windows**, con todo lo que probaba en verde. En los mensajes de las pruebas, `->`.
+- **En Windows Tk no deja simular `<KP_Enter>` con `event_generate`** (no llega a ningún lado). La
+  tecla de verdad la entrega como `Return` o `KP_Enter` según la versión de Tk, y el Panel atiende
+  las dos: la prueba comprueba que el binding exista. Y cada chequeo de teclado reenfoca, para que
+  una falla no arrastre a las siguientes.
 
 - **La Caja nueva convive con el resto viejo, y no es casualidad.** Entre el 11/11 y `ed4b8eb` la
   base no cambió de forma (ni `sql/` ni las migraciones de `db.py`), y la Caja graba las ventas igual
@@ -225,6 +276,19 @@ Excel regenerado de los `.DBF` de ese día: 2622 productos viejos → 4833 filas
   lo ya aplicado no cambia; pasos 1 a 10 de `scripts/desplegar_auditoria_PASOS.txt`). Un grupo que
   armó Leo a mano (AQUARIUS 1,5L.…) no los suma: es suyo.
 - 31 productos de Otter no vienen en el Excel y quedaron intactos.
+- **Los COSTOS también vienen del sistema viejo (26/11/2026)**: Leo abría un producto en Precios y
+  el Costo S/IVA, el Precio Costo y el % Ganancia estaban vacíos. El generador ahora escribe
+  `Costo S/IVA`, `Precio Costo` y `% Ganancia` (de `COS_SIV`, `COS_STO`, `POR_STO`), y la
+  reimportación los **pisa como al precio** (Leo los cambia allá, y el precio del Excel sale de esos
+  costos). Un costo vacío o en 0 en el viejo no borra el de Otter, y un Excel sin esas columnas no
+  toca costos. Con los `.DBF` de septiembre: 2414 de 2500 productos tienen costo, los tres números
+  son coherentes con el precio y **todos llevan IVA 21 %**, el mismo de Otter
+  (`IVA_POR_DEFECTO`); si aparece otro IVA, la cadena del Panel lo recalcularía con 21. Dio 4398
+  costos cargados y 0 errores. Ojo con la pantalla: **un campo solo recalcula si se cambió**
+  (`_texto_precio_visto`). Con los costos cargados, pasar por un campo con Enter/Tab sin tocarlo
+  recalculaba la cadena y el precio quedaba con centavos que nadie puso ($4601 → $4600,73, en 2380
+  de 2414 productos): el viejo guarda el precio redondo. **No se miró si la app del celular hace
+  lo mismo.** Lo cuida `tests/test_costos_lista.py`.
 - **Leo sigue cambiando los precios en el SISTEMA VIEJO**, no en Otter (confirmado por Matías). Si
   eso cambia, esta reimportación pisaría lo que cambie en Otter: preguntarlo antes de repetirla.
 - Generar el Excel necesita `pip install dbfread` aparte (no está en `requirements.txt`).
@@ -796,6 +860,14 @@ producto. Lleva tres columnas nuevas que la carga masiva de siempre ignora: `Rub
     que el precio se lea sin confundirse con el subtotal, que es lo que se cobra). El subtotal tiene
     que seguir siendo el más grande de la fila y de otro color: la prueba lo controla. Para que no se
     pierda una línea a la vista, el relleno de cada fila bajó de 5 a 4 píxeles.
+- **En Precios, Enter pasa al campo siguiente** (26/11/2026, pedido de Leo para el Dueño Remoto):
+  Nombre → Rubro → Subrubro → los cuatro números → GUARDAR CAMBIOS, y Enter en el botón guarda
+  (`_encadenar_enter_precios` en `apps/master_dueno/main.py`). Vale también el Enter del teclado
+  numérico (`KP_Enter`, que Tk trata como otra tecla). Al pasar se recalcula y el campo siguiente
+  queda seleccionado (tipear reemplaza). Al abrir un producto el foco sigue yendo al Precio Final: con
+  eso, Enter y Enter se guarda. El botón con foco se oscurece y lleva anillo blanco (antes el anillo
+  era del color del botón: invisible). Es dibujo puro: **no depende de la versión del local**, alcanza
+  con actualizar la laptop. Lo cuida `tests/test_precios_con_enter.py`.
 - **Al agregar una línea, el carrito baja solo a mostrarla; la selección NO se mueve.** El
   desplazamiento automático ya existía, pero solo seguía a la línea *seleccionada*, y escanear no
   mueve la selección: con el ticket lleno el cajero escaneaba el producto 30, el total subía y la
@@ -1130,12 +1202,13 @@ de la visita** (guía de la app, sección 2).
 - [x] El botón "Probar" de Telegram (faltaba `telegram_bot` en `dueno_backend`) y las facturas PDF
       que leían "3.500" como 3,5. HECHO el 13/11/2026, junto con la factura con tabla que sumaba
       el stock dos veces.
-- [ ] **Desplegar la auditoría del 13 y 14/11/2026** (ver arriba), con los 17 pasos de
-      `scripts/desplegar_auditoria_PASOS.txt`: `build\build_all.bat`, pendrive con las 8 carpetas,
-      Actualizador en la PC del local (con la Caja y el Panel cerrados), Excel regenerado + Ensayo +
-      Aplicar, la laptop de Leo y los pendrives de emergencia. Y mirar los 12 códigos compartidos +
-      PUGLISI CABALLA. De todo esto, en el local solo está la Caja. **Hasta que se haga, la caja sigue
-      dando "no registrado" con COLON SELECTO DULCE FRESCO y unos 86 códigos más.**
+- [x] **Desplegar la auditoría del 13 y 14/11/2026.** HECHO el 26 y 27/11/2026 en la PC del local y
+      en la laptop de Leo (ver "Despliegue del 26 y 27/11", arriba). **Falta:** los pendrives de
+      emergencia (pasos 13, 16 y 17 de `scripts/desplegar_auditoria_PASOS.txt`), y confirmar lo que
+      no se reportó (revisión final, errores al aplicar, COLON SELECTO, los 11 compartidos).
+- [ ] **Cargar a mano los códigos que quedaron sin resolver el 27/11** (ITAMARATY y los "ya lo
+      tomó otra fila", ver arriba). Lo hace Leo con `docs/guia_leo_productos_y_filtros.md`. Y
+      decidir si se hace el arreglo de `planificar()` para que no vuelva a pasar.
 - [x] **La Caja más legible**: el código y el precio en azul (16/11), la letra grande con el total que
       ya no sale cortado (20/11), y el precio por unidad en 15 y negrita con el subtotal en 18 (23/11).
       Está en la PC del local, copiada a mano, y Matías confirmó el 26/11 que anda bien. La Caja del

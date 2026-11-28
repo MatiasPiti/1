@@ -483,8 +483,9 @@ class AppDueno(tk.Tk):
             # cada tecla: ver números cambiar solos mientras se escribe es
             # exactamente lo que hace que una pantalla se sienta rota.
             entrada.bind("<FocusOut>", lambda e, c=clave: self._recalcular_precios(c))
-            entrada.bind("<Return>", lambda e, c=clave: self._recalcular_precios(c))
+            entrada.bind("<FocusIn>", lambda e, c=clave: self._anotar_texto_precio(c))
             self.entradas_precio[clave] = entrada
+        self._texto_precio_visto = {}
 
         ttk.Label(datos, text="(opcional — con el precio final alcanza)", style="Muted.TLabel"
                   ).grid(row=2, column=2, columnspan=2, sticky="w", padx=4)
@@ -499,12 +500,50 @@ class AppDueno(tk.Tk):
         self.btn_guardar_precio = ttk.Button(botones, text="GUARDAR CAMBIOS",
                                               style="Accent.TButton", command=self._guardar_precios)
         self.btn_guardar_precio.pack(side="left")
-        ttk.Label(botones, text="Escaneá el próximo producto para seguir — no hace falta limpiar.",
+        ttk.Label(botones, text="Enter pasa al campo siguiente; en GUARDAR CAMBIOS, Enter guarda. "
+                                "Después escaneá el próximo, no hace falta limpiar.",
                   style="Muted.TLabel").pack(side="left", padx=12)
+        self._encadenar_enter_precios()
 
         self._producto_en_precios = None
         self._mostrar_candidatos([])
         self._precios_habilitar(False)
+
+    def _encadenar_enter_precios(self):
+        """Enter completa el campo y pasa al siguiente, hasta GUARDAR CAMBIOS.
+
+        Pedido de Leo: cargar Costo, Enter, el próximo número, Enter... sin
+        tocar el mouse, y en el botón un Enter más guarda. Va también el Enter
+        del teclado numérico (KP_Enter), que es donde se tipean los precios y
+        que Tk trata como otra tecla. Un ttk.Button no se aprieta con Enter
+        (solo con la barra), así que se le enseña acá.
+        """
+        orden = [self.precio_nombre, self.precio_rubro, self.precio_subrubro]
+        orden += [self.entradas_precio[c] for c, _ in self.CAMPOS_PRECIO]
+        orden.append(self.btn_guardar_precio)
+        for actual, siguiente in zip(orden, orden[1:]):
+            clave = next((c for c, e in self.entradas_precio.items() if e is actual), None)
+            manejador = (lambda e, c=clave, s=siguiente: self._enter_en_precio(c, s))
+            for tecla in ("<Return>", "<KP_Enter>"):
+                actual.bind(tecla, manejador)
+
+        def _guardar_con_enter(event=None):
+            self.btn_guardar_precio.invoke()   # invoke() no hace nada si está deshabilitado
+            return "break"
+        for tecla in ("<Return>", "<KP_Enter>"):
+            self.btn_guardar_precio.bind(tecla, _guardar_con_enter)
+        self.precio_buscar.bind("<KP_Enter>", self._buscar_para_precios)
+
+    def _enter_en_precio(self, clave, siguiente):
+        # Se recalcula ANTES de moverse, así el campo siguiente ya muestra el
+        # número deducido (el FocusOut lo volvería a hacer, con el mismo
+        # resultado: es la misma cuenta sobre los mismos valores).
+        if clave is not None:
+            self._recalcular_precios(clave)
+        siguiente.focus_set()
+        if isinstance(siguiente, ttk.Entry):   # Combobox también es un Entry
+            siguiente.selection_range(0, "end")   # tipear reemplaza lo que había
+        return "break"
 
     # ---------------- helpers de la sección de precios ---------------- #
     def _precios_habilitar(self, habilitado: bool):
@@ -603,6 +642,7 @@ class AppDueno(tk.Tk):
             # parece un dato real.
             if valor not in (None, "") and float(valor) != 0:
                 entrada.insert(0, self._texto_precio(valor))
+            self._texto_precio_visto[clave] = entrada.get().strip()
 
         self.lbl_precio_anterior.config(
             text=f"Precio actual: ${float(producto.get('precio_venta') or 0):.2f}")
@@ -615,9 +655,22 @@ class AppDueno(tk.Tk):
         self.entradas_precio["precio_final"].focus_set()
         self.entradas_precio["precio_final"].selection_range(0, "end")
 
+    def _anotar_texto_precio(self, clave: str):
+        self._texto_precio_visto[clave] = self.entradas_precio[clave].get().strip()
+
     def _recalcular_precios(self, campo_cambiado: str):
-        """Completa los otros tres números a partir del que se acaba de tocar."""
+        """Completa los otros tres números a partir del que se acaba de tocar.
+
+        Solo si el campo CAMBIÓ desde que se entró en él. Con los costos del
+        sistema viejo cargados, pasar por un campo sin tocarlo (con Enter o
+        Tab) recalculaba la cadena entera y el precio final quedaba con
+        centavos que nadie puso ($4601 pasaba a $4600.73): el sistema viejo
+        guarda el precio redondo, no la cuenta exacta.
+        """
         if self._producto_en_precios is None:
+            return
+        entrada = self.entradas_precio[campo_cambiado]
+        if entrada.get().strip() == self._texto_precio_visto.get(campo_cambiado):
             return
         actuales = {c: e.get() for c, e in self.entradas_precio.items()}
         try:
@@ -638,6 +691,9 @@ class AppDueno(tk.Tk):
                 entrada.delete(0, "end")
                 if texto:
                     entrada.insert(0, texto)
+        # Lo que quedó es lo "visto": volver a salir del campo no recalcula de nuevo.
+        for clave, e in self.entradas_precio.items():
+            self._texto_precio_visto[clave] = e.get().strip()
 
     def _guardar_precios(self):
         if self._producto_en_precios is None:
