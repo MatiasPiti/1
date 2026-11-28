@@ -501,6 +501,31 @@ Laptop (DuenoRemoto) ──Tailscale──► :8765 StockService/remote_api ─�
 La guía de instalación paso a paso (compilar, ensayo, ACLs, Actualizador, PIN, verificación,
 operación y **"Desinstalar la API del celular"**) está en **`apps/movil_dueno/README.md`**.
 
+### 14.1 Los depósitos: la app "Otter Depósito" (noviembre 2026)
+
+El empleado de Leo maneja los depósitos de la ciudad desde su celular (`apps/movil_deposito/`,
+Flutter), contra la **misma** ApiCelular, con **su propio PIN** (tabla `Accesos_Deposito`) y rutas
+propias bajo `/api/deposito/`. Su token no entra a ninguna ruta de Leo y el de Leo no entra a las
+suyas.
+
+```
+Celular del depósito ──Tailscale──► :8766 ApiCelular /api/deposito/... ──► pos_core/depositos.py
+```
+
+- **Stock:** `Productos.stock` sigue siendo el del **local** (la Caja). Lo de cada depósito vive en
+  `Stock_Deposito` y llega a la Caja con "pasar al local" (resta del depósito y suma al local, con su
+  `ENTRADA_MANUAL`, en una sola transacción).
+- **Avisos de precio:** un trigger (`trg_cambios_precio`) anota en `Cambios_Precio` cada cambio de
+  `precio_venta`, venga de donde venga. La app pregunta cada 20 s solo con la app abierta. El
+  servicio de stock poda lo de más de 30 días.
+- **Leo lo ve sin tocarlo:** pestaña **Depósitos** del Panel y del Dueño Remoto, y el botón
+  "Depósitos" de la pestaña Stock de su app.
+- **Verbos nuevos de `ApiCelular.exe`:** `definir-pin-deposito` y `quitar-acceso-deposito` (con sus
+  accesos directos en el menú Inicio, que pone el Actualizador).
+
+Guía de instalación: **`apps/movil_deposito/README.md`**. Lo común entre las dos apps del celular
+está en `apps/movil_comun`.
+
 ---
 
 ## Proceso de pensamiento — respuestas puntuales pedidas en el prompt

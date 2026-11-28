@@ -18,8 +18,10 @@ elegí lo que falla menos, no lo que es más elegante.
 ## Qué es Otter
 
 POS + control de stock en Python/Tkinter/SQLite que compila a **11 ejecutables Windows portables**
-(PyInstaller `--onedir`), más la app Android "Panel Dueño" (`apps/movil_dueno/`, Flutter; el APK lo
-compila GitHub Actions). Ver `README.md` para el detalle. En una línea cada uno:
+(PyInstaller `--onedir`), más dos apps Android (Flutter; los APK los compila GitHub Actions): "Panel
+Dueño" (`apps/movil_dueno/`, la de Leo) y "Otter Depósito" (`apps/movil_deposito/`, la del empleado de
+los depósitos). Lo que comparten está en `apps/movil_comun/`. Ver `README.md` para el detalle. En una
+línea cada uno:
 
 | Ejecutable | Dónde va | Para qué |
 |---|---|---|
@@ -56,11 +58,15 @@ compila GitHub Actions). Ver `README.md` para el detalle. En una línea cada uno
    los pendientes). Al mandar capturas de esa pantalla, tapar esas líneas. Y al rotar un token,
    generarlo **sin caracteres confundibles** si va a haber que tipearlo en un celular.
    **El PIN del celular lo tipea solo Leo, en la PC** (botón del Actualizador o acceso directo
-   "Otter - PIN del celular"), nunca por SSH ni en un chat. El `bot_token` nunca viaja al celular;
+   "Otter - PIN del celular"), nunca por SSH ni en un chat. El del **empleado del depósito** igual:
+   en la PC ("Otter - PIN del depósito"), lo escribe Leo o el empleado con Leo al lado, y **tiene que
+   ser distinto del de Leo** (con el mismo, el empleado entraría a la app de Leo; el sistema no lo deja). El `bot_token` nunca viaja al celular;
    `ApiCelular.exe diagnostico` no imprime IPs y la app muestra la IP de la PC tapada.
 5. La cuenta de Tailscale es de Matías y es la llave de la red de todos los clientes:
    **2FA activado**, y **escribir las ACLs antes de sumar un segundo cliente** — si no, los
-   clientes se ven entre sí.
+   clientes se ven entre sí. Lo mismo antes de sumar **el celular del empleado del depósito**
+   (`tag:galpon-deposito`, solo al 8766 de la PC), y **nunca se inicia la cuenta de Matías en el
+   celular del empleado**: entra con una clave de un solo uso con su tag.
 6. **Ante la duda, la caja abre.** Ninguna validación, candado o chequeo nuevo puede impedir que
    el sistema arranque a las 8 de la mañana. Cuando algo falle raro, que falle abriendo.
 
@@ -1178,9 +1184,91 @@ un servicio de pywin32, que `update` conserve los reintentos, PowerShell 5.1 com
 del local, el acceso directo del PIN sin elevar. Por eso hay un **ensayo en la laptop de Matías antes
 de la visita** (guía de la app, sección 2).
 
+### DEPÓSITOS: la app del empleado de Leo (28/11/2026) — leer esto antes de tocar stock o precios
+
+Matías pidió una app para el empleado que maneja los depósitos que el negocio tiene en la ciudad:
+entra con su PIN, elige el depósito, crea/renombra/elimina depósitos, carga lo que llega con el
+escáner, da de alta productos, y le salta un aviso **solo con la app abierta** cuando Leo cambia un
+precio. Plan aprobado y hecho en 4 commits (`81c757c`, `8d44f37`, `538393e`, `70d840e`). **Nada de
+esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_deposito/README.md`.
+
+**Decisiones (las tomó Matías en el plan, no re-litigar):**
+- **Opción A:** `Productos.stock` sigue siendo el stock del **local** (el de la Caja). Lo de cada
+  depósito vive en `Stock_Deposito` y llega a la Caja con **"pasar al local"**, que en UNA
+  transacción resta del depósito y suma al local con su `ENTRADA_MANUAL` firmada por el empleado.
+  **No cambia cómo se graba una venta.** "Usar el stock ya cargado" = el stock que había queda como
+  el del local; los depósitos arrancan vacíos y el empleado los carga.
+- **App aparte** (`com.sistemadual.otter_deposito`, ícono de la nutria con una "D"), **PIN propio**,
+  su celular en Tailscale. Sin huella ni bloqueo por inactividad (no ve ventas ni costos; si pierde
+  el celular, Leo le quita el acceso).
+- **Avisos de precio para el empleado, solo con la app en pantalla**: nada de notificaciones de
+  Android ni servicio en segundo plano. Pregunta cada 20 s. Hasta 3 cambios, un aviso por cada uno;
+  más, uno solo con cuántos subieron y bajaron. Lo que cambió con la app cerrada sale al volver
+  ("Mientras no estabas…"). Avisa todos los cambios, no solo los de sus depósitos.
+- **Sin modo sin conexión** en esta versión: Matías no contestó si hay señal en los galpones; queda
+  para una segunda versión si hace falta.
+- Por defecto (Matías no objetó): el empleado **no cambia precios** de lo que existe (solo pone el
+  precio al dar de alta, obligatorio y mayor a 0); no ve costos ni márgenes; un depósito con
+  mercadería **no se elimina**; las alertas de Telegram siguen mirando solo el local.
+
+**Cómo está hecho, y por qué:**
+- **Tablas nuevas, ninguna existente tocada:** `Depositos`, `Stock_Deposito`, `Movimientos_Deposito`,
+  `Accesos_Deposito`, `Cambios_Precio` + el trigger `trg_cambios_precio`. Las crea `init_db()` (el
+  servicio de stock al arrancar). `db.TABLAS_DEPOSITO`: la API del celular NO las exige para lo de
+  Leo, así con una base sin ellas la app de Leo sigue andando.
+- **El depósito guarda el producto por `uuid_unico`, no por código**: la reimportación le cambia el
+  código a un producto (PUGLISI) y por código el depósito perdía ese stock.
+- **Número de operación** en cada escritura (lo genera el celular): reintentar tras un corte no aplica
+  dos veces. El escáner reintenta solo; en lo demás la app pregunta. Usado para otra cosa → 409.
+- **Los avisos los anota un trigger de SQLite**, no cada pantalla: el precio se cambia desde la
+  pantalla de precios, el ajuste masivo, la reimportación, el Excel, la conciliación del pendrive, el
+  celular de Leo y el Dueño Remoto. Medio centavo de tolerancia (la "pelusa" de los REAL). Una venta
+  no lo dispara nunca. **Si hay que cambiar el trigger, va con OTRO nombre** y la migración borra el
+  viejo (`CREATE TRIGGER IF NOT EXISTS` no pisa). El servicio poda los de más de 30 días. El cursor
+  de la app usa el `id` (AUTOINCREMENT): con la base restaurada viene `reiniciado`.
+- **El PIN del empleado va en `Accesos_Deposito`, no en `Usuarios`**: ahí el rol tiene un CHECK que
+  no admite otro valor sin rehacer la tabla en la base real. Su token lleva `"r": "deposito"`:
+  `validar_token` (Leo) rechaza todo token con rol y `validar_token_deposito` todo token sin rol.
+  Los tokens de Leo no cambiaron (su sesión abierta siguió sirviendo).
+- **Todas las rutas del empleado van bajo `/api/deposito/`** y piden `autenticar_deposito`; las de
+  Leo, `autenticar`. `tests/test_api_deposito.py` le pega a TODAS las rutas con el token del otro y
+  lee qué sesión pide cada una: **una ruta nueva entra sola a esa prueba**. Si se agrega una ruta
+  del empleado, que empiece con `/api/deposito/`.
+- **Leo los ve sin tocarlos:** pestaña "Depósitos" del Panel y del Dueño Remoto (la API remota solo
+  tiene las 3 lecturas; el Panel del pendrive no la tiene) y botón "Depósitos" en Stock de su app
+  (`/api/depositos`, con su sesión). El contrato de su app no cambió (sigue en 3).
+- **Lo común de las dos apps va en `apps/movil_comun`** (tema, formato, escáner, red, modelos de
+  depósito). La app de Leo lo reexporta desde sus archivos de siempre: no cambió ningún import.
+- **El contrato de la app del depósito son respuestas reales**: `tests/test_contrato_deposito.py`
+  escribe `apps/movil_deposito/test/fixtures/contrato_deposito_v1.json` (`--escribir`) y compara la
+  API con él; la app lo parsea en `contrato_test.dart`.
+- Verbos nuevos de `ApiCelular.exe`: `definir-pin-deposito` y `quitar-acceso-deposito`, con accesos
+  directos que pone el Actualizador ("Otter - PIN del depósito", "Otter - Quitar acceso del
+  depósito") y un botón en el Actualizador. **Restaurar una copia devuelve el PIN del depósito de
+  ese día**: si se le había quitado el acceso, volver a quitarlo.
+
+**Lo que agarraron las pruebas de pantalla (Flutter), que en el celular habría salido mal:**
+- Un `TextEditingController` liberado con `.whenComplete(dispose)` de un `showDialog` revienta: el
+  diálogo sigue dibujándose mientras se cierra. El controlador vive en el `State` del diálogo.
+- Lo que va arriba del Navigator (en el `builder` de `MaterialApp`) **no tiene Overlay**: un
+  `IconButton` con `tooltip` muestra un recuadro de error en vez del widget. Sin tooltip ahí.
+- `flutter analyze` sale con 1 también por un **info**: el CI del APK del depósito frenó por un
+  `<nombre>` en un comentario de `apps/movil_comun`. Antes de subir, `analyze` en las TRES carpetas.
+
 ## Lo que falta hacer
 
 **Pendiente:**
+- [ ] **Desplegar los depósitos** (guía en `apps/movil_deposito/README.md`). En orden: (1) build
+      completo y Actualizador en la PC del local, con la Caja y el Panel cerrados (crea las tablas
+      al arrancar el servicio; la revisión final de siempre); (2) **las ACLs de Tailscale con
+      `tag:galpon-deposito`** antes de sumar el celular (regla 5); (3) el PIN del empleado en la
+      PC; (4) su celular: Tailscale con clave de un solo uso y el APK (`otter-deposito-apk`, o un
+      tag `deposito-v1.0.0` para el Release); (5) la prueba de la sección 5 de la guía, **con datos
+      móviles**; (6) la laptop de Leo con el Actualizador (pestaña Depósitos) y el APK 2.2.0 de su
+      app. **Ninguna de las dos apps se probó todavía en un celular real.**
+- [ ] Preguntarle a Matías si hay señal en los galpones: si no hay, hace falta que la app guarde lo
+      escaneado y lo mande después (la base ya lo aguanta: el número de operación hace seguro el
+      reenvío).
 - [ ] **Desplegar la API del celular** (guía en `apps/movil_dueno/README.md`). La PC del local quedó
       instalada el 20/10/2026 (Actualizador con la casilla, PIN de Leo, watchdog); su revisión final
       dio NO en el firewall por el error de las reglas Block de arriba, ya arreglado. Falta: llevar
@@ -1459,6 +1547,18 @@ antes de `pos_core.db.preparar_base()`.
 **Al agregar una prueba, que mire lo que se ve, no solo lo que se guardó**: ya hubo un bug (el
 carrito en blanco) que un test de "¿se agregó al `self.carrito`?" no hubiera agarrado — hacía
 falta releer el texto real dibujado en pantalla con `celda.get()`.
+
+**Las apps del celular también se prueban acá** (no hace falta esperar al CI). El SDK de Flutter se
+baja de `storage.googleapis.com` (el `dl.google.com` del SDK de Android está bloqueado: el APK solo
+lo compila el CI). Misma versión que el CI:
+
+```bash
+cd /tmp && curl -sO https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.47.6-stable.tar.xz
+tar -xf flutter_linux_3.47.6-stable.tar.xz && export PATH=/tmp/flutter/bin:$PATH
+git config --global --add safe.directory /tmp/flutter
+for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter pub get && flutter analyze); done
+(cd apps/movil_dueno && flutter test) && (cd apps/movil_deposito && flutter test)
+```
 
 ## Cómo trabajar en este repo
 

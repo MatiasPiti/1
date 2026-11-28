@@ -1,0 +1,159 @@
+# Otter Depósito — app Android del empleado de los depósitos
+
+El empleado de Leo maneja los depósitos que el negocio tiene en la ciudad: entra con **su** PIN, elige
+a qué depósito va, carga lo que llega con el escáner y da de alta los productos nuevos. Lo que hace
+repercute en todo el sistema (un producto nuevo se cobra en la Caja al instante, y lo que pasa al
+local suma al stock de la Caja). Cuando Leo cambia un precio, al empleado le aparece un aviso **solo
+con la app abierta**.
+
+Habla con la **misma API del celular** que la app de Leo (`ApiCelular`, puerto 8766, solo por
+Tailscale), con un rol propio: el token del empleado no entra a nada de Leo (ventas, costos, precios,
+Telegram, facturas). La lógica está en `pos_core/depositos.py`; las rutas, en `services/api_celular.py`
+(todas bajo `/api/deposito/`).
+
+**Cómo se relaciona con el stock de siempre:** el stock de cada producto en el sistema es el **del
+local** (el que descuenta la Caja). Lo que hay en cada depósito va aparte y llega a la Caja cuando el
+empleado lo **pasa al local**. Los depósitos arrancan vacíos: el empleado carga lo que hay en cada uno.
+
+## 1. Lo que hace falta antes
+
+- **La PC del local actualizada** con el build completo que trae esto (`build\build_all.bat` y el
+  Actualizador, como siempre: con la Caja y el Panel cerrados). Las tablas nuevas las crea el
+  servicio de stock al arrancar; no se toca ninguna tabla existente. Si la PC no está actualizada,
+  la app del depósito lo dice ("hay que correr el Actualizador") y la de Leo sigue andando igual.
+- **La API del celular instalada** en la PC del local (ver `apps/movil_dueno/README.md`, sección 3).
+- **Las ACLs de Tailscale escritas** (punto 2). Sin ellas, el celular del empleado ve la laptop de
+  Leo, el 8765 y el SSH de soporte.
+
+## 2. ACLs de Tailscale (antes de sumar el celular)
+
+El empleado no es el dueño: su celular tiene que llegar **solo** al 8766 de la PC del local.
+
+1. En la consola web de Tailscale, **guardá la política actual** (copiá el texto a un archivo de tu
+   laptop) para poder volver atrás.
+2. Sumá a la política que ya tenés (la de la sección 3.1 de la guía de la app de Leo) el tag del
+   depósito, su regla y sus pruebas. La IP real de la PC va solo en la consola de Tailscale, nunca en
+   el repo ni en un chat:
+
+   ```json
+   {
+     "tagOwners": {
+       "tag:galpon-celular":  ["autogroup:admin"],
+       "tag:galpon-deposito": ["autogroup:admin"]
+     },
+     "hosts": {"galpon-pc": "100.X.Y.Z"},
+     "acls": [
+       {"action": "accept", "src": ["autogroup:member"],    "dst": ["*:*"]},
+       {"action": "accept", "src": ["tag:galpon-celular"],  "dst": ["galpon-pc:8766"]},
+       {"action": "accept", "src": ["tag:galpon-deposito"], "dst": ["galpon-pc:8766"]}
+     ],
+     "tests": [
+       {"src": "tag:galpon-deposito", "accept": ["galpon-pc:8766"],
+        "deny": ["galpon-pc:22", "galpon-pc:8765"]},
+       {"src": "tag:galpon-celular", "accept": ["galpon-pc:8766"], "deny": ["galpon-pc:22", "galpon-pc:8765"]}
+     ]
+   }
+   ```
+
+   Tailscale **no guarda** una política cuyos tests fallan. Conservá las pruebas que ya tenías (la
+   laptop de Leo al 8765, tus aparatos a todo). Si la política tiene otras secciones (`ssh`,
+   `grants`), se conservan.
+
+## 3. El PIN del empleado (en la PC del local)
+
+- Menú Inicio → **Otter** → **«Otter - PIN del depósito»** (o el botón **"Definir PIN del celular del
+  depósito"** del Actualizador). Se escribe dos veces, 6 a 12 números.
+- **Lo escribe Leo, o el empleado con Leo al lado.** Nadie lo anota, no va por chat ni en una captura
+  (regla 4).
+- **Tiene que ser distinto del PIN de Leo.** Si es igual, la ventana dice "Ese PIN no se puede usar"
+  sin decir de quién es el otro (con el mismo PIN, el empleado podría entrar a la app de Leo).
+- Para cambiarlo, el mismo acceso directo: el celular del empleado vuelve a pedir el PIN, el de Leo no
+  se entera.
+
+Por consola es `ApiCelular.exe definir-pin-deposito` (nunca con el PIN como argumento). El
+`ApiCelular.exe diagnostico` tiene la fila **"PIN del celular del depósito"**.
+
+## 4. En el celular del empleado
+
+1. Instalar **Tailscale** y sumarlo a la red **sin tu cuenta**: generá en la consola una clave de un
+   solo uso con el tag `tag:galpon-deposito` (*Settings → Keys → Generate auth key*, tildando *Tags*),
+   o invitalo y etiquetá el aparato apenas aparece (*Machines* → el celular → *Edit ACL tags*).
+   **Nunca inicies tu sesión de Tailscale en su celular**: tu cuenta es la llave de la red de todos
+   los clientes (regla 5).
+2. Instalar el APK: GitHub → *Actions* → la última corrida de "Otter (pruebas + app del celular)" →
+   *Artifacts* → **`otter-deposito-apk`**, o el Release `deposito-v…` si se publicó. La primera vez
+   Android pide permitir "instalar apps de origen desconocido". El ícono es la nutria con una **"D"**.
+3. En la app de Tailscale, mantener apretada la PC del local → *Copy IP* → pegarla en el campo de la
+   dirección de la app → **Probar**. Tiene que decir **el nombre del negocio** y "Listo: escribí el
+   PIN del depósito".
+4. El empleado escribe su PIN → **Entrar**. Lo primero que ve es **"¿A qué depósito entrás?"**.
+
+## 5. Prueba antes de irse (con el empleado al lado)
+
+1. **Nuevo depósito** (por ejemplo, el nombre que le dicen en el negocio).
+2. Adentro: **Escanear lo que llegó** → "De a uno" → pasar un producto → tiene que sumar 1.
+   "Con cantidad" → escanear y escribir 12 → suma 12.
+3. Un código que no está en el sistema → **Dar de alta** → nombre, precio, cantidad → la **Caja**
+   tiene que encontrarlo al instante (con stock 0 en el local: lo que hay está en el depósito).
+4. Tocar un producto → **Pasar al local** → la pestaña **Stock** del Panel tiene que mostrar el stock
+   nuevo.
+5. **Con datos móviles** (Wi-Fi apagado): la app entra. Si no entra estando en el local, tampoco va a
+   entrar desde un galpón.
+6. Desde el Panel (o la app de Leo), cambiar el precio de un producto: con la app del depósito
+   abierta, en menos de 20 segundos aparece el aviso arriba (producto, precio de antes y nuevo, si
+   subió o bajó).
+7. En el Panel, pestaña **Depósitos**: se ve lo que hizo el empleado.
+
+## 6. Qué puede hacer el empleado (y qué no)
+
+| Puede | No puede |
+|---|---|
+| Crear, renombrar y eliminar depósitos (solo vacíos) | Ver ventas, costos, márgenes ni el dashboard |
+| Escanear lo que llega (de a uno o con cantidad) | Cambiar precios de productos que ya existen |
+| Sacar mercadería (rotura, vencido), contar, sacar de la lista | Tocar Telegram, facturas, ARCA, ofertas o filtros |
+| Pasar al local o a otro depósito | Entrar a la app de Leo |
+| Dar de alta un producto nuevo, con su precio (mayor a 0) | Dar de baja productos del sistema |
+
+**Mala señal en los galpones:** cada cosa que manda lleva su número de operación. Si se corta, el
+escáner reintenta solo y en lo demás la app pregunta "¿Reintentar?": es seguro, la PC no suma dos
+veces. La primera versión necesita señal (no guarda nada para mandar después).
+
+## 7. El día que el empleado se va (o pierde el celular)
+
+1. En la PC del local: menú Inicio → Otter → **«Otter - Quitar acceso del depósito»**. Su celular
+   queda afuera en el pedido siguiente; Leo no se entera. (Por consola:
+   `ApiCelular.exe quitar-acceso-deposito`.)
+2. En la consola de Tailscale: *Machines* → su celular → **Remove**.
+3. Para un empleado nuevo: otro PIN (punto 3) y su celular (punto 4).
+
+**Ojo con restaurar una copia de la base:** trae el PIN del depósito de ese día. Si se le había
+quitado el acceso después, volvé a quitarlo.
+
+## 8. Problemas frecuentes
+
+| Qué dice la app | Qué pasa | Qué hacer |
+|---|---|---|
+| "Todavía no hay PIN para el celular del depósito" | No se definió | Punto 3 |
+| "A este celular le quitaron el acceso" | Se corrió «Quitar acceso» | Si fue un error, PIN nuevo (punto 3) |
+| "La PC del local todavía no tiene lo de los depósitos" | La PC no se actualizó (o el servicio de stock no arrancó después) | Actualizador; `Get-Service SistemaDualStockService` |
+| "No se pudo conectar con la PC del local" | Sin señal, Tailscale apagado en el celular o la PC dormida | La guía de la app de Leo, sección 8 |
+| "Esa dirección no es de Tailscale" | Pegaron la IP del Wi-Fi del local | Copiarla de la app de Tailscale (empieza con 100.) |
+
+## 9. Desarrollo
+
+```bash
+cd apps/movil_deposito
+flutter pub get
+flutter analyze
+flutter test          # contrato (respuestas reales de la API), avisos, escáner y pantallas
+```
+
+- **Lo común con la app de Leo** (tema, formato, escáner, red, modelos de depósito) está en
+  `apps/movil_comun`: se cambia ahí y vale para las dos.
+- **El contrato** (`test/fixtures/contrato_deposito_v1.json`) son respuestas reales de la API. Si una
+  ruta cambia a propósito: `venv/bin/python tests/test_contrato_deposito.py --escribir` desde la raíz
+  del repo, y después `flutter test` hasta que los modelos lo lean.
+- **Versión:** `version:` del `pubspec.yaml`. Subir el número de atrás (`+2`, `+3`…) en cada APK que
+  se instale, o Android no lo pone encima del anterior.
+- **Firma:** la misma que la app de Leo (los secrets del repo); son apps distintas
+  (`com.sistemadual.otter_deposito`), así que conviven en el mismo celular.
