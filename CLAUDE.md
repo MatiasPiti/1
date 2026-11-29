@@ -1205,8 +1205,9 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
   Android ni servicio en segundo plano. Pregunta cada 20 s. Hasta 3 cambios, un aviso por cada uno;
   más, uno solo con cuántos subieron y bajaron. Lo que cambió con la app cerrada sale al volver
   ("Mientras no estabas…"). Avisa todos los cambios, no solo los de sus depósitos.
-- **Sin modo sin conexión** en esta versión: Matías no contestó si hay señal en los galpones; queda
-  para una segunda versión si hace falta.
+- **Sin modo sin conexión**: Matías confirmó (29/11/2026) que en los depósitos hay buena señal. Si
+  algún día hace falta, la base ya lo aguanta: el número de operación hace seguro reenviar lo que
+  se haya guardado.
 - Por defecto (Matías no objetó): el empleado **no cambia precios** de lo que existe (solo pone el
   precio al dar de alta, obligatorio y mayor a 0); no ve costos ni márgenes; un depósito con
   mercadería **no se elimina**; las alertas de Telegram siguen mirando solo el local.
@@ -1266,9 +1267,6 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       tag `deposito-v1.0.0` para el Release); (5) la prueba de la sección 5 de la guía, **con datos
       móviles**; (6) la laptop de Leo con el Actualizador (pestaña Depósitos) y el APK 2.2.0 de su
       app. **Ninguna de las dos apps se probó todavía en un celular real.**
-- [ ] Preguntarle a Matías si hay señal en los galpones: si no hay, hace falta que la app guarde lo
-      escaneado y lo mande después (la base ya lo aguanta: el número de operación hace seguro el
-      reenvío).
 - [ ] **Desplegar la API del celular** (guía en `apps/movil_dueno/README.md`). La PC del local quedó
       instalada el 20/10/2026 (Actualizador con la casilla, PIN de Leo, watchdog); su revisión final
       dio NO en el firewall por el error de las reglas Block de arriba, ya arreglado. Falta: llevar

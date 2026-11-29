@@ -114,9 +114,9 @@ Por consola es `ApiCelular.exe definir-pin-deposito` (nunca con el PIN como argu
 | Pasar al local o a otro depósito | Entrar a la app de Leo |
 | Dar de alta un producto nuevo, con su precio (mayor a 0) | Dar de baja productos del sistema |
 
-**Mala señal en los galpones:** cada cosa que manda lleva su número de operación. Si se corta, el
-escáner reintenta solo y en lo demás la app pregunta "¿Reintentar?": es seguro, la PC no suma dos
-veces. La primera versión necesita señal (no guarda nada para mandar después).
+**Si se corta la señal:** cada cosa que manda lleva su número de operación. El escáner reintenta
+solo y en lo demás la app pregunta "¿Reintentar?": es seguro, la PC no suma dos veces. La app
+necesita señal para cargar (no guarda nada para mandar después); en los depósitos hay buena señal.
 
 ## 7. El día que el empleado se va (o pierde el celular)
 
