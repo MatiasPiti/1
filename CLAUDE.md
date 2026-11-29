@@ -1259,14 +1259,26 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
 ## Lo que falta hacer
 
 **Pendiente:**
-- [ ] **Desplegar los depósitos** (guía en `apps/movil_deposito/README.md`). En orden: (1) build
-      completo y Actualizador en la PC del local, con la Caja y el Panel cerrados (crea las tablas
+- [ ] **Desplegar los depósitos.** Paso a paso, con los comandos: `scripts/desplegar_depositos_PASOS.txt`
+      (se le dio a Matías el 29/11/2026); la guía de fondo es `apps/movil_deposito/README.md`. En
+      orden: (1) build completo y Actualizador en la PC del local, con la Caja y el Panel cerrados (crea las tablas
       al arrancar el servicio; la revisión final de siempre); (2) **las ACLs de Tailscale con
       `tag:galpon-deposito`** antes de sumar el celular (regla 5); (3) el PIN del empleado en la
       PC; (4) su celular: Tailscale con clave de un solo uso y el APK (`otter-deposito-apk`, o un
       tag `deposito-v1.0.0` para el Release); (5) la prueba de la sección 5 de la guía, **con datos
       móviles**; (6) la laptop de Leo con el Actualizador (pestaña Depósitos) y el APK 2.2.0 de su
       app. **Ninguna de las dos apps se probó todavía en un celular real.**
+      - **Los APK salen con una clave de prueba** (verificado en el CI el 29/11: "Sin secrets de
+        firma"; el repo no tiene ninguno). Se instalan, pero la versión siguiente no va encima:
+        hay que desinstalar y volver a cargar IP y PIN. Como ningún celular tiene las apps todavía,
+        el paso 4 de la guía carga la clave ANTES (sección 10 de la guía de la app de Leo).
+      - **El empleado NO se invita como usuario de Tailscale**: un usuario es `autogroup:member` y
+        la primera regla le da todo. Entra solo con la clave de un solo uso con su tag. (La guía
+        de la app decía "o invitalo y etiquetalo": se corrigió el 29/11.) **El camino exacto de
+        "Use an auth key" en la app de Android no se pudo confirmar en la documentación oficial**
+        (tailscale.com no responde desde acá); la guía dice frenar si no aparece.
+      - **Al día de hoy no hay ningún tag ni Release en el repo** (ni `movil-v…`): el Release lo
+        crea el paso 5 de la guía.
 - [ ] **Desplegar la API del celular** (guía en `apps/movil_dueno/README.md`). La PC del local quedó
       instalada el 20/10/2026 (Actualizador con la casilla, PIN de Leo, watchdog); su revisión final
       dio NO en el firewall por el error de las reglas Block de arriba, ya arreglado. Falta: llevar
@@ -1560,6 +1572,9 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
 
 ## Cómo trabajar en este repo
 
+- **El repo es PÚBLICO** (`MatiasPiti/1`, verificado el 29/11/2026). Nada real del cliente entra
+  nunca: ni token, ni IP de Tailscale, ni PIN, ni la clave de firma de los APK (se crea fuera de
+  la carpeta del repo). Por lo mismo, un Release se baja desde cualquier celular sin iniciar sesión.
 - Commits y explicaciones **en español**, describiendo el problema real del negocio, no la
   mecánica del código ("quitar un artículo suelto borraba todos los artículos sueltos", no
   "refactor de la lista del carrito").

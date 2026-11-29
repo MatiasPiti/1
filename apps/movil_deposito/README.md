@@ -15,6 +15,9 @@ Telegram, facturas). La lógica está en `pos_core/depositos.py`; las rutas, en 
 local** (el que descuenta la Caja). Lo que hay en cada depósito va aparte y llega a la Caja cuando el
 empleado lo **pasa al local**. Los depósitos arrancan vacíos: el empleado carga lo que hay en cada uno.
 
+**El despliegue paso a paso, con los comandos copiables, está en `scripts/desplegar_depositos_PASOS.txt`.**
+Esta guía explica qué es cada cosa y qué hacer cuando algo falla.
+
 ## 1. Lo que hace falta antes
 
 - **La PC del local actualizada** con el build completo que trae esto (`build\build_all.bat` y el
@@ -56,8 +59,12 @@ El empleado no es el dueño: su celular tiene que llegar **solo** al 8766 de la 
    ```
 
    Tailscale **no guarda** una política cuyos tests fallan. Conservá las pruebas que ya tenías (la
-   laptop de Leo al 8765, tus aparatos a todo). Si la política tiene otras secciones (`ssh`,
-   `grants`), se conservan.
+   laptop de Leo al 8765, tus aparatos a todo).
+
+   **La regla de fábrica que deja pasar todo se borra**: `"grants": [{"src": ["*"], "dst": ["*"],
+   "ip": ["*"]}]` o `{"action": "accept", "src": ["*"], "dst": ["*:*"]}`. Con esa adentro, el
+   celular del empleado llegaría a todo (y los tests no te dejarían guardar). Lo demás (`ssh`, otros
+   `grants`) se conserva.
 
 ## 3. El PIN del empleado (en la PC del local)
 
@@ -75,20 +82,37 @@ Por consola es `ApiCelular.exe definir-pin-deposito` (nunca con el PIN como argu
 
 ## 4. En el celular del empleado
 
-1. Instalar **Tailscale** y sumarlo a la red **sin tu cuenta**: generá en la consola una clave de un
-   solo uso con el tag `tag:galpon-deposito` (*Settings → Keys → Generate auth key*, tildando *Tags*),
-   o invitalo y etiquetá el aparato apenas aparece (*Machines* → el celular → *Edit ACL tags*).
-   **Nunca inicies tu sesión de Tailscale en su celular**: tu cuenta es la llave de la red de todos
-   los clientes (regla 5).
-2. Instalar el APK: GitHub → *Actions* → la última corrida de "Otter (pruebas + app del celular)" →
-   *Artifacts* → **`otter-deposito-apk`**, o el Release `deposito-v…` si se publicó. La primera vez
-   Android pide permitir "instalar apps de origen desconocido". El ícono es la nutria con una **"D"**.
+1. Instalar **Tailscale** y sumarlo a la red **sin ninguna cuenta**, con una clave de un solo uso:
+   en la consola, *Settings → Keys → Generate auth key*: *Reusable* no, *Ephemeral* no (si no, el
+   celular sale de la red cada vez que se queda sin señal), *Tags* → `tag:galpon-deposito`,
+   *Pre-approved* sí si aparece. En el celular, sin iniciar sesión: *Settings → Accounts → ⋮ → Use an
+   auth key* y pegarla. En *Machines* tiene que figurar con el tag y *Expiry disabled* (Tailscale no
+   le vence la clave a un aparato etiquetado).
+   - **No lo invites como usuario**: un usuario de la red es `autogroup:member` y llega a todo (la
+     primera regla de la política), aunque después etiquetes su celular, y desde cualquier otro
+     aparato que sume.
+   - **Nunca inicies tu sesión de Tailscale en su celular**: tu cuenta es la llave de la red de todos
+     los clientes (regla 5).
+   - **Prueba de las ACLs**, desde su celular: `http://<IP de la PC>:8765/health` **no tiene que
+     cargar**. Si muestra algo (aunque sea "token inválido"), el celular llega de más: sacarlo de
+     *Machines* y revisar el punto 2.
+2. Instalar el APK desde el Release `deposito-v…` (el repo es público: se baja desde el navegador
+   del celular sin iniciar sesión), o desde GitHub → *Actions* → la última corrida → *Artifacts* →
+   **`otter-deposito-apk`** (un .zip, en tu laptop, y al celular por cable). La primera vez Android
+   pide permitir "instalar apps de origen desconocido". El ícono es la nutria con una **"D"**.
+   **Sin los secrets de firma del repo** (ver la sección 10 de la guía de la app de Leo), el CI firma
+   con una clave de prueba distinta cada vez y la versión siguiente obliga a desinstalar.
 3. En la app de Tailscale, mantener apretada la PC del local → *Copy IP* → pegarla en el campo de la
    dirección de la app → **Probar**. Tiene que decir **el nombre del negocio** y "Listo: escribí el
    PIN del depósito".
 4. El empleado escribe su PIN → **Entrar**. Lo primero que ve es **"¿A qué depósito entrás?"**.
 
 ## 5. Prueba antes de irse (con el empleado al lado)
+
+Todo esto escribe en la base real. La prueba de `scripts/desplegar_depositos_PASOS.txt` (paso 12) usa
+un depósito PRUEBA y lo deja todo como estaba. Ojo con dos cosas: **un producto dado de alta no se
+puede borrar** (para probar el alta, usá uno de verdad que falte en el sistema, con su precio de
+verdad), y el precio que se cambia para ver el aviso **se vuelve a poner** después.
 
 1. **Nuevo depósito** (por ejemplo, el nombre que le dicen en el negocio).
 2. Adentro: **Escanear lo que llegó** → "De a uno" → pasar un producto → tiene que sumar 1.

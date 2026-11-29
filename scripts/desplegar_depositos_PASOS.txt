@@ -1,0 +1,414 @@
+===========================================================
+ DESPLEGAR LOS DEPOSITOS (28/11/2026)
+ build completo + Actualizador + celular del empleado
+ Otter - El Galpon Del Nono
+===========================================================
+
+Este archivo alcanza solo: no hace falta abrir ningun otro.
+
+Son 15 pasos: en tu laptop, en la consola web de Tailscale,
+en la PC del local (con el empleado al lado) y en la laptop
+de Leo. En casa, alrededor de una hora (casi todo es
+compilar). En el local, unos 45 minutos con el negocio
+cerrado.
+
+
+-----------------------------------------------------------
+QUE TRAE ESTE BUILD
+-----------------------------------------------------------
+- Los depositos: la app "Otter Deposito" del empleado, la
+  pestana "Depositos" del Panel y del Dueno Remoto, y el
+  boton de los depositos en la app de Leo (2.2.0).
+- La edicion masiva que pregunta "costo o ganancia" (28/11).
+- La Caja cobra y graba las ventas igual que hoy. Las tablas
+  nuevas las crea el servicio al arrancar: no se toca ninguna
+  de las que ya existen.
+
+COMO ESTA HOY (29/11/2026)
+- PC del local y laptop de Leo: la version del 26/11.
+- Ningun celular tiene ninguna de las dos apps, y ninguna se
+  probo todavia en un celular de verdad.
+
+ORDEN: primero la PC del local, despues la laptop de Leo. Al
+reves, el Dueno Remoto nuevo le pide al local cosas que el
+local viejo no conoce (la pestana Depositos avisa, y la
+edicion masiva da error al aplicar). Y las ACLs de Tailscale
+(paso 6) ANTES de sumar el celular del empleado.
+
+Si mandas capturas de la consola del local, tapa el token y
+la IP de Tailscale.
+
+
+===========================================================
+ EN CASA, EN TU LAPTOP
+===========================================================
+
+PASO 1 - Traer el codigo y correr las pruebas
+
+    cd "C:\Users\Usuario\Desktop\proyecto para el leo\Otter_final\SistemaDual-src"
+
+    git pull origin main
+
+    venv\Scripts\pip install -r requirements.txt
+
+    venv\Scripts\python tests\correr_todos.py
+
+  Si git pregunta "Unlink of file ... failed. Should I try
+  again? (y/n)", contesta n todas las veces: el codigo ya
+  bajo (lo dice la linea "Fast-forward").
+
+  Tienen que dar 40 en verde. Tarda unos 5 minutos: no uses
+  la PC mientras corre. Si la unica en rojo es
+  test_config_atomico.py, segui: es la que ya conocemos. Si
+  es cualquier otra, frena.
+
+
+PASO 2 - Compilar
+  Antes, cerra cualquier .exe que hayas abierto desde dist\.
+
+    build\build_all.bat
+
+  Esta vez "ApiCelular: autoprueba OK" al final es
+  OBLIGATORIO: la app del deposito habla con ApiCelular. Si
+  dice "ATENCION: ApiCelular NO compilo", frena y manda lo
+  que dice. Despues confirma que las 11 apps tienen fecha de
+  hoy:
+
+    dir dist\*\*.exe | Sort-Object LastWriteTime | Select-Object LastWriteTime, Name
+
+
+PASO 3 - Copiar al pendrive
+  Primero mira que letra agarro:
+
+    Get-Volume | Where-Object DriveLetter | Select-Object DriveLetter, FileSystemLabel
+
+  Pone esa letra en la primera linea y pega el bloque entero:
+
+    $u = "E:"; $fallo = $false
+    foreach ($app in "OtterActualizador","MaestroCaja","MaestroDueno","StockService","DuenoRemoto","ApiCelular","OtterBlindaje","USB_Mantenimiento") {
+        robocopy "dist\$app" "$u\$app" /MIR /MT:16 /NFL /NDL /NJH /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { Write-Host "FALLO: $app ($LASTEXITCODE)" -ForegroundColor Red; $fallo = $true } else { Write-Host "OK: $app" -ForegroundColor Green }
+    }
+    if ($fallo) { Write-Host "HUBO ERRORES - no vayas al local" -ForegroundColor Red } else { Write-Host "Todo copiado" -ForegroundColor Green }
+
+  Tienen que salir las 8 en OK.
+
+
+PASO 4 - La firma de los APK (una sola vez; muy recomendado)
+  Hoy el repo NO tiene clave de firma propia: el CI firma
+  cada APK con una clave de prueba que cambia en cada corrida
+  (en la corrida aparece el aviso "Sin secrets de firma"). Se
+  instala igual, pero la version siguiente NO se instala
+  encima: hay que desinstalar y volver a cargar la IP y el PIN
+  en cada celular. Todavia no hay ninguna app en ningun
+  celular, asi que este es el momento. Si lo salteas, todo
+  anda igual.
+
+  OJO: el repo es PUBLICO. La clave se crea FUERA de la
+  carpeta del repo y no se sube nunca.
+
+    New-Item -ItemType Directory -Force "$HOME\Documents\firma-otter" | Out-Null; Set-Location "$HOME\Documents\firma-otter"
+
+    keytool -genkeypair -v -keystore panel-dueno.jks -keyalg RSA -keysize 2048 -validity 10000 -alias panel-dueno -dname "CN=Otter"
+
+  Pide una contrasena dos veces (no se ve al escribir): al
+  menos 6, solo letras y numeros. Si dice que keytool no
+  existe, instala Java:
+
+    winget install --id EclipseAdoptium.Temurin.17.JDK -e
+
+  y despues cerra PowerShell, abri uno nuevo y repeti los dos
+  comandos de arriba.
+
+  Copiar la clave al portapapeles (no se muestra en pantalla):
+
+    [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\Documents\firma-otter\panel-dueno.jks")) | Set-Clipboard
+
+  En el navegador: github.com/MatiasPiti/1 -> Settings ->
+  Secrets and variables -> Actions -> New repository secret.
+  Son cuatro, con estos nombres exactos:
+
+    ANDROID_KEYSTORE_BASE64     Ctrl+V (lo que quedo copiado)
+    ANDROID_KEYSTORE_PASSWORD   la contrasena
+    ANDROID_KEY_ALIAS           panel-dueno
+    ANDROID_KEY_PASSWORD        la misma contrasena
+
+  La misma clave firma las dos apps. Guarda panel-dueno.jks y
+  la contrasena en un lugar seguro, con una copia fuera de la
+  laptop: si se pierden, la version siguiente obliga a
+  desinstalar en todos los celulares.
+
+
+PASO 5 - Publicar los dos APK
+  Despues del paso 4 (si no, salen con la clave de prueba).
+  Desde la carpeta del repo, de a uno:
+
+    git tag deposito-v1.0.0
+
+    git push origin deposito-v1.0.0
+
+    git tag movil-v2.2.0
+
+    git push origin movil-v2.2.0
+
+  Si git pide iniciar sesion en GitHub, se abre el navegador:
+  entra con tu cuenta. En github.com/MatiasPiti/1 -> Actions,
+  espera que las dos corridas terminen en verde (unos 8
+  minutos). Si hiciste el paso 4, adentro de "App del
+  deposito" ya NO tiene que aparecer "Sin secrets de firma".
+  Los APK quedan en github.com/MatiasPiti/1/releases: como el
+  repo es publico, se bajan desde el navegador de cualquier
+  celular sin iniciar sesion en nada.
+
+
+PASO 6 - Las ACLs de Tailscale (en el navegador de tu laptop)
+  Sin esto, el celular del empleado llega tambien al 8765, al
+  SSH de soporte y a la laptop de Leo (regla 5).
+  - login.tailscale.com -> Access controls. Antes de tocar
+    nada, copia TODO el texto a un archivo de tu laptop, para
+    poder volver atras.
+  - Si ya tenes el tag:galpon-celular de la app de Leo, suma
+    solo lo del deposito: la linea de "tag:galpon-deposito" en
+    tagOwners, la de acls y el primer test. Si no, la politica
+    queda asi. En lugar de 100.X.Y.Z va la IP de la PC del
+    local (la ves en Machines): esa IP va solo ahi, nunca en
+    un chat.
+
+    {
+      "tagOwners": {
+        "tag:galpon-celular":  ["autogroup:admin"],
+        "tag:galpon-deposito": ["autogroup:admin"]
+      },
+      "hosts": {"galpon-pc": "100.X.Y.Z"},
+      "acls": [
+        {"action": "accept", "src": ["autogroup:member"],    "dst": ["*:*"]},
+        {"action": "accept", "src": ["tag:galpon-celular"],  "dst": ["galpon-pc:8766"]},
+        {"action": "accept", "src": ["tag:galpon-deposito"], "dst": ["galpon-pc:8766"]}
+      ],
+      "tests": [
+        {"src": "tag:galpon-deposito", "accept": ["galpon-pc:8766"], "deny": ["galpon-pc:22", "galpon-pc:8765"]},
+        {"src": "tag:galpon-celular",  "accept": ["galpon-pc:8766"], "deny": ["galpon-pc:22", "galpon-pc:8765"]},
+        {"src": "MAIL_DE_LA_LAPTOP_DE_LEO", "accept": ["galpon-pc:8765"]},
+        {"src": "TU_MAIL", "accept": ["galpon-pc:22", "galpon-pc:8765", "galpon-pc:8766"]}
+      ]
+    }
+
+  - MAIL_DE_LA_LAPTOP_DE_LEO es el que figura en Machines
+    debajo de esa laptop (si la iniciaste con tu cuenta, es el
+    tuyo). TU_MAIL, el de tu cuenta.
+  - Si la politica trae la regla de fabrica que deja pasar
+    todo, se BORRA. Es una de estas dos:
+      "grants": [{"src": ["*"], "dst": ["*"], "ip": ["*"]}]
+      {"action": "accept", "src": ["*"], "dst": ["*:*"]}
+    Con esa adentro el celular llegaria a todo (y los tests no
+    te dejarian guardar). Lo demas que haya ("ssh", otros
+    "grants") se deja como esta.
+  - Save. Tailscale NO guarda una politica cuyos tests fallan:
+    si dice que fallo uno, lee cual. Nunca borres un test para
+    poder guardar.
+
+
+===========================================================
+ EN EL LOCAL, CON EL NEGOCIO CERRADO Y EL EMPLEADO AL LADO
+===========================================================
+En esta PC el pendrive entro como D: las veces que se miro.
+Confirmalo con el Get-Volume del paso 3 y, si es otra, cambia
+la letra.
+
+
+PASO 7 - Actualizar la PC del local
+  - Cerra la Caja y el Panel.
+  - Si no lo hiciste todavia, agrega C:\SistemaDual a las
+    excepciones de Avast: Menu -> Configuracion -> General ->
+    Excepciones -> Agregar excepcion.
+  - Abri D:\OtterActualizador\OtterActualizador.exe con boton
+    derecho -> "Ejecutar como administrador".
+  - Tiene que decir "Se encontro una instalacion de la PC del
+    local en: C:\SistemaDual" y "La API del celular ya esta
+    instalada: se actualiza junto con lo demas".
+  - Deja tildada la copia de seguridad de la base y apreta
+    ACTUALIZAR. En lo que va escribiendo tiene que aparecer
+    "Accesos directos del deposito: OK".
+  - Al terminar aparece la revision final: TODAS las filas
+    tienen que decir SI. Queda guardada en
+    Escritorio\otter_revision_final.txt. Si alguna dice NO,
+    frena y mandala.
+  - No cierres el Actualizador: se usa en el paso 9.
+
+
+PASO 8 - Ver que la base ya tiene lo de los depositos
+  En PowerShell como administrador:
+
+    & 'C:\SistemaDual\ApiCelular\ApiCelular.exe' diagnostico
+
+  La fila "PIN del celular del deposito" tiene que decir
+  "[--] ... no hay". Si dice "[NO] ... la base no tiene las
+  tablas del deposito", el servicio no arranco con la version
+  nueva: manda lo que dice esto:
+
+    Get-Service SistemaDualStockService | Select-Object Status, StartType
+
+  La pantalla del diagnostico no muestra IPs ni tokens.
+
+
+PASO 9 - El PIN del empleado
+  - En el Actualizador, boton "Definir PIN del celular del
+    deposito". Se abre una ventana negra.
+  - Lo escribe el empleado (o Leo), dos veces, de 6 a 12
+    numeros. Nadie mas lo mira ni lo anota; no va por chat ni
+    en una foto.
+  - Si dice "Ese PIN no se puede usar: elegi otro", que elija
+    otro sin explicarle por que (es el de Leo). Si pasa, que
+    despues Leo cambie el suyo (boton "Definir PIN del
+    celular").
+  - Repeti el diagnostico del paso 8: ahora la fila dice
+    "[SI] PIN del celular del deposito - definido".
+  Mas adelante Leo lo cambia solo, sin vos: menu Inicio ->
+  Otter -> "Otter - PIN del deposito".
+
+
+PASO 10 - La clave de Tailscale para el celular del empleado
+  En la consola de Tailscale, desde tu celular o tu laptop.
+  NUNCA inicies tu cuenta en el celular del empleado (ni en la
+  app de Tailscale ni en el navegador).
+  - Settings -> Keys -> Generate auth key.
+  - Description: celular deposito. Reusable: NO. Expiration:
+    1 dia. Ephemeral: NO (si no, el celular sale de la red
+    cada vez que se queda sin senal). Tags: SI ->
+    tag:galpon-deposito. Pre-approved: SI (si aparece).
+  - Generate, y copiala: se muestra una sola vez.
+  - Pasasela al celular del empleado. Por WhatsApp sirve: es
+    de un solo uso (deja de servir apenas el celular entra),
+    vence en un dia y solo deja llegar al 8766, que sin el PIN
+    no abre nada. Cuando el celular ya entro, borra el
+    mensaje.
+  NO lo invites a la red como usuario: un usuario de la red es
+  "member" y llega a todo, aunque despues etiquetes su celular.
+
+
+PASO 11 - El celular del empleado
+  1. Play Store -> Tailscale -> instalar y abrir. Si aparece
+     la pantalla para iniciar sesion, NO inicies sesion: arriba
+     a la derecha, Settings (el engranaje) -> Accounts -> menu
+     de tres puntos -> "Use an auth key" -> pegar la clave.
+     Aceptar el permiso de VPN que pide Android.
+     Si esa opcion no aparece, frena: no inicies sesion con
+     ninguna cuenta y avisame.
+  2. En la consola, Machines: el celular tiene que figurar con
+     el tag "galpon-deposito" y "Expiry disabled". Ponele un
+     nombre que se entienda (menu ... -> Edit machine name).
+  3. Prueba de las ACLs, desde el celular del empleado: en la
+     app de Tailscale mantene apretada la PC del local -> Copy
+     IP. En el navegador, http:// + esa IP + :8765/health
+     NO TIENE QUE CARGAR. Si muestra algo (aunque sea "token
+     invalido"), frena: Machines -> el celular -> Remove, y
+     revisa el paso 6.
+  4. Si el celular lo permite, deja Tailscale como "VPN siempre
+     activa" (Ajustes -> Conexiones o Redes -> VPN -> Tailscale):
+     asi el empleado no tiene que acordarse de prenderlo.
+  5. El APK, en el navegador del celular:
+       github.com/MatiasPiti/1/releases
+     -> deposito-v1.0.0 -> otter-deposito.apk -> abrirlo.
+     Android pide permitir instalar apps desde el navegador; si
+     Play Protect avisa, "Instalar de todas formas". El icono
+     es la nutria con una "D".
+     (Sin el paso 5: en tu laptop, GitHub -> Actions -> la
+     ultima corrida en verde -> Artifacts -> otter-deposito-apk.
+     Es un .zip con el .apk adentro: descomprimilo y pasalo al
+     celular por cable, a la carpeta Download.)
+  6. Abrir "Otter Deposito" y pegar la IP (el Copy IP de
+     Tailscale) en la direccion -> Probar. Tiene que mostrar el
+     nombre del negocio y "Listo: escribi el PIN del deposito."
+     El empleado escribe su PIN -> Entrar -> tiene que aparecer
+     "A que deposito entras?". La primera vez que escanee,
+     Android pide la camara: Permitir.
+
+
+PASO 12 - La prueba (con el empleado; no queda nada cambiado)
+  1. "Nuevo deposito" -> PRUEBA -> entrar.
+  2. "Escanear lo que llego" -> "De a uno" -> un producto
+     cualquiera del local: suma 1. "Con cantidad" -> el mismo
+     producto -> 12: queda en 13.
+  3. Un producto de verdad que todavia NO este en el sistema
+     (uno que la caja da "no registrado", por ejemplo uno de
+     los ITAMARATY nuevos): escanearlo -> "Dar de alta" -> el
+     nombre y el precio que tiene en el sistema viejo,
+     cantidad 1. La Caja lo tiene que encontrar al instante.
+     OJO: queda cargado para siempre (no hay forma de borrar un
+     producto): por eso uno de verdad, con su precio de verdad.
+  4. Tocar ese producto nuevo -> "Pasar al local" -> 1. En el
+     Panel, pestana Stock, tiene que figurar con 1 en el local.
+  5. Con DATOS MOVILES (Wi-Fi apagado): cerrar la app y volver
+     a entrar. Si no entra estando en el local, tampoco va a
+     entrar desde un galpon.
+  6. Con la app del empleado abierta: en el Panel -> pestana
+     Stock -> "Actualizacion de precios", el producto del paso
+     2 -> subile $100 al Precio Venta Final -> GUARDAR CAMBIOS.
+     En menos de 20 segundos le aparece el aviso (el producto,
+     de cuanto a cuanto, y que subio). Despues volve a ponerle
+     el precio de antes: otro aviso (bajo).
+  7. En el Panel, pestana Depositos: tiene que estar PRUEBA,
+     con lo que hizo el empleado.
+  8. Dejarlo como estaba: en PRUEBA, el producto del paso 2 ->
+     "Contar: corregir la cantidad" -> 0, y despues "Sacar de
+     la lista"; el del paso 3 -> "Sacar de la lista". En la
+     lista de depositos, el menu de tres puntos de PRUEBA ->
+     "Eliminar".
+  Listo: el empleado ya puede crear los depositos de verdad y
+  cargar lo que hay en cada uno (arrancan vacios).
+
+
+===========================================================
+ EN LA LAPTOP DE LEO (despues del local, nunca antes)
+===========================================================
+
+PASO 13 - Actualizar el Dueno Remoto
+  - Abri <letra>:\OtterActualizador\OtterActualizador.exe
+    como administrador.
+  - Tiene que decir "Se encontro una instalacion de la laptop
+    del dueno en: C:\Otter". SI DICE "de la PC del local",
+    FRENA: a esta laptop nunca va el Maestro.
+  - Apreta ACTUALIZAR.
+
+
+PASO 14 - Probar
+  - Abri el Dueno Remoto: tiene que conectar, y la pestana
+    Depositos tiene que mostrar lo que hizo el empleado.
+  - Mostrale a Leo que la edicion masiva ahora pregunta si
+    sube el costo o la ganancia.
+
+
+===========================================================
+ EL CELULAR DE LEO (si todavia no tiene la app)
+===========================================================
+
+PASO 15 - Igual que el del empleado (pasos 10 y 11), con tres
+  diferencias:
+  - La clave de Tailscale, con tag:galpon-celular.
+  - El APK es el del Release movil-v2.2.0 (panel-dueno.apk).
+  - Entra con el PIN de Leo y acepta usar la huella.
+  La prueba con datos moviles y la de reinicio estan en
+  apps\movil_dueno\README.md, seccion 4. En Stock, el icono
+  del galpon de arriba abre los depositos.
+
+
+-----------------------------------------------------------
+EL DIA QUE EL EMPLEADO SE VA (o pierde el celular)
+-----------------------------------------------------------
+  1. En la PC del local: menu Inicio -> Otter -> "Otter -
+     Quitar acceso del deposito". Queda afuera en el pedido
+     siguiente; Leo no se entera.
+  2. Consola de Tailscale -> Machines -> su celular -> Remove.
+  Para uno nuevo: otro PIN (paso 9) y su celular (pasos 10 y
+  11). Ojo: restaurar una copia de la base trae el PIN del
+  deposito de ese dia; si se le habia quitado el acceso, hay
+  que volver a quitarlo.
+
+
+-----------------------------------------------------------
+SI QUERES APROVECHAR LA VISITA
+-----------------------------------------------------------
+Los pendrives de emergencia siguen con la version de antes de
+la auditoria: son los pasos 13 (en el local), 16 y 17 (en tu
+laptop) de scripts\desplegar_auditoria_PASOS.txt. No llevan
+nada de los depositos: su Panel no tiene esa pestana.
