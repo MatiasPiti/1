@@ -231,15 +231,16 @@ class AppCaja(CarritoTecladoMixin, tk.Tk):
                     f"(pestaña 'Facturación ARCA').")
 
     def _finalizar_cobro(self, resultado: dict, mensaje: str):
-        self._imprimir_venta(resultado["venta_uuid"], silencioso=True)
-
+        # El cartel de "Venta cobrada" pregunta si se imprime el ticket: lo
+        # elige el cajero en cada venta (ver _preguntar_imprimir).
+        titulo = "Venta cobrada"
         if resultado["fallas_stock"]:
             detalle = "\n".join(f"- {f['codigo']}: {f['error']}" for f in resultado["fallas_stock"])
             mensaje += (f"\n\n(Hubo problemas descontando stock; el servicio los reintenta "
                         f"solo:\n{detalle})")
-            messagebox.showwarning("Venta registrada con avisos", mensaje)
-        else:
-            messagebox.showinfo("Venta cobrada", mensaje)
+            titulo = "Venta registrada con avisos"
+        if self._preguntar_imprimir(titulo, mensaje):
+            self._imprimir_venta(resultado["venta_uuid"], silencioso=True)
 
     def _imprimir_venta(self, venta_uuid: str, *, silencioso: bool = False):
         try:

@@ -12,6 +12,10 @@ init_db()
 from pos_core import products
 from tkinter import messagebox
 messagebox.showinfo = lambda *a, **k: None
+# El cartel de "Venta cobrada" pregunta si se imprime: aca se contesta "no" sin
+# abrirlo (la pregunta se prueba en test_imprimir_a_eleccion.py).
+from apps import caja_carrito as _cc
+_cc.CarritoTecladoMixin._preguntar_imprimir = lambda self, titulo, mensaje="": False
 messagebox.showwarning = lambda *a, **k: None
 messagebox.showerror = lambda *a, **k: print("ERROR DIALOG:", a)
 

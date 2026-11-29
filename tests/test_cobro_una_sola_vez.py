@@ -76,6 +76,8 @@ def preparar(app):
         app.update()          # lo que queda en la cola se atiende con el cartel abierto
     for nombre in ("showinfo", "showwarning", "showerror"):
         setattr(messagebox, nombre, cartel)
+    # El cartel de "Venta cobrada" es el que pregunta si se imprime el ticket.
+    app._preguntar_imprimir = lambda titulo, mensaje="": (cartel(titulo, mensaje), False)[1]
     return carteles
 
 
@@ -160,7 +162,7 @@ def _cartel_roto(*_a, **_k):
     raise RuntimeError("el cartel no se pudo mostrar")
 
 
-messagebox.showinfo = _cartel_roto
+app._preguntar_imprimir = _cartel_roto
 try:
     _f5()
 except RuntimeError:

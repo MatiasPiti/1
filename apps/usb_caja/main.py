@@ -195,10 +195,12 @@ class AppUsbCaja(CarritoTecladoMixin, tk.Tk):
         # impresión o el cartel, el carrito se vacía (finally): si quedara
         # cargado, el próximo F5 cobraría la misma venta de nuevo.
         try:
-            self._imprimir_venta(resultado["venta_uuid"], silencioso=True)
-            messagebox.showinfo("Venta cobrada (offline)",
-                                 f"Ticket {resultado['venta_uuid'][:8]}... por ${resultado['total']:.2f}\n"
-                                 f"Recordá 'Preparar sincronización' antes de sacar el USB.")
+            # El cajero elige en cada venta si se imprime (ver _preguntar_imprimir).
+            if self._preguntar_imprimir(
+                    "Venta cobrada (offline)",
+                    f"Ticket {resultado['venta_uuid'][:8]}... por ${resultado['total']:.2f}\n"
+                    f"Recordá 'Preparar sincronización' antes de sacar el USB."):
+                self._imprimir_venta(resultado["venta_uuid"], silencioso=True)
         finally:
             self._carrito_cobrado()
 

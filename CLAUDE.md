@@ -1039,6 +1039,13 @@ producto. Lleva tres columnas nuevas que la carga masiva de siempre ignora: `Rub
   La app del celular no manda `sobre` y sigue tocando solo la venta. **`sobre` es un argumento nuevo:
   con el StockService viejo en el local, el Dueño Remoto da error al aplicar** — primero el local.
   En Precios, la lista de coincidencias muestra también el precio de costo ("—" si no hay).
+- **Imprimir el ticket lo elige el cajero** (29/11/2026, pedido de Matías). El cartel de "Venta
+  cobrada" pregunta "¿Imprimir el ticket?" (`CarritoTecladoMixin._preguntar_imprimir`, en las dos
+  Cajas): flechas + Enter, S / N, Esc es no. **Arranca en NO a propósito**: el lector de códigos manda
+  un Enter al final de cada lectura, y escanear el producto siguiente con el cartel abierto no puede
+  gastar papel. Si el cliente lo pide después, "Historial de hoy" (F3) lo reimprime. Con NO no se
+  guarda el `.txt` en `tickets\`. Es un solo cartel (el de siempre) para no sumar una tecla por venta.
+  Lo cuida `tests/test_imprimir_a_eleccion.py`.
 - **Decisiones de la auditoría del 13/11/2026** (cada una con su prueba; el porqué largo está en
   el código):
   - **Un cobro en curso ignora el siguiente, y el carrito se vacía en un `finally`**

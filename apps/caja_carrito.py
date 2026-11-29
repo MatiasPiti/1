@@ -218,6 +218,91 @@ class CarritoTecladoMixin:
         finally:
             self._cobro_en_curso = False
 
+    def _preguntar_imprimir(self, titulo: str, mensaje: str) -> bool:
+        """El cartel de "Venta cobrada", que además pregunta si se imprime el
+        ticket. Devuelve True si el cajero eligió imprimir.
+
+        Es UN solo cartel (el de siempre, con una pregunta más) para no sumarle
+        un paso a cada venta. Se maneja con teclado, como toda la Caja:
+        flechas izquierda/derecha para elegir, Enter para confirmar, S o N
+        directo, y Esc es "no".
+
+        Arranca marcado en NO a propósito: si el cajero escanea el producto
+        siguiente con el cartel todavía abierto, el lector manda números y un
+        Enter, y ese Enter no puede gastar papel. Si el cliente pide el ticket
+        después, se reimprime desde "Historial de hoy".
+        """
+        ventana = tk.Toplevel(self)
+        ventana.title(titulo)
+        ventana.transient(self)
+        ventana.resizable(False, False)
+        ventana.configure(bg=COLORS["surface"])
+        marco = tk.Frame(ventana, bg=COLORS["surface"], padx=24, pady=18)
+        marco.pack(fill="both", expand=True)
+        tk.Label(marco, text=titulo, font=(LETRA, 16, "bold"), bg=COLORS["surface"],
+                 fg=COLORS["text"]).pack(anchor="w")
+        tk.Label(marco, text=mensaje, font=(LETRA, 12), bg=COLORS["surface"], fg=COLORS["text"],
+                 justify="left", wraplength=620).pack(anchor="w", pady=(6, 14))
+        tk.Label(marco, text="¿Imprimir el ticket?", font=(LETRA, 18, "bold"),
+                 bg=COLORS["surface"], fg=COLORS["text"]).pack(anchor="w")
+
+        fila = tk.Frame(marco, bg=COLORS["surface"])
+        fila.pack(fill="x", pady=(12, 6))
+        opciones = [(False, "NO  (N)"), (True, "SÍ, IMPRIMIR  (S)")]
+        botones = []
+        estado = {"marcado": 0, "elegido": False}
+
+        def pintar():
+            for i, b in enumerate(botones):
+                if i == estado["marcado"]:
+                    b.config(bg=COLORS["accent"], fg="white", relief="solid", bd=3)
+                else:
+                    b.config(bg=COLORS["stripe"], fg=COLORS["text"], relief="flat", bd=3)
+
+        def marcar(i):
+            estado["marcado"] = i
+            pintar()
+            return "break"
+
+        def elegir(valor):
+            estado["elegido"] = valor
+            ventana.destroy()
+            return "break"
+
+        for i, (valor, texto) in enumerate(opciones):
+            b = tk.Label(fila, text=texto, font=(LETRA, 16, "bold"), padx=26, pady=12,
+                         cursor="hand2")
+            b.pack(side="left", padx=(0, 14))
+            b.bind("<Button-1>", lambda e, v=valor: elegir(v))
+            botones.append(b)
+        pintar()
+        tk.Label(marco, text="←  →  elegir   ·   Enter confirmar   ·   S sí   ·   N o Esc no",
+                 font=LETRA_AYUDA, bg=COLORS["surface"], fg=COLORS["muted"]).pack(anchor="w")
+
+        for tecla in ("<Left>", "<Up>"):
+            ventana.bind(tecla, lambda e: marcar(0))
+        for tecla in ("<Right>", "<Down>"):
+            ventana.bind(tecla, lambda e: marcar(1))
+        for tecla in ("<Return>", "<KP_Enter>"):
+            ventana.bind(tecla, lambda e: elegir(opciones[estado["marcado"]][0]))
+        for tecla in ("<s>", "<S>"):
+            ventana.bind(tecla, lambda e: elegir(True))
+        for tecla in ("<n>", "<N>", "<Escape>"):
+            ventana.bind(tecla, lambda e: elegir(False))
+        ventana.protocol("WM_DELETE_WINDOW", lambda: elegir(False))
+
+        ventana.update_idletasks()
+        x = self.winfo_rootx() + max(0, (self.winfo_width() - ventana.winfo_reqwidth()) // 2)
+        y = self.winfo_rooty() + max(0, (self.winfo_height() - ventana.winfo_reqheight()) // 3)
+        ventana.geometry(f"+{x}+{y}")
+        try:
+            ventana.grab_set()
+        except tk.TclError:
+            pass    # sin grab el cartel anda igual; no puede trabar la Caja
+        ventana.focus_force()
+        self.wait_window(ventana)
+        return estado["elegido"]
+
     def _carrito_cobrado(self):
         """La venta ya quedó registrada: se vacía el carrito y se vuelve al
         buscador. Se llama desde un `finally`, así que corre aunque falle la
