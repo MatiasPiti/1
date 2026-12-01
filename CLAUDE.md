@@ -1033,9 +1033,13 @@ producto. Lleva tres columnas nuevas que la carga masiva de siempre ignora: `Rub
   lista del sistema viejo trae costo y % de ganancia, subir solo la venta dejaba esos dos números
   mintiendo. Al apretar "Aplicar %" / "Aplicar $" sale una ventanita (flechas + Enter, Esc cancela,
   arriba "Precio de costo"): **costo** sube el costo (y el sin IVA en la misma proporción) y la venta
-  igual que el costo; **ganancia** deja el costo y recalcula el %. Se usa la ganancia REAL (venta /
-  costo), no el % guardado, que puede estar atrasado. Sin costo cargado se ajusta la venta y el cartel
-  lo dice. El redondeo a la centena sigue igual, así que la ganancia "que queda igual" sube un poco.
+  igual que el costo; **ganancia** deja el costo y recalcula el %. Sin costo cargado se ajusta la venta
+  y el cartel lo dice. **Con "costo", el % de ganancia guardado NO se toca** (1/12/2026, lo reportó
+  Leo: elegía costo y su 21 % pasaba a 21,91 %): la venta sale de costo nuevo x ese %, como en la hoja
+  de Precios, y después el redondeo a la centena de siempre (la venta queda unos pesos arriba de la
+  cuenta exacta, el % que ve Leo queda igual). Solo si el % guardado difiere más de 2 puntos de venta /
+  costo (quedó atrasado, y usarlo bajaría el precio) se sube la venta en la proporción del costo y se
+  corrige el % (`bulk_edit.TOLERANCIA_MARGEN`).
   La app del celular no manda `sobre` y sigue tocando solo la venta. **`sobre` es un argumento nuevo:
   con el StockService viejo en el local, el Dueño Remoto da error al aplicar** — primero el local.
   En Precios, la lista de coincidencias muestra también el precio de costo ("—" si no hay).

@@ -19,6 +19,12 @@ from pos_core.db import transaction
 SOBRE_COSTO = "costo"         # subió el proveedor: sube el costo, la ganancia queda igual
 SOBRE_GANANCIA = "ganancia"   # el costo queda igual: sube la venta y con ella la ganancia
 
+# Cuántos puntos puede diferir el % de ganancia guardado de la ganancia de
+# verdad (venta / costo) para darlo por bueno al subir el costo. Con la lista
+# del sistema viejo la diferencia es de centésimos (el viejo guarda el precio
+# sin centavos); más de 2 puntos es un % que quedó atrasado.
+TOLERANCIA_MARGEN = 2.0
+
 
 def redondear_a_centena_superior(valor: float) -> int:
     """math.ceil a la centena: redondea siempre hacia arriba, incluso si
@@ -59,11 +65,10 @@ def _calcular_fila(row, *, sobre, porcentaje, monto_fijo, redondear):
     margen_ganancia, precio_venta), y una nota si no se pudo hacer lo pedido.
 
     - SOBRE_COSTO: el ajuste va al precio de costo (y al costo sin IVA, en la
-      misma proporción) y el precio de venta sube en la misma proporción que
-      el costo, así la ganancia queda la que el producto tiene HOY. Se usa la
-      ganancia real (venta / costo), no el % guardado: si una edición vieja
-      subió la venta sin tocar el %, ese % quedó atrasado y usarlo bajaría el
-      precio. Sin costo cargado no hay costo que subir: se ajusta el precio de
+      misma proporción), y la venta sale del costo nuevo por el % de ganancia
+      guardado, que queda IGUAL. Si ese % quedó atrasado (difiere más de
+      TOLERANCIA_MARGEN de venta / costo), usarlo bajaría el precio: la venta
+      sube en la proporción del costo y el % se corrige. Sin costo cargado no hay costo que subir: se ajusta el precio de
       venta, que es lo que haría un aumento del proveedor con la ganancia fija.
     - SOBRE_GANANCIA: el costo no se toca, sube la venta, y el % de ganancia se
       recalcula para que diga la verdad.
@@ -85,8 +90,24 @@ def _calcular_fila(row, *, sobre, porcentaje, monto_fijo, redondear):
             raise ValueError("el costo quedaría en cero o menos: no se tocó")
         factor = costo_nuevo / costo
         sin_iva = round(sin_iva * factor, 2) if sin_iva > 0 else sin_iva
-        # Con un % la venta sube ese mismo %, con la cuenta de siempre (y el
-        # mismo redondeo); con $ fijo, en la proporción en que subió el costo.
+        guardado = float(margen) if margen is not None else None
+        real = (venta / costo - 1) * 100.0
+        if guardado is not None and guardado > -100 and abs(guardado - real) <= TOLERANCIA_MARGEN:
+            # El % guardado es el de verdad (con la lista del sistema viejo
+            # difiere de venta/costo solo por los centavos que el viejo saca
+            # al precio): ESE es el que el dueño ve y el que tiene que quedar
+            # igual. La venta sale del costo nuevo por ese %, como en la hoja
+            # de Precios al cambiar el costo, y después el redondeo de siempre.
+            # Antes se guardaba la ganancia "real" después de redondear la
+            # venta a la centena, y Leo veía su 21 % pasar a 21,91 % (1/12/2026).
+            venta_nueva = calcular_nuevo_precio(costo_nuevo * (1 + guardado / 100.0), porcentaje=0,
+                                                redondear=redondear)
+            costo = costo_nuevo
+            return sin_iva, costo, round(guardado, 2), venta_nueva, nota
+        # El % guardado quedó atrasado (una edición vieja subió solo la venta):
+        # usarlo bajaría el precio. La venta sube en la proporción del costo y
+        # el % se corrige a la ganancia de verdad. Con un % la venta sube ese
+        # mismo %; con $ fijo, en la proporción en que subió el costo.
         pct_venta = porcentaje if porcentaje is not None else (factor - 1) * 100.0
         venta_nueva = calcular_nuevo_precio(venta, porcentaje=pct_venta, redondear=redondear)
         costo = costo_nuevo

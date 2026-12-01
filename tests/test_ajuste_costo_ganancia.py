@@ -67,6 +67,18 @@ bulk_edit.aplicar_ajuste_masivo(["C1"], porcentaje=10, usuario="t", sobre="costo
 if esperar("costo +10 %", nums("C1"), (1818.18, 2200.0, 50.0, 3300.0)):
     print("OK: sobre el COSTO, +10 % sube el costo a 2200 y la venta a 3300; la ganancia queda en 50 %")
 
+# Con números como los de la lista del sistema viejo (no redondos), el
+# redondeo a la centena hacía que la ganancia guardada pasara de 21 a 21,91 %
+# aunque Leo eligió "costo" (1/12/2026). El % que él ve tiene que quedar igual.
+crear("R1", "SAPHIRUS TEXTIL", 3142.98, 3803, 21, 4601)
+bulk_edit.aplicar_ajuste_masivo(["R1"], porcentaje=10, usuario="t", sobre="costo")
+if esperar("costo +10 % con números reales", nums("R1"), (3457.28, 4183.3, 21.0, 5100.0)):
+    print("OK: sobre el COSTO, con un 21 % real la ganancia sigue en 21 % (antes quedaba 21,91 %)")
+crear("R2", "MILKA", 1000, 1210, 40, 1694)
+bulk_edit.aplicar_ajuste_masivo(["R2"], monto_fijo=121, usuario="t", sobre="costo")
+if esperar("costo +$121 con números reales", nums("R2"), (1100.0, 1331.0, 40.0, 1900.0)):
+    print("OK: +$ fijo sobre el costo también deja la ganancia en 40 % (antes 42,75 %)")
+
 crear("C2", "YERBA 1KG", 1652.89, 2000, 50, 3000)
 bulk_edit.aplicar_ajuste_masivo(["C2"], porcentaje=10, usuario="t", sobre="ganancia")
 if esperar("ganancia +10 %", nums("C2"), (1652.89, 2000.0, 65.0, 3300.0)):
@@ -198,9 +210,9 @@ teclas(app, ["Down", "Up", "Return"])
 app._aplicar_bulk_pct()
 app.update()
 if esperar("abajo, arriba, Enter (costo)", (nums("G1"), nums("G2")),
-           ((1818.18, 2200.0, 68.18, 3700.0), (909.1, 1100.0, 127.27, 2500.0))):
-        # 3300 + 10 % = 3630 -> 3700 por el redondeo a la centena: la ganancia
-        # queda en 68 % y no en 65 % justo, como pasa con todo aumento masivo.
+           ((1818.18, 2200.0, 65.0, 3700.0), (909.1, 1100.0, 120.0, 2500.0))):
+        # 2200 x 1,65 = 3630 -> 3700 por el redondeo a la centena, y la ganancia
+        # que ve Leo sigue en 65 % (antes se guardaba 68,18 %: lo reportó él).
     print("OK: flecha abajo, arriba y Enter elige COSTO: sube el costo y la venta, no la ganancia")
 if not carteles or "costo $2000.00 -> $2200.00" not in str(carteles[-1][1]):
     fallos.append(f"el cartel del resultado no dice cómo quedó el costo: {carteles[-1:]}")
