@@ -29,6 +29,9 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
 from apps.theme import COLORS, celda_texto, enlazar_rueda_mouse
+# El módulo entero también: area_util_pantalla se busca en el momento (las
+# pruebas la reemplazan para simular la pantalla del local).
+from apps import theme
 
 # Color del código y del precio unitario en las filas del carrito. Para
 # cambiarlo, alcanza con este valor (después hay que recompilar la Caja).
@@ -231,6 +234,16 @@ class CarritoTecladoMixin:
         siguiente con el cartel todavía abierto, el lector manda números y un
         Enter, y ese Enter no puede gastar papel. Si el cliente pide el ticket
         después, se reimprime desde "Historial de hoy".
+
+        Los botones se ven SIEMPRE, sea cual sea el largo del mensaje. El cartel
+        es modal: si los botones quedan fuera de la pantalla, la Caja no
+        responde a ningún clic y parece trabada. Pasó (Leo, 1/12/2026): con el
+        catálogo en stock 0 cada producto le sumaba un renglón de "Stock
+        insuficiente" y pasados los 10 productos los botones quedaban debajo de
+        la barra de tareas. Por eso la pregunta y los botones se arman ANTES que
+        el mensaje (con pack, lo último es lo que se achica) y el cartel se
+        recorta al alto de la pantalla: si un mensaje no entra, lo que se corta
+        es el final del mensaje, nunca los botones.
         """
         ventana = tk.Toplevel(self)
         ventana.title(titulo)
@@ -240,14 +253,21 @@ class CarritoTecladoMixin:
         marco = tk.Frame(ventana, bg=COLORS["surface"], padx=24, pady=18)
         marco.pack(fill="both", expand=True)
         tk.Label(marco, text=titulo, font=(LETRA, 16, "bold"), bg=COLORS["surface"],
-                 fg=COLORS["text"]).pack(anchor="w")
-        tk.Label(marco, text=mensaje, font=(LETRA, 12), bg=COLORS["surface"], fg=COLORS["text"],
-                 justify="left", wraplength=620).pack(anchor="w", pady=(6, 14))
-        tk.Label(marco, text="¿Imprimir el ticket?", font=(LETRA, 18, "bold"),
-                 bg=COLORS["surface"], fg=COLORS["text"]).pack(anchor="w")
-
+                 fg=COLORS["text"]).pack(side="top", anchor="w")
+        # De abajo hacia arriba y antes que el mensaje: la ayuda, los botones y
+        # la pregunta tienen su lugar asegurado (ver el docstring).
+        tk.Label(marco, text="←  →  elegir   ·   Enter confirmar   ·   S sí   ·   N o Esc no",
+                 font=LETRA_AYUDA, bg=COLORS["surface"], fg=COLORS["muted"]
+                 ).pack(side="bottom", anchor="w")
         fila = tk.Frame(marco, bg=COLORS["surface"])
-        fila.pack(fill="x", pady=(12, 6))
+        fila.pack(side="bottom", fill="x", pady=(12, 6))
+        tk.Label(marco, text="¿Imprimir el ticket?", font=(LETRA, 18, "bold"),
+                 bg=COLORS["surface"], fg=COLORS["text"]).pack(side="bottom", anchor="w")
+        # El mensaje, último: si no entra, se corta su final (anclado arriba).
+        tk.Label(marco, text=mensaje, font=(LETRA, 12), bg=COLORS["surface"], fg=COLORS["text"],
+                 justify="left", wraplength=620, anchor="nw"
+                 ).pack(side="top", anchor="w", fill="both", expand=True, pady=(6, 14))
+
         opciones = [(False, "NO  (N)"), (True, "SÍ, IMPRIMIR  (S)")]
         botones = []
         estado = {"marcado": 0, "elegido": False}
@@ -276,8 +296,6 @@ class CarritoTecladoMixin:
             b.bind("<Button-1>", lambda e, v=valor: elegir(v))
             botones.append(b)
         pintar()
-        tk.Label(marco, text="←  →  elegir   ·   Enter confirmar   ·   S sí   ·   N o Esc no",
-                 font=LETRA_AYUDA, bg=COLORS["surface"], fg=COLORS["muted"]).pack(anchor="w")
 
         for tecla in ("<Left>", "<Up>"):
             ventana.bind(tecla, lambda e: marcar(0))
@@ -291,10 +309,7 @@ class CarritoTecladoMixin:
             ventana.bind(tecla, lambda e: elegir(False))
         ventana.protocol("WM_DELETE_WINDOW", lambda: elegir(False))
 
-        ventana.update_idletasks()
-        x = self.winfo_rootx() + max(0, (self.winfo_width() - ventana.winfo_reqwidth()) // 2)
-        y = self.winfo_rooty() + max(0, (self.winfo_height() - ventana.winfo_reqheight()) // 3)
-        ventana.geometry(f"+{x}+{y}")
+        self._ubicar_cartel_en_pantalla(ventana)
         try:
             ventana.grab_set()
         except tk.TclError:
@@ -302,6 +317,30 @@ class CarritoTecladoMixin:
         ventana.focus_force()
         self.wait_window(ventana)
         return estado["elegido"]
+
+    # Lo que Windows le suma a un cartel por fuera de lo que mide Tk: la barra
+    # de título (31 px al 100 %, 39 al 125 %) y el borde de abajo.
+    _MARCO_CARTEL = 48
+
+    def _ubicar_cartel_en_pantalla(self, ventana):
+        """Pone el cartel centrado sobre la Caja, pero siempre ENTERO adentro
+        de lo que se ve de la pantalla (sin la barra de tareas). Si mide más
+        que eso se le recorta el alto, y lo que se achica es el final del
+        mensaje, no los botones (ver _preguntar_imprimir). Ante cualquier
+        error queda donde quedaba antes: ubicar el cartel no puede impedir
+        cobrar."""
+        ventana.update_idletasks()
+        ancho, alto = ventana.winfo_reqwidth(), ventana.winfo_reqheight()
+        x = self.winfo_rootx() + max(0, (self.winfo_width() - ancho) // 2)
+        y = self.winfo_rooty() + max(0, (self.winfo_height() - alto) // 3)
+        try:
+            x0, y0, ancho_area, alto_area = theme.area_util_pantalla(self)
+            alto = min(alto, max(alto_area - self._MARCO_CARTEL, 200))
+            y = max(y0, min(y, y0 + alto_area - self._MARCO_CARTEL - alto))
+            x = max(x0, min(x, x0 + ancho_area - ancho))
+            ventana.geometry(f"{ancho}x{alto}+{x}+{y}")
+        except Exception:
+            ventana.geometry(f"+{x}+{y}")
 
     def _carrito_cobrado(self):
         """La venta ya quedó registrada: se vacía el carrito y se vuelve al

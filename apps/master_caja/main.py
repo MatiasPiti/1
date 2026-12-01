@@ -235,9 +235,19 @@ class AppCaja(CarritoTecladoMixin, tk.Tk):
         # elige el cajero en cada venta (ver _preguntar_imprimir).
         titulo = "Venta cobrada"
         if resultado["fallas_stock"]:
-            detalle = "\n".join(f"- {f['codigo']}: {f['error']}" for f in resultado["fallas_stock"])
-            mensaje += (f"\n\n(Hubo problemas descontando stock; el servicio los reintenta "
-                        f"solo:\n{detalle})")
+            # Cuántos, no uno por renglón. Con el catálogo en stock 0 (el
+            # inventario está pendiente) falla el descuento de TODOS los
+            # productos, y el renglón de cada uno ("Stock insuficiente para
+            # '7798...'") ocupaba dos: el cartel crecía 40 px por producto y,
+            # pasados los 10, los botones NO / SÍ quedaban debajo de la barra de
+            # tareas. Como el cartel es modal, la Caja parecía trabada (lo
+            # reportó Leo el 1/12/2026). El cajero no puede hacer nada con el
+            # detalle: el servicio de stock lo anota en stock_daemon.log y
+            # reintenta solo.
+            cuantos = len(resultado["fallas_stock"])
+            productos = "1 producto" if cuantos == 1 else f"{cuantos} productos"
+            mensaje += (f"\n\n(No se pudo descontar el stock de {productos}; el servicio "
+                        f"lo reintenta solo.)")
             titulo = "Venta registrada con avisos"
         if self._preguntar_imprimir(titulo, mensaje):
             self._imprimir_venta(resultado["venta_uuid"], silencioso=True)
