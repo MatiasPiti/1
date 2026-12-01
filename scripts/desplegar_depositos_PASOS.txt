@@ -410,7 +410,12 @@ PASO 14 - Probar
     explicaba el precio, se corrige al real y el cartel lo dice.
   - Los productos que Leo ya ajusto con "costo" antes de esta
     version quedaron con el % de ganancia corrido (21 % paso a
-    21,91 %): se arregla en Precios poniendo el % de antes.
+    21,91 %). NO lo arregles en Precios escribiendo el % de
+    antes: la venta se recalcula a costo x % exacto, con
+    centavos y MAS BARATA ($ 4600 pasa a $ 4565,66), y eso
+    cobra la Caja. O se dejan asi (es la ganancia real, y
+    "costo" ya no la mueve) o va el script que recupera el %
+    de la copia diaria sin tocar la venta.
 
 
 ===========================================================
