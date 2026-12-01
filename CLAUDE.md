@@ -1336,7 +1336,11 @@ Preguntarle qué versión quedó antes de dar algo por desplegado.
 
 **Ofrecido y sin respuesta (1/12/2026):** un script que recupere el % de antes, desde la copia
 diaria del local (`backups\`), para los productos que Leo ya ajustó con "costo" con la versión vieja
-(quedaron 21 % -> 21,91 %). Hoy se arreglan a mano en Precios.
+(quedaron 21 % -> 21,91 %). **No se arreglan en Precios**: escribir el 21 recalcula la venta a costo
+x 21 % exacto, con centavos y MÁS BARATA que la que dejó el ajuste ($ 4600 -> $ 4565,66, y eso cobra
+la Caja). La hoja no puede dejar "21 % y $ 4600" (tocar la venta vuelve a poner el % real). Lo que
+deja el % de antes sin mover la venta es el script; si no, quedan con el % real, y desde la versión
+nueva "costo" ya no lo mueve.
 
 ### DEPÓSITOS: la app del empleado de Leo (28/11/2026) — leer esto antes de tocar stock o precios
 
@@ -1429,8 +1433,9 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
       está en el Panel). Contestar las 5 preguntas abiertas de esa sección. **Los productos que Leo
-      ya ajustó con "costo" antes de esto quedaron con el % corrido** (21 % -> 21,91 %): se arregla
-      en Precios poniendo el % de antes.
+      ya ajustó con "costo" antes de esto quedaron con el % corrido** (21 % -> 21,91 %). **NO se
+      arregla en Precios escribiendo el % de antes: baja la venta** ($ 4600 -> $ 4565,66; ver
+      "Ofrecido y sin respuesta" en la sección de la revisión). Va con el script, o se deja así.
 - [ ] **Desplegar los depósitos.** Paso a paso, con los comandos: `scripts/desplegar_depositos_PASOS.txt`
       (se le dio a Matías el 29/11/2026); la guía de fondo es `apps/movil_deposito/README.md`. En
       orden: (1) build completo y Actualizador en la PC del local, con la Caja y el Panel cerrados (crea las tablas
