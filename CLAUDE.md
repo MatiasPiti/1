@@ -1432,8 +1432,10 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       1/12 (no dependen de la base ni de la conexión), así que lo instalado es un build anterior al
       28/11 23:49. La salida del build (paso 2) nunca se vio: lo más probable es que el `dist` copiado
       fuera el del 28/11 (no se compiló, o falló: `build_all.bat` no frena si una app no compila y deja
-      la anterior en `dist`). **Sin confirmar** (se pidió la fecha de los `.exe` del pendrive). Rehacer
-      2, 3, 7 y 13; el bloque de copia del paso 3 ahora no copia un programa que no sea de hoy.
+      la anterior en `dist`). **Confirmado:** en el pendrive estaban los `.exe` del 28/11 (19:34 a 20:48)
+      y la Caja del 29/11 (la del atajo), o sea lo mismo que ya tenían el local y la laptop: el 1/12 no
+      se compiló nada. Rehacer 2, 3, 7 y 13; el bloque de copia del paso 3 ahora no copia un programa
+      que no sea de hoy.
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
