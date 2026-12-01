@@ -1054,6 +1054,13 @@ producto. Lleva tres columnas nuevas que la carga masiva de siempre ignora: `Rub
   gastar papel. Si el cliente lo pide después, "Historial de hoy" (F3) lo reimprime. Con NO no se
   guarda el `.txt` en `tickets\`. Es un solo cartel (el de siempre) para no sumar una tecla por venta.
   Lo cuida `tests/test_imprimir_a_eleccion.py`.
+- **El cartel de "Venta cobrada" nunca es más alto que la pantalla, y las fallas de stock se cuentan,
+  no se listan** (1/12/2026): era el "pasados los 10 productos se traba" de Leo (ver la sección de esa
+  fecha). Si se le suma algo al cartel, que siga armándose de abajo hacia arriba: botones antes que el
+  mensaje.
+- **Varias ventas a la vez son pestañas en la misma Caja, no dos Cajas** (1/12/2026, ver la sección de
+  esa fecha). Después de cobrar no se salta solo a otra venta; descartar una pestaña, o cerrar la Caja
+  con ventas sin cobrar, pregunta y deja la auditoría.
 - **Decisiones de la auditoría del 13/11/2026** (cada una con su prueba; el porqué largo está en
   el código):
   - **Un cobro en curso ignora el siguiente, y el carrito se vacía en un `finally`**
@@ -1199,6 +1206,61 @@ un servicio de pywin32, que `update` conserve los reintentos, PowerShell 5.1 com
 del local, el acceso directo del PIN sin elevar. Por eso hay un **ensayo en la laptop de Matías antes
 de la visita** (guía de la app, sección 2).
 
+### LA CAJA "SE TRABA" PASADOS LOS 10 PRODUCTOS, y VARIAS VENTAS A LA VEZ (1/12/2026)
+
+**Lo que reportó Leo: "pasados los 10 productos, la caja se traba".** Medido con la Caja de verdad
+en la pantalla del local (1366x768, Windows 10 al 100 %; en Linux con Selawik, ver "Cómo probar"):
+**no era el carrito** (escanear tarda 5 a 8 ms con 30 líneas, y baja solo), era el cartel de
+**"Venta registrada con avisos"**. Con el catálogo en stock 0 (el inventario sigue pendiente) a TODAS
+las líneas les falla el descuento, y el cartel listaba una por producto ("- 7798...: Stock
+insuficiente para '7798...': disponible 0, se pidió descontar 1"), que con un código de 13 cifras
+ocupa dos renglones: **40 px por producto**. Con F5, a los 11 productos la barra de tareas tapa los
+botones NO / SÍ y desde 12 quedan fuera de la pantalla; con F12 (ARCA deshabilitado suma su propio
+texto), desde 8 y desde 10. El cartel es modal: la Caja no responde a ningún clic y parece colgada.
+- **Es el cartel del 29/11** (`3dc15b2`, el que pregunta "¿Imprimir el ticket?": letra 12 y corte a
+  620 px). Antes el aviso era el cartel de Windows, de letra chica, que recién se hubiera ido de la
+  pantalla con unos 30 productos (estimado, no se puede medir acá). **Si la Caja del local ya pregunta
+  "¿Imprimir el ticket?" al cobrar, es esto.** Se le preguntó a Matías.
+- **Mientras no se despliega: con el cartel abierto, Enter o Esc lo cierran** (es "no imprimir"),
+  aunque no se vean los botones. El Enter del próximo escaneo también.
+- **Arreglo:** el cartel dice **cuántos** productos no descontaron, en un renglón (el detalle ya lo
+  anota el servicio en `stock_daemon.log`; `master_caja._finalizar_cobro`), y además **nunca puede
+  quedar más alto que la pantalla** (`caja_carrito._preguntar_imprimir` /
+  `_ubicar_cartel_en_pantalla`): la pregunta y los botones se arman antes que el mensaje y el cartel
+  se recorta al área útil, así que un mensaje que no entra pierde su final, nunca los botones. Lo
+  cuida `tests/test_cartel_cobro_entra.py`, que falla sin el arreglo.
+
+**Varias ventas a la vez** (pedido de Matías el mismo día: "más de una pestaña abierta del sistema de
+caja, y que se puedan usar al mismo tiempo"). Se hizo como **pestañas adentro de la misma Caja**,
+arriba del carrito (donde decía "Carrito"): **F6** o "+ Nueva venta" abre otra, **F7** o un clic
+pasa de una a otra, y cada una tiene su carrito, su línea elegida y su medio de pago. El caso: un
+cliente va a buscar algo que se olvidó y el de atrás quiere pagar una sola cosa.
+- **No son dos Cajas abiertas:** el candado de instancia única sigue, porque dos ventanas iguales
+  confunden (se escanea en una y se mira la otra) y porque el Actualizador lo usa para saber si la
+  Caja está abierta. El cartel "Ya está abierto" ahora dice que para otro cliente está "+ Nueva
+  venta" (F6). **Si Matías quería dos ventanas de verdad, es otro cambio** (sacar el candado y que
+  `instancia_unica.esta_abierta` siga viendo cualquiera de las dos): se le preguntó.
+- Lo escaneado va siempre a la pestaña activa (la pintada). Cobrar cobra solo esa y la deja **vacía y
+  activa: no salta sola** a otra venta abierta, porque el escaneo del cliente siguiente caería en el
+  ticket de otro. Una pestaña vacía que se deja se cierra sola. Tope: 6 ventas abiertas.
+- **Descartar** una venta con productos (la × de su pestaña) pregunta, arrancando en NO (el Enter del
+  lector no puede tirar una venta), y deja cada línea en `Lineas_Eliminadas`, como "Quitar línea": si
+  no, cerrar la pestaña sería la forma de sacar productos sin registro. **La X de la ventana** con
+  ventas sin cobrar ahora también pregunta (antes cerraba y el carrito se perdía sin aviso); si se
+  cierra igual, sus líneas también quedan en la auditoría. Durante un cobro, la X no hace nada.
+- La venta activa vive donde vivió siempre el carrito (`self.carrito`, `carrito_seleccionado` y el
+  combo de pago), así que el cobro, el teclado y la grilla no cambiaron; las otras esperan en
+  `self._ventas`. Los ids de línea ya no vuelven a 1 al cobrar (no se repiten entre ventas).
+- La fila de pestañas mide lo mismo que el título "Carrito" que reemplazó: se ven las mismas líneas
+  del carrito que antes. Lo cuida `tests/test_caja_pestanas.py` (hoy 44 pruebas en verde en Linux).
+
+**Al desplegar:** cambian solo `apps/caja_carrito.py`, `apps/master_caja/main.py` y
+`apps/usb_caja/main.py`: nada de `pos_core` ni de la base. Desde `3dc15b2` no cambiaron `sql/`,
+`pos_core/db.py` ni `pos_core/sales.py`, así que **si el local ya tiene la Caja del 29/11 vale el
+atajo de "Actualizar SOLO la Caja"** (ver "Bugs encontrados..."); si es anterior, va con el build
+completo de los depósitos, que cambiaron la base el 28/11. El pendrive `USB_Caja` lo recibe con el
+próximo build completo (su cartel de cobro no listaba las fallas, pero comparte el resto).
+
 ### PRECIOS Y AJUSTE MASIVO: revisión a fondo del 1/12/2026 — leer antes de tocar precios
 
 Leo reportó que con "Precio de costo" el % de ganancia igual le cambiaba (21 % -> 21,91 %). Matías
@@ -1334,6 +1396,11 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
 ## Lo que falta hacer
 
 **Pendiente:**
+- [ ] **Desplegar el arreglo del cartel que "trababa" la Caja y las pestañas (1/12/2026).** Si la Caja
+      del local ya pregunta "¿Imprimir el ticket?", alcanza con "Actualizar SOLO la Caja"; si no, va en
+      el build completo de los depósitos (ver la sección de esa fecha). Hasta entonces, Enter o Esc
+      cierran el cartel. **Falta que Matías confirme** qué versión tiene la Caja del local y si las
+      pestañas son lo que quería (o dos ventanas).
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
@@ -1644,6 +1711,15 @@ antes de `pos_core.db.preparar_base()`.
 **Al agregar una prueba, que mire lo que se ve, no solo lo que se guardó**: ya hubo un bug (el
 carrito en blanco) que un test de "¿se agregó al `self.carrito`?" no hubiera agarrado — hacía
 falta releer el texto real dibujado en pantalla con `celda.get()`.
+
+**Para medir en Linux lo que se ve en Windows** (dónde cae un botón, cuántas líneas entran): la Caja
+usa Segoe UI, que en Linux no está, y Tk cae a otra letra con otras medidas. **Selawik** (de
+Microsoft, licencia OFL) tiene las mismas medidas que Segoe UI y viene en el paquete npm
+`@reductoai/portable-fonts`: `npm pack` en una carpeta aparte, copiar `files/Selawik-*.ttf` a
+`~/.local/share/fonts`, un alias en `~/.config/fontconfig/fonts.conf` (`<alias binding="same">
+<family>Segoe UI</family><prefer><family>Selawik</family></prefer></alias>`), `fc-cache -f`, y
+`xvfb-run -s "-screen 0 1366x768x24 -dpi 96"`. Así se midió el cartel del 1/12/2026. Las pruebas
+no lo necesitan: miden contra la pantalla que simulan, con la letra que haya.
 
 **Las apps del celular también se prueban acá** (no hace falta esperar al CI). El SDK de Flutter se
 baja de `storage.googleapis.com` (el `dl.google.com` del SDK de Android está bloqueado: el APK solo
