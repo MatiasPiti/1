@@ -1422,6 +1422,9 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       entonces, Enter o Esc cierran el cartel. Confirmar después: revisión final en SI, "Venta 1" arriba
       del carrito, y un ajuste con "costo" sin "(ganancia X % -> Y %)" en el resultado. **Sin respuesta
       todavía:** si las pestañas son lo que quería (o dos ventanas).
+      **Hecho el 1/12:** build completo en la laptop de Matías desde `main` `e2da550` (44 en verde
+      ahí, después de arreglar las dos pruebas que daban rojo en falso) y copiado al pendrive con las 8
+      en OK. **Falta:** el Actualizador en el local y después en la laptop de Leo (pasos 7, 13 y 14).
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
