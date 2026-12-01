@@ -1426,9 +1426,14 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       entonces, Enter o Esc cierran el cartel. Confirmar después: revisión final en SI, "Venta 1" arriba
       del carrito, y un ajuste con "costo" sin "(ganancia X % -> Y %)" en el resultado. **Sin respuesta
       todavía:** si las pestañas son lo que quería (o dos ventanas).
-      **Hecho el 1/12:** build completo en la laptop de Matías desde `main` `e2da550` (44 en verde
-      ahí, después de arreglar las dos pruebas que daban rojo en falso) y copiado al pendrive con las 8
-      en OK. **Falta:** el Actualizador en el local y después en la laptop de Leo (pasos 7, 13 y 14).
+      **El 1/12 NO llegó:** 44 en verde en la laptop de Matías (`main` `e2da550`), pendrive copiado con
+      las 8 en OK y el Actualizador corrido en la laptop de Leo, pero ni la laptop muestra la pestaña
+      Depósitos ni la Caja del local las pestañas de venta. Las dos aparecen siempre con el programa del
+      1/12 (no dependen de la base ni de la conexión), así que lo instalado es un build anterior al
+      28/11 23:49. La salida del build (paso 2) nunca se vio: lo más probable es que el `dist` copiado
+      fuera el del 28/11 (no se compiló, o falló: `build_all.bat` no frena si una app no compila y deja
+      la anterior en `dist`). **Sin confirmar** (se pidió la fecha de los `.exe` del pendrive). Rehacer
+      2, 3, 7 y 13; el bloque de copia del paso 3 ahora no copia un programa que no sea de hoy.
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos

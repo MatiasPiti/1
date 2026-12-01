@@ -104,14 +104,21 @@ PASO 3 - Copiar al pendrive
 
   Pone esa letra en la primera linea y pega el bloque entero:
 
-    $u = "E:"; $fallo = $false
+    $u = "E:"; $fallo = $false; $hoy = (Get-Date).Date
     foreach ($app in "OtterActualizador","MaestroCaja","MaestroDueno","StockService","DuenoRemoto","ApiCelular","OtterBlindaje","USB_Mantenimiento") {
+        $exe = Get-Item "dist\$app\$app.exe" -ErrorAction SilentlyContinue
+        if (-not $exe -or $exe.LastWriteTime.Date -ne $hoy) { Write-Host "NO ES DE HOY: $app (no se copio)" -ForegroundColor Red; $fallo = $true; continue }
         robocopy "dist\$app" "$u\$app" /MIR /MT:16 /NFL /NDL /NJH /NP | Out-Null
-        if ($LASTEXITCODE -ge 8) { Write-Host "FALLO: $app ($LASTEXITCODE)" -ForegroundColor Red; $fallo = $true } else { Write-Host "OK: $app" -ForegroundColor Green }
+        if ($LASTEXITCODE -ge 8) { Write-Host "FALLO: $app ($LASTEXITCODE)" -ForegroundColor Red; $fallo = $true } else { Write-Host "OK: $app ($($exe.LastWriteTime))" -ForegroundColor Green }
     }
     if ($fallo) { Write-Host "HUBO ERRORES - no vayas al local" -ForegroundColor Red } else { Write-Host "Todo copiado" -ForegroundColor Green }
 
-  Tienen que salir las 8 en OK.
+  Tienen que salir las 8 en OK, cada una con la fecha de hoy.
+  "NO ES DE HOY" quiere decir que ese programa no se compilo
+  (o fallo) en el paso 2: build_all.bat no frena si una app
+  no compila y en dist\ queda la version anterior. El 1/12
+  salieron las 8 en OK y el local y la laptop quedaron con
+  la version de antes.
 
 
 PASO 4 - La firma de los APK (una sola vez; muy recomendado)
