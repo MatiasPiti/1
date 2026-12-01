@@ -1206,8 +1206,14 @@ pidió revisar todo ese apartado buscando errores del mismo estilo: números gua
 que Leo ve o espera. Se revisó `bulk_edit`, la pantalla del Panel / Dueño Remoto, `precios`, la API y
 la app del celular, y los caminos que cambian costo o precio. Todo arreglado en `main` con prueba que
 falla sin el arreglo (`test_ajuste_costo_ganancia.py`, `test_ajuste_masivo.py`,
-`test_ganancia_veraz.py`; hoy 42 pruebas en verde). **Nada de esto está desplegado** (va con el build
-de los depósitos: primero el local).
+`test_ganancia_veraz.py`; hoy 42 pruebas, verdes en Linux y en el CI de Windows; commits `e8adc24`,
+`af2c255` y `d2ddfc3`). **Nada de esto está desplegado** (va con el build de los depósitos: primero
+el local).
+
+**Ojo con la tabla del despliegue del 26 y 27/11:** Leo reportó el error de la edición masiva
+"costo o ganancia", que es del 28/11 y necesita el StockService nuevo en el local. O sea que el local
+y la laptop tienen **por lo menos el `main` del 28/11**, aunque Matías no reportó ese despliegue.
+Preguntarle qué versión quedó antes de dar algo por desplegado.
 
 | Qué pasaba | Dónde |
 |---|---|
@@ -1242,6 +1248,16 @@ de los depósitos: primero el local).
   proveedores mandan Factura A (precio neto), el costo queda 21 % bajo y la ganancia se ve más alta.
 - El celular de Leo **no** elige costo / ganancia (ajusta la venta). Sumarlo es una pantalla y un
   contrato nuevos.
+- **¿Que con "costo" el % no cambie NUNCA?** Hoy hay un solo caso en que cambia, a propósito: cuando
+  el % guardado no explica el precio (dice 20 % y la ganancia real es 50 %, datos desactualizados).
+  Se corrige al real y el cartel lo dice, porque usar ese 20 % podía bajar el precio al subir el
+  costo. Si Matías prefiere que no cambie nunca: en esos productos el precio quedaría quieto (si el %
+  está por debajo del real) o saltaría de golpe (si está por encima), y la vista previa lo avisa.
+  Se le preguntó el 1/12/2026, sin respuesta.
+
+**Ofrecido y sin respuesta (1/12/2026):** un script que recupere el % de antes, desde la copia
+diaria del local (`backups\`), para los productos que Leo ya ajustó con "costo" con la versión vieja
+(quedaron 21 % -> 21,91 %). Hoy se arreglan a mano en Precios.
 
 ### DEPÓSITOS: la app del empleado de Leo (28/11/2026) — leer esto antes de tocar stock o precios
 
@@ -1321,7 +1337,7 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
-      está en el Panel). Contestar las 4 preguntas abiertas de esa sección. **Los productos que Leo
+      está en el Panel). Contestar las 5 preguntas abiertas de esa sección. **Los productos que Leo
       ya ajustó con "costo" antes de esto quedaron con el % corrido** (21 % -> 21,91 %): se arregla
       en Precios poniendo el % de antes.
 - [ ] **Desplegar los depósitos.** Paso a paso, con los comandos: `scripts/desplegar_depositos_PASOS.txt`
@@ -1343,7 +1359,13 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
         "Use an auth key" en la app de Android no se pudo confirmar en la documentación oficial**
         (tailscale.com no responde desde acá); la guía dice frenar si no aparece.
       - **Al día de hoy no hay ningún tag ni Release en el repo** (ni `movil-v…`): el Release lo
-        crea el paso 5 de la guía.
+        crea el paso 5 de la guía. **Los tags los sube Matías desde su laptop**: desde la sesión de
+        Claude el push de un tag se corta (el proxy de git solo deja subir a `main`; probado el
+        1/12/2026 con `deposito-v1.0.0` y `movil-v2.2.0`, no quedó ninguno).
+      - **El `.zip` de los Artifacts "pide contraseña"** en el descompresor de Windows o del
+        celular: no tiene ninguna, es el programa que no entiende cómo los arma GitHub. Se abre con
+        `Expand-Archive` o con 7-Zip. Mejor todavía el Release: el `.apk` suelto, que se baja desde
+        el navegador del celular sin iniciar sesión (el repo es público).
 - [ ] **Desplegar la API del celular** (guía en `apps/movil_dueno/README.md`). La PC del local quedó
       instalada el 20/10/2026 (Actualizador con la casilla, PIN de Leo, watchdog); su revisión final
       dio NO en el firewall por el error de las reglas Block de arriba, ya arreglado. Falta: llevar
