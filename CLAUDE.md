@@ -1219,8 +1219,8 @@ botones NO / SÍ y desde 12 quedan fuera de la pantalla; con F12 (ARCA deshabili
 texto), desde 8 y desde 10. El cartel es modal: la Caja no responde a ningún clic y parece colgada.
 - **Es el cartel del 29/11** (`3dc15b2`, el que pregunta "¿Imprimir el ticket?": letra 12 y corte a
   620 px). Antes el aviso era el cartel de Windows, de letra chica, que recién se hubiera ido de la
-  pantalla con unos 30 productos (estimado, no se puede medir acá). **Si la Caja del local ya pregunta
-  "¿Imprimir el ticket?" al cobrar, es esto.** Se le preguntó a Matías.
+  pantalla con unos 30 productos (estimado, no se puede medir acá). **Matías confirmó (1/12) que la
+  Caja del local ya pregunta "¿Imprimir el ticket?": es esto.**
 - **Mientras no se despliega: con el cartel abierto, Enter o Esc lo cierran** (es "no imprimir"),
   aunque no se vean los botones. El Enter del próximo escaneo también.
 - **Arreglo:** el cartel dice **cuántos** productos no descontaron, en un renglón (el detalle ya lo
@@ -1229,6 +1229,10 @@ texto), desde 8 y desde 10. El cartel es modal: la Caja no responde a ningún cl
   `_ubicar_cartel_en_pantalla`): la pregunta y los botones se arman antes que el mensaje y el cartel
   se recorta al área útil, así que un mensaje que no entra pierde su final, nunca los botones. Lo
   cuida `tests/test_cartel_cobro_entra.py`, que falla sin el arreglo.
+- **Lo que agarró el CI de Windows:** ahí `winfo_rooty()` de un cartel **ya incluye la barra de
+  título**. La prueba le sumaba 31 px fijos para simularla bajo xvfb y en Windows la contaba dos
+  veces (dio rojo un caso que estaba bien). La barra se mide: `wm geometry` dice dónde quedó el marco
+  y `winfo_rooty` dónde empieza lo de adentro; solo si no hay barra (xvfb) se simula.
 
 **Varias ventas a la vez** (pedido de Matías el mismo día: "más de una pestaña abierta del sistema de
 caja, y que se puedan usar al mismo tiempo"). Se hizo como **pestañas adentro de la misma Caja**,
@@ -1256,10 +1260,11 @@ cliente va a buscar algo que se olvidó y el de atrás quiere pagar una sola cos
 
 **Al desplegar:** cambian solo `apps/caja_carrito.py`, `apps/master_caja/main.py` y
 `apps/usb_caja/main.py`: nada de `pos_core` ni de la base. Desde `3dc15b2` no cambiaron `sql/`,
-`pos_core/db.py` ni `pos_core/sales.py`, así que **si el local ya tiene la Caja del 29/11 vale el
-atajo de "Actualizar SOLO la Caja"** (ver "Bugs encontrados..."); si es anterior, va con el build
-completo de los depósitos, que cambiaron la base el 28/11. El pendrive `USB_Caja` lo recibe con el
-próximo build completo (su cartel de cobro no listaba las fallas, pero comparte el resto).
+`pos_core/db.py` ni `pos_core/sales.py`, y el local tiene la Caja del 29/11 (confirmado), así que
+**va con el atajo de "Actualizar SOLO la Caja"** (ver "Bugs encontrados..."), sin esperar el build
+completo de los depósitos. Se le dieron a Matías los pasos el 1/12, con `$resp =
+"MaestroCaja.antes_pestanas"`. El pendrive `USB_Caja` lo recibe con el próximo build completo (su
+cartel de cobro no listaba las fallas, pero comparte el resto).
 
 ### PRECIOS Y AJUSTE MASIVO: revisión a fondo del 1/12/2026 — leer antes de tocar precios
 
@@ -1396,11 +1401,11 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
 ## Lo que falta hacer
 
 **Pendiente:**
-- [ ] **Desplegar el arreglo del cartel que "trababa" la Caja y las pestañas (1/12/2026).** Si la Caja
-      del local ya pregunta "¿Imprimir el ticket?", alcanza con "Actualizar SOLO la Caja"; si no, va en
-      el build completo de los depósitos (ver la sección de esa fecha). Hasta entonces, Enter o Esc
-      cierran el cartel. **Falta que Matías confirme** qué versión tiene la Caja del local y si las
-      pestañas son lo que quería (o dos ventanas).
+- [ ] **Desplegar el arreglo del cartel que "trababa" la Caja y las pestañas (1/12/2026)** con
+      "Actualizar SOLO la Caja": la del local es la del 29/11 (confirmado por Matías), ver la sección de
+      esa fecha. Hasta entonces, Enter o Esc cierran el cartel. Después, confirmar que en el local abre
+      con "Venta 1" arriba del carrito y que un ticket de 12 productos deja ver los botones. **Sin
+      respuesta todavía:** si las pestañas son lo que quería (o dos ventanas).
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
