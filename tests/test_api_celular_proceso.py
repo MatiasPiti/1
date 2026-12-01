@@ -117,6 +117,42 @@ def pedir(puerto, metodo, ruta, cuerpo=None, token=None, encabezados=None, timeo
             return e.code, None
 
 
+def pedir_en_un_envio(puerto, metodo, ruta, cuerpo, encabezados=None, timeout=30):
+    """Como pedir(), pero con los encabezados y el cuerpo en UN solo envío.
+
+    urllib (http.client) manda el cuerpo aparte de los encabezados. El filtro
+    de red de la API contesta 403 apenas ve los encabezados, sin leer el
+    cuerpo, y cierra: si el cuerpo llega después, Windows corta la conexión
+    (reset) y el 403 que ya había llegado se pierde. Pasó en la laptop de
+    Matías el 1/12/2026 (WinError 10053; en el CI no). El rechazo andaba igual
+    —el pedido no entraba—, pero la prueba daba rojo sin motivo. Mandándolo
+    todo junto se prueba lo mismo, sin esa carrera."""
+    datos = json.dumps(cuerpo).encode()
+    lineas = [f"{metodo} {ruta} HTTP/1.1", f"Host: 127.0.0.1:{puerto}",
+              "Content-Type: application/json", f"Content-Length: {len(datos)}",
+              "Connection: close"] + [f"{k}: {v}" for k, v in (encabezados or {}).items()]
+    with socket.create_connection(("127.0.0.1", puerto), timeout=timeout) as s:
+        s.sendall(("\r\n".join(lineas) + "\r\n\r\n").encode("latin-1") + datos)
+        respuesta = b""
+        while True:
+            cabecera, separador, resto = respuesta.partition(b"\r\n\r\n")
+            if separador:
+                largos = [int(l.split(b":", 1)[1]) for l in cabecera.split(b"\r\n")
+                          if l.lower().startswith(b"content-length:")]
+                if largos and len(resto) >= largos[0]:
+                    break
+            parte = s.recv(65536)
+            if not parte:
+                break
+            respuesta += parte
+    cabecera, _, resto = respuesta.partition(b"\r\n\r\n")
+    estado = int(cabecera.split(b" ", 2)[1])
+    try:
+        return estado, json.loads(resto.decode() or "null")
+    except ValueError:
+        return estado, None
+
+
 def escucha(puerto) -> bool:
     try:
         with socket.create_connection(("127.0.0.1", puerto), timeout=1):
@@ -269,7 +305,9 @@ servidor = api_celular.iniciar_servidor(puerto_srv, host="127.0.0.1", app=api_ce
 servidor.esperar_inicio(20)
 xff = {"X-Forwarded-For": "100.101.102.103", "X-Real-IP": "100.101.102.103", "Forwarded": "for=100.101.102.103"}
 s_salud, _ = pedir(puerto_srv, "GET", "/api/salud", encabezados=xff)
-s_login, cuerpo = pedir(puerto_srv, "POST", "/api/auth/login", {"pin": B.PIN}, encabezados=xff)
+# El login, todo en un envío: ver pedir_en_un_envio (con urllib, en Windows el
+# 403 de este rechazo a veces se perdía).
+s_login, cuerpo = pedir_en_un_envio(puerto_srv, "POST", "/api/auth/login", {"pin": B.PIN}, encabezados=xff)
 s_prod, _ = pedir(puerto_srv, "GET", "/api/productos", token=token, encabezados=xff)
 servidor.detener()
 for h in logging.getLogger().handlers:

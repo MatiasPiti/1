@@ -1233,6 +1233,14 @@ texto), desde 8 y desde 10. El cartel es modal: la Caja no responde a ningún cl
   título**. La prueba le sumaba 31 px fijos para simularla bajo xvfb y en Windows la contaba dos
   veces (dio rojo un caso que estaba bien). La barra se mide: `wm geometry` dice dónde quedó el marco
   y `winfo_rooty` dónde empieza lo de adentro; solo si no hay barra (xvfb) se simula.
+- **Lo que agarró la laptop de Matías (1/12), y el CI no:** dos pruebas de otros días daban rojo sin
+  que nada estuviera mal. `test_ajuste_costo_ganancia`: una tecla simulada va adonde está el foco y,
+  con la consola de las pruebas adelante, la ventanita "¿costo o ganancia?" tardaba en recibirlo (el
+  Abajo se perdió, el Enter llegó, y fallaron en cadena los pasos de después); ahora reenfoca y espera
+  antes de cada tecla. `test_api_celular_proceso`: urllib manda el cuerpo aparte de los encabezados,
+  el filtro de red contesta 403 sin leerlo y cierra, y en Windows el cuerpo que llega tarde provoca un
+  reset que se lleva el 403 (`WinError 10053`); el rechazo andaba igual, y la prueba ahora manda todo
+  en un envío. Las dos siguen dando rojo si se rompe la flecha o el filtro.
 
 **Varias ventas a la vez** (pedido de Matías el mismo día: "más de una pestaña abierta del sistema de
 caja, y que se puedan usar al mismo tiempo"). Se hizo como **pestañas adentro de la misma Caja**,

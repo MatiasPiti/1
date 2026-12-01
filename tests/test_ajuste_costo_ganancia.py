@@ -17,6 +17,7 @@ import os
 import socket
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -255,6 +256,25 @@ def cargar_filtro(a):
     a.update()
 
 
+def tiene_el_teclado(a, lista):
+    """Le da el foco a la lista y espera (hasta ~2 s) a que de verdad lo tenga.
+
+    Una tecla simulada va a donde está el foco, no a la lista. En la laptop de
+    Matías (1/12/2026), con la consola de las pruebas adelante, la ventanita
+    tardó en recibirlo: el Abajo se perdió, el Enter sí llegó, se eligió
+    "costo" en vez de "ganancia" y fallaron en cadena los pasos siguientes.
+    En el CI no pasaba. Por eso se reenfoca antes de cada tecla."""
+    for _ in range(100):
+        if not lista.winfo_exists():
+            return False
+        lista.focus_force()
+        a.update()
+        if str(lista.focus_get()) == str(lista):
+            return True
+        time.sleep(0.02)
+    return False
+
+
 def teclas(a, secuencia):
     """Aprieta las teclas en la ventanita cuando aparezca."""
     vistos = []
@@ -268,6 +288,9 @@ def teclas(a, secuencia):
                  if isinstance(w, tk.Listbox)][0]
         vistos.append([lista.get(i) for i in range(lista.size())])
         for tecla in secuencia:
+            if not tiene_el_teclado(a, lista):
+                fallos.append(f"la ventanita nunca recibió el teclado para apretar {tecla} "
+                              f"(otra ventana adelante?)")
             lista.event_generate(f"<{tecla}>")
             if not lista.winfo_exists():
                 break
