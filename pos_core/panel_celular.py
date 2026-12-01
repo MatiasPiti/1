@@ -439,9 +439,10 @@ def _en_lotes(lista: list, tamano: int = 500):
 def previsualizar_ajuste(codigos: list, *, porcentaje: float = None, monto_fijo: float = None,
                          redondear: bool = True) -> list:
     """Lo que haría aplicar_ajuste_masivo, con la MISMA calcular_nuevo_precio
-    (redondeo incluido): la vista previa tiene que ser lo que se guarda."""
+    (redondeo incluido): la vista previa tiene que ser lo que se guarda. Y la
+    misma validación: un ajuste que aplicar rechazaría (un 0) se rechaza acá."""
     from pos_core import bulk_edit
-    bulk_edit.calcular_nuevo_precio(1.0, porcentaje=porcentaje, monto_fijo=monto_fijo, redondear=redondear)
+    bulk_edit.validar_ajuste(porcentaje, monto_fijo)
     conn = get_connection()
     datos, en_oferta = {}, set()
     for lote in _en_lotes(list(codigos)):

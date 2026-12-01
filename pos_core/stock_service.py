@@ -188,6 +188,36 @@ def restar_stock_por_lector(codigo: str, *, usuario: str, cantidad: int = 1,
                                 motivo="Lector de código de barras", origen=origen)
 
 
+def _guardar_costo_de_factura(codigo: str, costo: float) -> None:
+    """El costo que trae la factura, con la cadena de la hoja de Precios
+    coherente: el costo sin IVA se mueve en la misma proporción (o sale del
+    IVA general si no había) y el % de ganancia pasa a ser el real con el
+    precio de venta, que NO se toca (lo decide el dueño, no la factura).
+
+    Antes solo se pisaba el Precio Costo: el costo sin IVA y el % quedaban
+    los de antes, la hoja mostraba una ganancia que ya no era, y el ajuste
+    masivo "sobre el costo" partía de esos números."""
+    from pos_core import precios
+    with transaction() as conn:
+        actual = conn.execute(
+            "SELECT precio_compra, costo_sin_iva FROM Productos WHERE codigo = ?", (codigo,)
+        ).fetchone()
+        if actual is None:
+            return
+        anterior = float(actual["precio_compra"] or 0)
+        sin_iva = float(actual["costo_sin_iva"] or 0)
+        if anterior > 0 and sin_iva > 0:
+            sin_iva = round(sin_iva * costo / anterior, 2)
+        else:
+            sin_iva = round(costo / (1 + precios.IVA_POR_DEFECTO / 100.0), 2)
+        conn.execute(
+            "UPDATE Productos SET precio_compra = ?, costo_sin_iva = ?, actualizado_en = ?, "
+            "version = version + 1 WHERE codigo = ?",
+            (costo, sin_iva, _now(), codigo),
+        )
+        precios.sincronizar_margen(conn, codigo)
+
+
 def sumar_stock_por_factura_pdf(items: list, *, usuario: str, factura_nombre: str,
                                  origen: str = "MAESTRO") -> list:
     """items: lista de dicts {codigo, cantidad, precio_compra}. Aplica
@@ -213,12 +243,7 @@ def sumar_stock_por_factura_pdf(items: list, *, usuario: str, factura_nombre: st
                     usuario=usuario, origen=origen),
             )
             if item.get("precio_compra"):
-                with transaction() as conn:
-                    conn.execute(
-                        "UPDATE Productos SET precio_compra = ?, actualizado_en = ?, "
-                        "version = version + 1 WHERE codigo = ?",
-                        (item["precio_compra"], _now(), item["codigo"]),
-                    )
+                _guardar_costo_de_factura(item["codigo"], float(item["precio_compra"]))
             resultados.append({"codigo": item["codigo"], "ok": True, "stock_nuevo": nuevo_stock})
         except Exception as e:
             # Cualquier falla en esta línea (producto inexistente, sin

@@ -293,7 +293,8 @@ Excel regenerado de los `.DBF` de ese día: 2622 productos viejos → 4833 filas
   costos cargados y 0 errores. Ojo con la pantalla: **un campo solo recalcula si se cambió**
   (`_texto_precio_visto`). Con los costos cargados, pasar por un campo con Enter/Tab sin tocarlo
   recalculaba la cadena y el precio quedaba con centavos que nadie puso ($4601 → $4600,73, en 2380
-  de 2414 productos): el viejo guarda el precio redondo. **No se miró si la app del celular hace
+  de 2414 productos): el viejo guarda el precio redondo. **La app del celular NO lo hace** (mirado el
+  1/12/2026: solo recalcula el campo que Leo editó, `_sinRecalcular`). Antes decía: **No se miró si la app del celular hace
   lo mismo.** Lo cuida `tests/test_costos_lista.py`.
 - **Leo sigue cambiando los precios en el SISTEMA VIEJO**, no en Otter (confirmado por Matías). Si
   eso cambia, esta reimportación pisaría lo que cambie en Otter: preguntarlo antes de repetirla.
@@ -1037,11 +1038,14 @@ producto. Lleva tres columnas nuevas que la carga masiva de siempre ignora: `Rub
   y el cartel lo dice. **Con "costo", el % de ganancia guardado NO se toca** (1/12/2026, lo reportó
   Leo: elegía costo y su 21 % pasaba a 21,91 %): la venta sale de costo nuevo x ese %, como en la hoja
   de Precios, y después el redondeo a la centena de siempre (la venta queda unos pesos arriba de la
-  cuenta exacta, el % que ve Leo queda igual). Solo si el % guardado difiere más de 2 puntos de venta /
-  costo (quedó atrasado, y usarlo bajaría el precio) se sube la venta en la proporción del costo y se
-  corrige el % (`bulk_edit.TOLERANCIA_MARGEN`).
-  La app del celular no manda `sobre` y sigue tocando solo la venta. **`sobre` es un argumento nuevo:
-  con el StockService viejo en el local, el Dueño Remoto da error al aplicar** — primero el local.
+  cuenta exacta, el % que ve Leo queda igual). Solo si el % guardado NO explica el precio (ninguno de
+  los redondeos que usa el sistema lo lleva de costo x % a la venta: `bulk_edit._explica_la_venta`)
+  se sube la venta en la proporción del costo y el % se corrige al real, y el cartel lo dice. Ver la
+  revisión del 1/12/2026 más abajo (la primera versión de este arreglo, con 2 puntos de tolerancia,
+  podía BAJAR la venta al subir el costo).
+  La app del celular no manda `sobre`: se ajusta la venta y desde el 1/12/2026 el % pasa a ser el real
+  (antes quedaba mintiendo). **`sobre`, `costos_esperados` y la vista previa son nuevos: con el
+  StockService viejo en el local, el Dueño Remoto da error al aplicar** — primero el local.
   En Precios, la lista de coincidencias muestra también el precio de costo ("—" si no hay).
 - **Imprimir el ticket lo elige el cajero** (29/11/2026, pedido de Matías). El cartel de "Venta
   cobrada" pregunta "¿Imprimir el ticket?" (`CarritoTecladoMixin._preguntar_imprimir`, en las dos
@@ -1195,6 +1199,50 @@ un servicio de pywin32, que `update` conserve los reintentos, PowerShell 5.1 com
 del local, el acceso directo del PIN sin elevar. Por eso hay un **ensayo en la laptop de Matías antes
 de la visita** (guía de la app, sección 2).
 
+### PRECIOS Y AJUSTE MASIVO: revisión a fondo del 1/12/2026 — leer antes de tocar precios
+
+Leo reportó que con "Precio de costo" el % de ganancia igual le cambiaba (21 % -> 21,91 %). Matías
+pidió revisar todo ese apartado buscando errores del mismo estilo: números guardados que no son los
+que Leo ve o espera. Se revisó `bulk_edit`, la pantalla del Panel / Dueño Remoto, `precios`, la API y
+la app del celular, y los caminos que cambian costo o precio. Todo arreglado en `main` con prueba que
+falla sin el arreglo (`test_ajuste_costo_ganancia.py`, `test_ajuste_masivo.py`,
+`test_ganancia_veraz.py`; hoy 42 pruebas en verde). **Nada de esto está desplegado** (va con el build
+de los depósitos: primero el local).
+
+| Qué pasaba | Dónde |
+|---|---|
+| **Una rebaja SUBÍA el precio**: con los precios sin redondear del sistema viejo, el techo a la centena la daba vuelta (−1 % a $ 4650 = $ 4700). Medido: 16 de cada 100 precios al −1 %, 3 de cada 100 al −5 %. Ahora una rebaja nunca termina más cara y un aumento nunca más barato | `bulk_edit._redondear_venta` |
+| Con "costo", el % que ve Leo cambiaba (21 % -> 21,91 %); y la primera versión del arreglo, con 2 puntos de tolerancia, podía **bajar** la venta al subir el costo (12300 -> 12200) | `bulk_edit._calcular_fila`, `_explica_la_venta` |
+| −100 % o un $ fijo grande dejaba precios en **$ 0** desde el Panel y el Dueño Remoto (el celular ya lo frenaba). Ahora ese producto no se toca; −100 % y 0 se rechazan | `bulk_edit.validar_ajuste` |
+| Un **0 %** "actualizaba" todo: subía cada precio a la centena (4601 -> 4700) | ídem |
+| **Repetir un aumento al costo que "no contestó" lo sumaba dos veces** cuando la venta no cambiaba (ya estaba redondeada): el freno miraba solo la venta. Ahora el Panel manda también el costo que ve (`costos_esperados`) y el cartel dice que se repita SIN recargar el filtro | `bulk_edit`, Panel `_costos_en_pantalla` |
+| Los productos baratos suben de más por el redondeo (+10 % a $ 50 = $ 100) y nadie se enteraba. Ahora el Panel muestra la **vista previa** (la misma cuenta que aplicar) y **avisa antes**: sube más del doble de lo pedido, rebajas que no cambian nada, queda por debajo del costo, no se toca | `bulk_edit.previsualizar_ajuste`, Panel `_confirmar_avisos_del_ajuste` |
+| El % de ganancia **quedaba mintiendo** cuando algo cambiaba solo la venta o solo el costo: el ajuste del celular, una factura PDF (que además dejaba el costo sin IVA viejo), la carga de un Excel, la reimportación sin % y la conciliación del pendrive. Ahora pasa a ser el real; la venta no la toca nadie más que Leo | `precios.sincronizar_margen` |
+| La hoja de Precios del Panel y del Dueño Remoto guardaba una venta en **$ 0** | `precios.actualizar_precios` |
+
+**Decisiones de esta revisión (si Matías las quiere distintas, se cambian):**
+- **El % de ganancia guardado es "el que eligió Leo"**: la venta sale de costo x % y el redondeo la deja
+  unos pesos arriba. Solo los caminos donde nadie eligió un % (factura, Excel, pendrive, celular) lo
+  ponen en el real. Con "costo", si el % no explica el precio, se corrige al real y se avisa.
+- **Una factura NO cambia el precio de venta**: trae el costo, el % pasa a ser el real (menor si el
+  proveedor subió) y Leo decide en Precios. Cambiar la venta solo al cargar una factura cambiaría lo
+  que cobra la Caja sin que nadie lo mire.
+- El 409 de la hoja del celular avisa primero el precio y el costo (antes el costo sin IVA): una
+  factura mueve los tres y el cartel tiene que hablar del costo.
+- La respuesta del ajuste al **celular no cambió de forma** (su contrato es fijo); el detalle nuevo
+  (costo, %, avisos) va solo al Panel y al Dueño Remoto.
+
+**Preguntas abiertas para Matías (no se tocaron, son del negocio):**
+- **Rebajas:** hoy redondean para arriba sin pasar el precio de antes, así que una rebaja chica puede
+  no cambiar nada (−5 % a $ 1000 queda $ 1000, y se avisa). ¿Para abajo (a $ 900)?
+- **Productos baratos:** el redondeo a la centena convierte +10 % en +100 % en un producto de $ 50
+  (pasa con la mitad de los precios de menos de $ 1000). Ahora se avisa antes; ¿redondear a la decena
+  por debajo de cierto precio?
+- **El precio de una factura, ¿con o sin IVA?** Se guarda como "Precio costo" (con IVA). Si los
+  proveedores mandan Factura A (precio neto), el costo queda 21 % bajo y la ganancia se ve más alta.
+- El celular de Leo **no** elige costo / ganancia (ajusta la venta). Sumarlo es una pantalla y un
+  contrato nuevos.
+
 ### DEPÓSITOS: la app del empleado de Leo (28/11/2026) — leer esto antes de tocar stock o precios
 
 Matías pidió una app para el empleado que maneja los depósitos que el negocio tiene en la ciudad:
@@ -1270,6 +1318,12 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
 ## Lo que falta hacer
 
 **Pendiente:**
+- [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
+      build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
+      StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
+      está en el Panel). Contestar las 4 preguntas abiertas de esa sección. **Los productos que Leo
+      ya ajustó con "costo" antes de esto quedaron con el % corrido** (21 % -> 21,91 %): se arregla
+      en Precios poniendo el % de antes.
 - [ ] **Desplegar los depósitos.** Paso a paso, con los comandos: `scripts/desplegar_depositos_PASOS.txt`
       (se le dio a Matías el 29/11/2026); la guía de fondo es `apps/movil_deposito/README.md`. En
       orden: (1) build completo y Actualizador en la PC del local, con la Caja y el Panel cerrados (crea las tablas

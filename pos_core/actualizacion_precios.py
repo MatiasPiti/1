@@ -42,6 +42,7 @@ import os
 import uuid
 from datetime import datetime
 
+from pos_core import precios
 from pos_core.db import get_connection, transaction
 from pos_core.excel_import import _leer_filas, _mapear_columnas, texto_de_codigo
 from pos_core.matching import normalizar
@@ -561,6 +562,8 @@ def aplicar(ruta: str, *, usuario: str, origen: str = "MAESTRO") -> dict:
                 if item.get("costos"):
                     _escribir_costos(conn, item["codigo"], item["costos"])
                     hecho["costos"] += 1
+                if (cambia_precio or item.get("costos")) and not _trae_margen(item):
+                    precios.sincronizar_margen(conn, item["codigo"])
         except Exception as e:
             hecho["errores"].append({"fila": item["fila"], "error": str(e)})
 
@@ -578,6 +581,8 @@ def aplicar(ruta: str, *, usuario: str, origen: str = "MAESTRO") -> dict:
                 if item.get("costos"):
                     _escribir_costos(conn, item["codigo_nuevo"], item["costos"])
                     hecho["costos"] += 1
+                if not _trae_margen(item):
+                    precios.sincronizar_margen(conn, item["codigo_nuevo"])
                 tocado = _migrar_referencias(conn, item["codigo_viejo"], item["codigo_nuevo"],
                                               filtros_cache)
             hecho["recodificados"] += 1
@@ -599,6 +604,8 @@ def aplicar(ruta: str, *, usuario: str, origen: str = "MAESTRO") -> dict:
                      item.get("rubro") or None, origen, sincronizado))
                 if item.get("costos"):
                     _escribir_costos(conn, item["codigo"], item["costos"])
+                    if not _trae_margen(item):
+                        precios.sincronizar_margen(conn, item["codigo"])
                 conn.execute(
                     """INSERT INTO Movimientos_Stock
                        (uuid_unico, producto_codigo, tipo, cantidad, stock_resultante,
@@ -626,6 +633,16 @@ def aplicar(ruta: str, *, usuario: str, origen: str = "MAESTRO") -> dict:
     hecho["plan"] = plan
     hecho["informe"] = informe_texto(plan, ruta=os.path.basename(ruta), aplicado=hecho)
     return hecho
+
+
+def _trae_margen(item: dict) -> bool:
+    """¿La fila del Excel trae el % de ganancia del sistema viejo? Si lo trae,
+    manda ese (es el que Leo puso allá). Si no (un Excel sin columnas de costo,
+    o el % vacío en el viejo), el % guardado tiene que pasar a ser el real con
+    la venta y el costo nuevos: dejar el de antes era mostrar una ganancia que
+    ya no era (3000 -> 3100 con costo 2000 seguía diciendo 50 % y no 55 %)."""
+    costos = item.get("costos")
+    return bool(costos) and costos.get("margen_ganancia") is not None
 
 
 def _escribir_costos(conn, codigo: str, costos: dict) -> None:

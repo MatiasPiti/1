@@ -190,6 +190,21 @@ def recalcular(*, costo_sin_iva=None, precio_costo=None, margen=None, precio_fin
     }
 
 
+def sincronizar_margen(conn, codigo: str) -> None:
+    """Deja el % de ganancia en el real (venta / costo) de un producto.
+
+    Para los caminos que cambian SOLO la venta o SOLO el costo sin que nadie
+    haya elegido un %: una factura que trae el costo nuevo, la carga de un
+    Excel, la reimportación sin columnas de costo, la conciliación de un
+    pendrive. Sin esto el % quedaba diciendo el de antes: la hoja de Precios
+    mostraba una ganancia que no era, y el ajuste masivo "sobre el costo"
+    partía de ese número. Sin costo cargado no hay ganancia que calcular y
+    no se toca nada. Va adentro de la transacción de quien llama."""
+    conn.execute(
+        "UPDATE Productos SET margen_ganancia = ROUND((precio_venta / precio_compra - 1) * 100, 2) "
+        "WHERE codigo = ? AND precio_compra > 0 AND precio_venta > 0", (codigo,))
+
+
 def buscar_para_precios(termino: str) -> dict:
     """Busca UN producto para editarle los precios.
 
@@ -270,8 +285,10 @@ def actualizar_precios(*, codigo: str, nombre: str = None, categoria: str = None
     precio_final = _num(precio_final)
     if precio_final is None:
         raise ValueError("El precio de venta final es obligatorio.")
-    if precio_final < 0:
-        raise ValueError("El precio de venta no puede ser negativo.")
+    # Un 0 tipeado (o un campo que quedó en 0) dejaba la Caja cobrando $ 0.
+    # El celular ya lo rechazaba; el Panel y el Dueño Remoto no.
+    if precio_final <= 0:
+        raise ValueError("El precio de venta tiene que ser mayor a $ 0: es lo que cobra la Caja.")
 
     nombre = (nombre or "").strip()
     ahora = datetime.now().isoformat(timespec="milliseconds")
@@ -284,7 +301,10 @@ def actualizar_precios(*, codigo: str, nombre: str = None, categoria: str = None
         if not actual:
             raise ValueError(f"No existe un producto activo con código '{codigo}'.")
         if esperado is not None:
-            for campo in CAMPOS_ESPERADO:
+            # Se avisa primero lo que más le importa al dueño: el precio que
+            # cobra la Caja y el costo (una factura mueve el costo, el costo
+            # sin IVA y el %; el cartel tiene que hablar del costo).
+            for campo in ("precio_venta", "precio_compra", "costo_sin_iva", "margen_ganancia"):
                 ahora_ = float(actual[campo] or 0)
                 visto = float(esperado[campo] or 0)
                 if abs(ahora_ - visto) > 0.005:

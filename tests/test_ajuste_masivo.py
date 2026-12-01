@@ -48,6 +48,11 @@ casos = [
     (2600, 0, 2600, "un múltiplo exacto de 100 no se mueve"),
     (2500, -5, 2400, "una baja también redondea hacia arriba: 2375 -> 2400"),
     (100, -100, 0, "nunca queda negativo"),
+    # Una rebaja NUNCA sube el precio. Con los precios sin redondear del
+    # sistema viejo, el techo a la centena la daba vuelta (1/12/2026).
+    (4650, -1, 4650, "-1 % a 4650 = 4603,50 iba a 4700: una rebaja que subía el precio"),
+    (125, -10, 125, "-10 % a 125 = 112,50 iba a 200"),
+    (1000, -5, 1000, "950 redondea a 1000: el redondeo se come la rebaja y queda igual"),
 ]
 for precio, pct, esperado, motivo in casos:
     dado = bulk_edit.calcular_nuevo_precio(precio, porcentaje=pct)
@@ -66,12 +71,17 @@ if bulk_edit.calcular_nuevo_precio(1234.56, porcentaje=3.5, redondear=False) != 
 # --------------------------------------------------------------------- #
 distintos = []
 total = 0
-for pct in (-50, -10, -5, 3, 3.5, 5, 7.5, 8, 10, 12, 15, 20, 25, 30, 50, 100):
+daban_vuelta = 0
+for pct in (-50, -10, -5, -1, 3, 3.5, 5, 7.5, 8, 10, 12, 15, 20, 25, 30, 50, 100):
     for centavos in range(10000, 3000001, 2500):       # de $ 100 a $ 30.000, de a $ 25
         precio = centavos / 100
         exacto = Fraction(centavos, 100) * (1 + Fraction(str(pct)) / 100)
         en_centavos = Fraction(round(exacto * 100), 100)
-        esperado = max(0, math.ceil(en_centavos / 100) * 100)
+        techo = max(0, math.ceil(en_centavos / 100) * 100)
+        # Una rebaja nunca termina más cara de lo que estaba.
+        esperado = min(techo, precio) if pct < 0 else techo
+        if pct < 0 and techo > precio:
+            daban_vuelta += 1
         dado = bulk_edit.calcular_nuevo_precio(precio, porcentaje=pct)
         total += 1
         if dado != esperado:
@@ -80,7 +90,8 @@ if distintos:
     fallos.append(f"{len(distintos)} de {total} ajustes no dan lo que da la cuenta exacta; "
                    f"los primeros: {distintos[:5]}")
 else:
-    print(f"OK: {total} ajustes comparados contra la cuenta exacta, cero diferencias")
+    print(f"OK: {total} ajustes comparados contra la cuenta exacta, cero diferencias "
+          f"({daban_vuelta} rebajas que antes SUBÍAN el precio ahora lo dejan igual)")
 
 # --------------------------------------------------------------------- #
 # 3. Lo que queda guardado al apretar "Aplicar %" en el Panel

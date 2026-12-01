@@ -9,6 +9,7 @@ import os
 import uuid
 from datetime import datetime
 
+from pos_core import precios
 from pos_core.db import transaction
 
 _ALIASES = {
@@ -105,6 +106,9 @@ def cargar_masivo(ruta: str, *, usuario: str, origen: str = "MAESTRO") -> dict:
                            actualizado_en=?, version=version+1 WHERE codigo=?""",
                         (nombre, precio, proveedor, now, codigo),
                     )
+                    # El Excel trae solo la venta: el % de ganancia pasa a ser
+                    # el real, para que la hoja de Precios no muestre el de antes.
+                    precios.sincronizar_margen(conn, codigo)
                     actualizados += 1
                 else:
                     conn.execute(

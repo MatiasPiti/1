@@ -130,10 +130,13 @@ wb.active.append(["7792222222225", "YERBA PLAYADITO 1KG", 3100, 0, ""])
 ruta_vieja = os.path.join(base, "sin_costos.xlsx")
 wb.save(ruta_vieja)
 ap.aplicar(ruta_vieja, usuario="prueba")
-if costos("7792222222225") != (1652.89, 2000.0, 50.0, 3100):
-    fallos.append(f"un Excel sin columnas de costo tocó los costos: {costos('7792222222225')}")
+# Los costos quedan, y el % pasa a ser el real con la venta nueva (3100 / 2000
+# = 55 %). Antes quedaba diciendo 50 %: una ganancia que ya no era (1/12/2026).
+if costos("7792222222225") != (1652.89, 2000.0, 55.0, 3100):
+    fallos.append(f"un Excel sin columnas de costo tocó los costos o dejó el % de antes: "
+                  f"{costos('7792222222225')}")
 else:
-    ok("un Excel sin las columnas de costo actualiza el precio y deja los costos")
+    ok("un Excel sin las columnas de costo actualiza el precio, deja los costos y el % pasa a ser el real")
 db.cerrar_conexion()
 
 # --------------------------------------------------------------------- #
@@ -182,10 +185,11 @@ else:
     e["precio_costo"].insert(0, "2.200")
     e["precio_costo"].event_generate("<Return>")
     app.update()
-    if e["precio_final"].get() != "3300.00":
-        fallos.append(f"subir el costo a 2.200 con 50 % no dio $3300: {e['precio_final'].get()}")
+    # El % que muestra la hoja es el real (55 %, ver arriba): 2200 x 1,55 = 3410.
+    if e["precio_final"].get() != "3410.00":
+        fallos.append(f"subir el costo a 2.200 con 55 % no dio $3410: {e['precio_final'].get()}")
     else:
-        ok("cambiar el costo sí recalcula: 2.200 + 50 % = $3300")
+        ok("cambiar el costo sí recalcula manteniendo la ganancia: 2.200 + 55 % = $3410")
 if errores:
     fallos.append(f"apareció un cartel de error: {errores}")
 app.destroy()

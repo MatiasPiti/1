@@ -19,7 +19,16 @@ QUE TRAE ESTE BUILD
 - Los depositos: la app "Otter Deposito" del empleado, la
   pestana "Depositos" del Panel y del Dueno Remoto, y el
   boton de los depositos en la app de Leo (2.2.0).
-- La edicion masiva que pregunta "costo o ganancia" (28/11).
+- La edicion masiva que pregunta "costo o ganancia" (28/11),
+  con la revision a fondo del 1/12: con "costo" la ganancia de
+  Leo ya no cambia (21 % pasaba a 21,91 %), una rebaja ya no
+  puede SUBIR un precio, nada queda en $ 0, repetir un aumento
+  que no contesto no lo suma dos veces, y antes de aplicar el
+  Panel avisa lo raro (productos baratos que el redondeo sube
+  mas del doble, rebajas que no cambian nada, precios por
+  debajo del costo). El % de ganancia queda siempre el real
+  cuando cambia solo la venta o solo el costo (factura, Excel,
+  pendrive, celular).
 - La Caja cobra y graba las ventas igual que hoy. Las tablas
   nuevas las crea el servicio al arrancar: no se toca ninguna
   de las que ya existen.
@@ -374,8 +383,14 @@ PASO 13 - Actualizar el Dueno Remoto
 PASO 14 - Probar
   - Abri el Dueno Remoto: tiene que conectar, y la pestana
     Depositos tiene que mostrar lo que hizo el empleado.
-  - Mostrale a Leo que la edicion masiva ahora pregunta si
-    sube el costo o la ganancia.
+  - Mostrale a Leo que la edicion masiva pregunta si sube el
+    costo o la ganancia, y que antes de aplicar puede salir un
+    cartel "Ojo con esto": dice que productos suben de mas por
+    el redondeo a la centena, cuales no cambian y cuales quedan
+    por debajo del costo. Si dice que no, no se toca nada.
+  - Los productos que Leo ya ajusto con "costo" antes de esta
+    version quedaron con el % de ganancia corrido (21 % paso a
+    21,91 %): se arregla en Precios poniendo el % de antes.
 
 
 ===========================================================

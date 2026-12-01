@@ -540,9 +540,13 @@ with B.cliente(app) as c:
               and cuerpo.get("detail") == "El precio de costo cambió mientras tanto: era $ 2.420, ahora es $ 3.000. "
                                           "Revisalo de nuevo.",
               "con la factura cargada en el medio, guardar da 409 precio_cambio sobre el costo", f"409: {cuerpo}")
+    # La factura trae el costo: el costo sin IVA se mueve igual y el % pasa a
+    # ser el real con la venta, que no se toca (3800 / 3000 = 26,67 %). Antes
+    # quedaba diciendo 57 %, la ganancia de antes de la factura (1/12/2026).
     verificar(guardado["precio_compra"] == 3000 and guardado["precio_venta"] == 3800
-              and abs(guardado["margen_ganancia"] - 57.02) < 0.001,
-              "y la fila queda como la dejó la factura (costo 3000, nada inventado ni pisado)",
+              and abs(guardado["costo_sin_iva"] - 2479.34) < 0.001
+              and abs(guardado["margen_ganancia"] - 26.67) < 0.001,
+              "y la fila queda como la dejó la factura (costo 3000, la venta sin tocar, el % real)",
               f"yerba después del 409: {guardado}")
     hoja_mal = dict(hoja["crudos"])
     del hoja_mal["margen_ganancia"]

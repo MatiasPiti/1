@@ -63,6 +63,10 @@ class AppDueno(tk.Tk):
         # Filtros: lista ordenada de códigos elegidos a mano por el dueño.
         self.filtro_codigos = []
         self.filtro_nombres = {}  # codigo -> (nombre, precio_venta), cache para no reconsultar la DB
+        # codigo -> precio de costo que se está viendo. Viaja con el ajuste
+        # masivo junto con el precio: con "sobre el costo" la venta puede no
+        # cambiar (ya estaba redondeada) y sin el costo repetir lo sumaba dos veces.
+        self.filtro_costos = {}
 
         if self.es_remoto:
             # Arranca en "conectando" y no en blanco: el primer chequeo
@@ -988,6 +992,7 @@ class AppDueno(tk.Tk):
         rows = self.backend.products.listar_para_filtro(termino or None)
         for i, p in enumerate(rows):
             self.filtro_nombres[p["codigo"]] = (p["nombre"], p["precio_venta"])
+            self.filtro_costos[p["codigo"]] = p.get("precio_compra")
             self.picker_todos.insert("", "end", values=(p["codigo"], p["nombre"]), tags=(tag_fila(i),))
 
     def _refrescar_bulk_tree(self):
@@ -1048,6 +1053,7 @@ class AppDueno(tk.Tk):
         self.filtro_codigos = [p["codigo"] for p in productos]
         for p in productos:
             self.filtro_nombres[p["codigo"]] = (p["nombre"], p["precio_venta"])
+            self.filtro_costos[p["codigo"]] = p.get("precio_compra")
         self.nombre_filtro.delete(0, "end")
         self.nombre_filtro.insert(0, nombre)
         self._refrescar_bulk_tree()
@@ -1099,6 +1105,12 @@ class AppDueno(tk.Tk):
                                  "Poné el porcentaje en números (por ejemplo 10 o 10,5; "
                                  "con un menos adelante para bajar).")
             return
+        if pct == 0:
+            messagebox.showwarning("Nada para aplicar", "Un 0 % no cambia ningún precio.")
+            return
+        if pct <= -100:
+            messagebox.showerror("Porcentaje inválido", "Bajar el 100 % o más deja los precios en $ 0.")
+            return
         self._aplicar_bulk(codigos, porcentaje=pct)
 
     def _aplicar_bulk_fijo(self):
@@ -1109,6 +1121,9 @@ class AppDueno(tk.Tk):
         monto = leer_numero(self.bulk_fijo.get())   # "1.000" son mil pesos, no uno
         if monto is None:
             messagebox.showerror("Error", "Monto inválido")
+            return
+        if monto == 0:
+            messagebox.showwarning("Nada para aplicar", "Un ajuste de $ 0 no cambia ningún precio.")
             return
         self._aplicar_bulk(codigos, monto_fijo=monto)
 
@@ -1122,6 +1137,58 @@ class AppDueno(tk.Tk):
                 return None
             esperados[codigo] = dato[1]
         return esperados
+
+    def _costos_en_pantalla(self, codigos):
+        """{código: precio de costo que se estaba viendo}, o None si de alguno
+        no se sabe (un local viejo no lo manda): ahí el freno mira solo el precio."""
+        costos = {}
+        for codigo in codigos:
+            costo = self.filtro_costos.get(codigo)
+            if costo is None:
+                return None
+            costos[codigo] = float(costo)
+        return costos
+
+    @staticmethod
+    def _avisos_del_ajuste(vista) -> list:
+        """Lo que el dueño tiene que saber ANTES de aplicar, a partir de la vista
+        previa (que es la misma cuenta que aplicar). Vacío = nada raro."""
+        def ejemplos(filas):
+            return "; ".join(f"{f.get('nombre') or f['codigo']}: ${f['precio_anterior']:.0f} -> "
+                             f"${f['precio_nuevo']:.0f}" for f in filas[:3])
+        ok = [f for f in vista if f.get("ok")]
+        avisos = []
+        de_mas = [f for f in ok if f.get("sube_de_mas")]
+        if de_mas:
+            avisos.append(f"{len(de_mas)} suben MÁS DEL DOBLE de lo pedido por el redondeo a la "
+                          f"centena (por ejemplo {ejemplos(de_mas)}).")
+        sin_cambio = [f for f in ok if f.get("sin_cambio")]
+        if sin_cambio:
+            avisos.append(f"{len(sin_cambio)} no cambian: la rebaja es más chica que el redondeo a la "
+                          f"centena (por ejemplo {ejemplos(sin_cambio)}).")
+        bajo = [f for f in ok if f.get("bajo_costo")]
+        if bajo:
+            avisos.append(f"{len(bajo)} quedan POR DEBAJO DEL COSTO: se venderían a pérdida "
+                          f"(por ejemplo {ejemplos(bajo)}).")
+        no = [f for f in vista if not f.get("ok")]
+        if no:
+            motivos = "; ".join(f"{f.get('nombre') or f['codigo']}: {f.get('error', '')}" for f in no[:3])
+            avisos.append(f"{len(no)} no se van a tocar ({motivos}).")
+        return avisos
+
+    def _confirmar_avisos_del_ajuste(self, codigos, sobre, ajuste) -> bool:
+        """Muestra los avisos de la vista previa y pregunta si se aplica igual.
+        Sin vista previa (un local viejo, un corte) se sigue como siempre: no
+        puede ser lo que frene un ajuste."""
+        try:
+            vista = self.backend.bulk_edit.previsualizar_ajuste(codigos, sobre=sobre, **ajuste)
+        except Exception:
+            return True
+        avisos = self._avisos_del_ajuste(vista)
+        if not avisos:
+            return True
+        return messagebox.askyesno("Antes de aplicar",
+                                   "Ojo con esto:\n\n" + "\n\n".join(avisos) + "\n\n¿Aplicar igual?")
 
     # Las dos opciones de la ventanita de "¿qué se ajusta?", en el orden en que
     # aparecen. El texto dice qué le pasa a cada número, que es lo que el
@@ -1220,40 +1287,68 @@ class AppDueno(tk.Tk):
         sobre = self._elegir_que_se_ajusta(f"{ajuste_texto} a {len(codigos)} productos")
         if sobre is None:
             return      # canceló: no se toca nada
+        if not self._confirmar_avisos_del_ajuste(codigos, sobre, ajuste):
+            return      # vio los avisos y no quiso: no se toca nada
         try:
             resultados = self.backend.bulk_edit.aplicar_ajuste_masivo(
                 codigos, usuario=USUARIO, origen=ORIGEN,
-                esperados=self._precios_en_pantalla(codigos), sobre=sobre, **ajuste)
+                esperados=self._precios_en_pantalla(codigos),
+                costos_esperados=self._costos_en_pantalla(codigos), sobre=sobre, **ajuste)
         except Exception as e:
             # No se refresca la grilla a propósito: mientras muestre los
-            # precios de ANTES, repetir no puede sumar el aumento dos veces.
+            # precios (y costos) de ANTES, repetir no puede sumar el ajuste dos
+            # veces. Por eso el cartel dice que NO se recargue: con "sobre el
+            # costo" el precio de venta puede no haber cambiado aunque el costo
+            # sí, y mirando la grilla no hay forma de darse cuenta.
             messagebox.showerror(
                 "No se pudo confirmar el cambio",
                 f"{e}\n\n"
                 "No se sabe si el cambio llegó a aplicarse (puede estar aplicándose todavía).\n\n"
-                "Esperá un minuto, volvé a cargar el filtro y fijate los precios. Si no "
-                "cambiaron, aplicá de nuevo: lo que ya haya subido no se toca dos veces.")
+                "Esperá un minuto y apretá Aplicar de nuevo, con el mismo número y SIN volver a "
+                "cargar el filtro: lo que ya se haya aplicado no se toca dos veces, y el cartel "
+                "dice cuáles ya estaban.")
             return
         self._mostrar_resultado_bulk(resultados)
 
     def _mostrar_resultado_bulk(self, resultados):
         ok = [r for r in resultados if r["ok"]]
         fallidos = [r for r in resultados if not r["ok"]]
+        cambiados = [r for r in ok if not r.get("sin_cambio")]
+
         def _linea(r):
             linea = f"{r['codigo']}: venta ${r['precio_anterior']:.2f} -> ${r['precio_nuevo']:.2f}"
             if r.get("costo_nuevo") and r.get("costo_anterior") != r.get("costo_nuevo"):
                 linea += f"  (costo ${r['costo_anterior']:.2f} -> ${r['costo_nuevo']:.2f})"
+            if "margen_nuevo" in r and abs((r.get("margen_anterior") or 0) - (r["margen_nuevo"] or 0)) >= 0.01:
+                linea += f"  (ganancia {r.get('margen_anterior') or 0:g} % -> {r['margen_nuevo']:g} %)"
             return linea
-        detalle = "\n".join(_linea(r) for r in ok)
+        detalle = "\n".join(_linea(r) for r in cambiados)
+        # Lo que el dueño tiene que saber va arriba, antes de la lista.
+        notas = []
         sin_costo = sum(1 for r in ok if r.get("nota"))
         if sin_costo:
             # Que se note: el dueño eligió "costo" y a estos no había costo que subirles.
-            detalle = (f"{sin_costo} no tenían precio de costo cargado: a esos se les "
-                       f"ajustó el precio de venta.\n\n" + detalle)
+            notas.append(f"{sin_costo} no tenían precio de costo cargado: a esos se les "
+                         f"ajustó el precio de venta.")
+        sin_cambio = sum(1 for r in ok if r.get("sin_cambio"))
+        if sin_cambio:
+            notas.append(f"{sin_cambio} quedaron igual: la rebaja era más chica que el redondeo "
+                         f"a la centena.")
+        bajo_costo = sum(1 for r in ok if r.get("bajo_costo"))
+        if bajo_costo:
+            notas.append(f"{bajo_costo} quedaron POR DEBAJO DEL COSTO (se venden a pérdida).")
+        corregidos = sum(1 for r in ok if r.get("margen_corregido"))
+        if corregidos:
+            notas.append(f"{corregidos} tenían el % de ganancia desactualizado (no coincidía con el "
+                         f"precio): ahora dice el real.")
+        if notas:
+            detalle = "\n".join(notas) + "\n\n" + detalle
         for r in ok:
             if r["codigo"] in self.filtro_nombres:
                 nombre, _ = self.filtro_nombres[r["codigo"]]
                 self.filtro_nombres[r["codigo"]] = (nombre, r["precio_nuevo"])
+            if "costo_nuevo" in r:
+                self.filtro_costos[r["codigo"]] = r["costo_nuevo"]
 
         if fallidos:
             # Los que no se tocaron se releen, así la grilla muestra lo que
@@ -1263,13 +1358,14 @@ class AppDueno(tk.Tk):
                     {"tipo": "manual", "codigos": [r["codigo"] for r in fallidos]})
                 for p in actuales:
                     self.filtro_nombres[p["codigo"]] = (p["nombre"], p["precio_venta"])
+                    self.filtro_costos[p["codigo"]] = p.get("precio_compra")
             except Exception:
                 pass    # sin conexión la grilla queda como estaba; el cartel avisa igual
         self._refrescar_bulk_tree()
 
         if not fallidos:
             messagebox.showinfo("Edición masiva aplicada",
-                                 f"{len(ok)} productos actualizados.\n\n{detalle[:1500]}")
+                                 f"{len(cambiados)} productos actualizados.\n\n{detalle[:1500]}")
             return
         # Antes los que fallaban no aparecían en ningún lado: el cartel decía
         # solo cuántos se habían actualizado.
@@ -1278,7 +1374,7 @@ class AppDueno(tk.Tk):
             no_tocados += f"\n... y {len(fallidos) - 15} más."
         messagebox.showwarning(
             "Edición masiva: hubo productos que NO se tocaron",
-            f"{len(ok)} productos actualizados.\n"
+            f"{len(cambiados)} productos actualizados.\n"
             f"{len(fallidos)} NO se tocaron:\n\n{no_tocados}\n\n"
             "Si dice que el precio cambió mientras tanto, puede que el cambio ya estuviera "
             "aplicado. La lista ahora muestra el precio guardado: fijate antes de aplicar de nuevo."

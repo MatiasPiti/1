@@ -102,16 +102,19 @@ def listar_stock(busqueda: str = None) -> list:
 
 def listar_para_filtro(busqueda: str = None) -> list:
     """Para la pestaña Filtros/Edición Masiva: código/nombre/precio de los
-    productos activos que se pueden elegir para armar un filtro."""
+    productos activos que se pueden elegir para armar un filtro. Trae también
+    el costo: el ajuste masivo lo manda de vuelta como "lo que el dueño estaba
+    viendo", para que repetir un aumento al costo no lo sume dos veces."""
     conn = get_connection()
     if busqueda:
         like = f"%{busqueda}%"
         rows = conn.execute(
-            "SELECT codigo, nombre, precio_venta FROM Productos WHERE activo=1 "
+            "SELECT codigo, nombre, precio_venta, precio_compra FROM Productos WHERE activo=1 "
             "AND (codigo LIKE ? OR nombre LIKE ?) ORDER BY nombre LIMIT 200", (like, like)
         ).fetchall()
     else:
         rows = conn.execute(
-            "SELECT codigo, nombre, precio_venta FROM Productos WHERE activo=1 ORDER BY nombre LIMIT 200"
+            "SELECT codigo, nombre, precio_venta, precio_compra FROM Productos WHERE activo=1 "
+            "ORDER BY nombre LIMIT 200"
         ).fetchall()
     return [dict(r) for r in rows]

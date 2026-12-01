@@ -91,6 +91,7 @@ def _construir_allowlist() -> dict:
         "filters.eliminar_filtro": filters.eliminar_filtro,
         "filters.guardar_filtro_manual": filters.guardar_filtro_manual,
         "bulk_edit.aplicar_ajuste_masivo": bulk_edit.aplicar_ajuste_masivo,
+        "bulk_edit.previsualizar_ajuste": bulk_edit.previsualizar_ajuste,
         "pdf_import.parsear_factura_pdf": pdf_import.parsear_factura_pdf,
         "pdf_import.resolver_por_nombre": pdf_import.resolver_por_nombre,
         "excel_import.cargar_masivo": excel_import.cargar_masivo,

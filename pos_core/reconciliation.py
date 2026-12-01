@@ -38,7 +38,7 @@ from datetime import datetime
 
 from pos_core.db import get_connection, transaction
 from pos_core.paths import get_base_path
-from pos_core import stock_service
+from pos_core import precios, stock_service
 
 
 @dataclass
@@ -415,6 +415,8 @@ def aplicar_export_dueno(ruta_json: str, *, usuario_dev: str) -> ResumenConcilia
                          prod.get("actualizado_en") or datetime.now().isoformat(timespec="milliseconds"),
                          existente["id"]),
                     )
+                    # Viaja solo la venta: el % de ganancia pasa a ser el real.
+                    precios.sincronizar_margen(conn, prod["codigo"])
                     resumen.precios_actualizados += 1
         except Exception as e:
             resumen.errores.append(f"Producto {prod.get('codigo')}: {e}")
