@@ -1256,7 +1256,8 @@ cliente va a buscar algo que se olvidó y el de atrás quiere pagar una sola cos
   combo de pago), así que el cobro, el teclado y la grilla no cambiaron; las otras esperan en
   `self._ventas`. Los ids de línea ya no vuelven a 1 al cobrar (no se repiten entre ventas).
 - La fila de pestañas mide lo mismo que el título "Carrito" que reemplazó: se ven las mismas líneas
-  del carrito que antes. Lo cuida `tests/test_caja_pestanas.py` (hoy 44 pruebas en verde en Linux).
+  del carrito que antes. Lo cuida `tests/test_caja_pestanas.py` (hoy 44 pruebas, en verde en Linux y en el CI de
+  Windows).
 
 **Al desplegar:** cambian solo `apps/caja_carrito.py`, `apps/master_caja/main.py` y
 `apps/usb_caja/main.py`: nada de `pos_core` ni de la base. Desde `3dc15b2` no cambiaron `sql/`,
