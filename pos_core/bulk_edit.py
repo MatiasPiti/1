@@ -114,8 +114,15 @@ def _explica_la_venta(venta: float, costo: float, margen: float) -> bool:
     guardado ya no es de dónde sale el precio."""
     if costo <= 0 or margen <= -100:
         return False
-    exacto = round(costo * (1 + margen / 100.0), 2)
-    return exacto - 1.005 <= venta <= redondear_a_centena_superior(exacto) + 0.005
+    exacto = costo * (1 + margen / 100.0)
+    # El % se guarda con dos decimales (43,69 y no 43,6851): en un producto
+    # caro eso solo ya mueve la cuenta varios pesos ($ 5 con un costo de
+    # $ 100.000). Sin esta holgura, un producto coherente parecía tener el %
+    # atrasado y al elegir "costo" el % se le cambiaba (43,69 -> 43,73): lo
+    # mismo que reportó Leo, en los productos caros.
+    holgura = costo * 0.0001          # 0,01 punto de %
+    return (exacto - holgura - 1.005 <= venta
+            <= redondear_a_centena_superior(round(exacto + holgura, 2)) + 0.005)
 
 
 def _calcular_fila(row, *, sobre, porcentaje, monto_fijo, redondear) -> dict:

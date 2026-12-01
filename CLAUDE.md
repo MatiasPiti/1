@@ -1212,7 +1212,7 @@ de los depósitos: primero el local).
 | Qué pasaba | Dónde |
 |---|---|
 | **Una rebaja SUBÍA el precio**: con los precios sin redondear del sistema viejo, el techo a la centena la daba vuelta (−1 % a $ 4650 = $ 4700). Medido: 16 de cada 100 precios al −1 %, 3 de cada 100 al −5 %. Ahora una rebaja nunca termina más cara y un aumento nunca más barato | `bulk_edit._redondear_venta` |
-| Con "costo", el % que ve Leo cambiaba (21 % -> 21,91 %); y la primera versión del arreglo, con 2 puntos de tolerancia, podía **bajar** la venta al subir el costo (12300 -> 12200) | `bulk_edit._calcular_fila`, `_explica_la_venta` |
+| Con "costo", el % que ve Leo cambiaba (21 % -> 21,91 %); y la primera versión del arreglo, con 2 puntos de tolerancia, podía **bajar** la venta al subir el costo (12300 -> 12200). En los productos **caros** el % igual cambiaba (43,69 % -> 43,73 %): el % se guarda con dos decimales y con $ 100.000 de costo eso mueve la cuenta $ 5; `_explica_la_venta` tolera 0,01 punto de % | `bulk_edit._calcular_fila`, `_explica_la_venta` |
 | −100 % o un $ fijo grande dejaba precios en **$ 0** desde el Panel y el Dueño Remoto (el celular ya lo frenaba). Ahora ese producto no se toca; −100 % y 0 se rechazan | `bulk_edit.validar_ajuste` |
 | Un **0 %** "actualizaba" todo: subía cada precio a la centena (4601 -> 4700) | ídem |
 | **Repetir un aumento al costo que "no contestó" lo sumaba dos veces** cuando la venta no cambiaba (ya estaba redondeada): el freno miraba solo la venta. Ahora el Panel manda también el costo que ve (`costos_esperados`) y el cartel dice que se repita SIN recargar el filtro | `bulk_edit`, Panel `_costos_en_pantalla` |

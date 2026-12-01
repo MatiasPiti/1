@@ -74,6 +74,13 @@ crear("R1", "SAPHIRUS TEXTIL", 3142.98, 3803, 21, 4601)
 bulk_edit.aplicar_ajuste_masivo(["R1"], porcentaje=10, usuario="t", sobre="costo")
 if esperar("costo +10 % con números reales", nums("R1"), (3457.28, 4183.3, 21.0, 5100.0)):
     print("OK: sobre el COSTO, con un 21 % real la ganancia sigue en 21 % (antes quedaba 21,91 %)")
+# Un producto CARO: el % se guarda con dos decimales (43,69 y no 43,6851) y en
+# $ 100.000 de costo eso solo mueve la cuenta $ 5. Se tomaba como un % atrasado
+# y al elegir "costo" el % igual cambiaba (43,69 -> 43,73): lo de Leo, en los caros.
+crear("R0", "PERFUME IMPORTADO", 82644.63, 100000, 43.69, 143685)
+bulk_edit.aplicar_ajuste_masivo(["R0"], porcentaje=10, usuario="t", sobre="costo")
+if esperar("costo +10 % en un producto caro", nums("R0"), (90909.09, 110000.0, 43.69, 158100.0)):
+    print("OK: en un producto caro la ganancia también queda igual (antes 43,69 % pasaba a 43,73 %)")
 crear("R2", "MILKA", 1000, 1210, 40, 1694)
 bulk_edit.aplicar_ajuste_masivo(["R2"], monto_fijo=121, usuario="t", sobre="costo")
 if esperar("costo +$121 con números reales", nums("R2"), (1100.0, 1331.0, 40.0, 1900.0)):
