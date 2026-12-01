@@ -29,12 +29,23 @@ QUE TRAE ESTE BUILD
   debajo del costo). El % de ganancia queda siempre el real
   cuando cambia solo la venta o solo el costo (factura, Excel,
   pendrive, celular).
+- La Caja (1/12): el cartel de "Venta cobrada" ya no tapa
+  sus botones pasados los 10 productos (lo que Leo veia como
+  "se traba"), y varias ventas a la vez en pestanas (F6 abre
+  otra, F7 pasa de una a otra).
 - La Caja cobra y graba las ventas igual que hoy. Las tablas
   nuevas las crea el servicio al arrancar: no se toca ninguna
   de las que ya existen.
 
-COMO ESTA HOY (29/11/2026)
-- PC del local y laptop de Leo: la version del 26/11.
+SI SOLO QUERES LA EDICION MASIVA Y LA CAJA (sin el celular del
+empleado todavia): pasos 1, 2, 3, 7, 13 y 14. Lo de los
+depositos queda instalado pero dormido hasta el PIN del paso 9.
+
+COMO ESTA HOY (1/12/2026)
+- PC del local: la Caja del 29/11 (la que pregunta "Imprimir
+  el ticket?"); el Panel y el servicio, por lo menos del 28/11
+  (Leo ya usa "costo o ganancia").
+- Laptop de Leo: por lo menos la del 28/11.
 - Ningun celular tiene ninguna de las dos apps, y ninguna se
   probo todavia en un celular de verdad.
 
@@ -66,7 +77,7 @@ PASO 1 - Traer el codigo y correr las pruebas
   again? (y/n)", contesta n todas las veces: el codigo ya
   bajo (lo dice la linea "Fast-forward").
 
-  Tienen que dar 40 en verde. Tarda unos 5 minutos: no uses
+  Tienen que dar 44 en verde. Tarda unos 5 minutos: no uses
   la PC mientras corre. Si la unica en rojo es
   test_config_atomico.py, segui: es la que ya conocemos. Si
   es cualquier otra, frena.
@@ -242,6 +253,8 @@ PASO 7 - Actualizar la PC del local
     tienen que decir SI. Queda guardada en
     Escritorio\otter_revision_final.txt. Si alguna dice NO,
     frena y mandala.
+  - Abri la Caja: arriba del carrito tiene que decir "Venta 1"
+    y "+ Nueva venta (F6)".
   - No cierres el Actualizador: se usa en el paso 9.
 
 
@@ -388,6 +401,13 @@ PASO 14 - Probar
     cartel "Ojo con esto": dice que productos suben de mas por
     el redondeo a la centena, cuales no cambian y cuales quedan
     por debajo del costo. Si dice que no, no se toca nada.
+  - La prueba del arreglo, con un aumento que Leo tenga que
+    hacer igual (no hay forma de probarlo sin cambiar
+    precios): "Precio de costo" -> en el cartel del resultado,
+    al lado de cada producto, NO tiene que aparecer
+    "(ganancia X % -> Y %)". Abri uno en Precios: el % es el de
+    antes. La unica excepcion, a proposito: si el % guardado no
+    explicaba el precio, se corrige al real y el cartel lo dice.
   - Los productos que Leo ya ajusto con "costo" antes de esta
     version quedaron con el % de ganancia corrido (21 % paso a
     21,91 %): se arregla en Precios poniendo el % de antes.

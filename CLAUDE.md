@@ -1262,10 +1262,13 @@ cliente va a buscar algo que se olvidó y el de atrás quiere pagar una sola cos
 **Al desplegar:** cambian solo `apps/caja_carrito.py`, `apps/master_caja/main.py` y
 `apps/usb_caja/main.py`: nada de `pos_core` ni de la base. Desde `3dc15b2` no cambiaron `sql/`,
 `pos_core/db.py` ni `pos_core/sales.py`, y el local tiene la Caja del 29/11 (confirmado), así que
-**va con el atajo de "Actualizar SOLO la Caja"** (ver "Bugs encontrados..."), sin esperar el build
-completo de los depósitos. Se le dieron a Matías los pasos el 1/12, con `$resp =
-"MaestroCaja.antes_pestanas"`. El pendrive `USB_Caja` lo recibe con el próximo build completo (su
-cartel de cobro no listaba las fallas, pero comparte el resto).
+alcanzaría el atajo de "Actualizar SOLO la Caja" (ver "Bugs encontrados..."); se le dieron esos
+pasos el 1/12 (con `$resp = "MaestroCaja.antes_pestanas"`). **Pero el mismo día Matías pidió el
+arreglo de la edición masiva en la laptop de Leo, que necesita el build completo** (la cuenta corre en
+el `StockService` del local), así que la Caja nueva va en ese build y el atajo ya no hace falta (ver
+"Lo que falta hacer"). El código está en `main` desde el 1/12 (`d4f083f`). El pendrive `USB_Caja` lo
+recibe con el próximo build completo que se grabe en él (su cartel de cobro no listaba las fallas,
+pero comparte el resto).
 
 ### PRECIOS Y AJUSTE MASIVO: revisión a fondo del 1/12/2026 — leer antes de tocar precios
 
@@ -1402,11 +1405,15 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
 ## Lo que falta hacer
 
 **Pendiente:**
-- [ ] **Desplegar el arreglo del cartel que "trababa" la Caja y las pestañas (1/12/2026)** con
-      "Actualizar SOLO la Caja": la del local es la del 29/11 (confirmado por Matías), ver la sección de
-      esa fecha. Hasta entonces, Enter o Esc cierran el cartel. Después, confirmar que en el local abre
-      con "Venta 1" arriba del carrito y que un ticket de 12 productos deja ver los botones. **Sin
-      respuesta todavía:** si las pestañas son lo que quería (o dos ventanas).
+- [ ] **Desplegar la Caja nueva (cartel + pestañas) y el arreglo de la edición masiva, juntos (1/12/2026).**
+      Matías pidió el arreglo de "con costo la ganancia cambia" en la laptop de Leo: esa cuenta corre en
+      el `StockService` del local, así que va el **build completo**, primero el Actualizador en el local
+      y después en la laptop: pasos 1, 2, 3, 7, 13 y 14 de `scripts/desplegar_depositos_PASOS.txt` (se
+      le dieron el 1/12; lo de los depósitos queda instalado y dormido hasta el PIN del empleado). Ese
+      build ya lleva la Caja nueva: **el atajo de "Actualizar SOLO la Caja" ya no hace falta**. Hasta
+      entonces, Enter o Esc cierran el cartel. Confirmar después: revisión final en SI, "Venta 1" arriba
+      del carrito, y un ajuste con "costo" sin "(ganancia X % -> Y %)" en el resultado. **Sin respuesta
+      todavía:** si las pestañas son lo que quería (o dos ventanas).
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
