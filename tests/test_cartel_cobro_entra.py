@@ -20,6 +20,7 @@ mensaje larguísimo (un error de ARCA de 60 renglones) también deje los botones
 a la vista, en las dos Cajas.
 """
 import os
+import re
 import sys
 import tempfile
 import tkinter as tk
@@ -47,11 +48,23 @@ for n, codigo in enumerate(CODIGOS):
 ABAJO_UTIL = 768 - 40
 import apps.theme as theme
 theme.area_util_pantalla = lambda root: (0, 0, 1366, ABAJO_UTIL)
-# Windows pone el cartel con su marco en (x, y): lo de adentro empieza 31 px
-# más abajo (barra de título al 100 %). Bajo xvfb no hay marco.
+# Windows pone el cartel con su marco en (x, y) y lo de adentro empieza más
+# abajo, después de la barra de título. Bajo xvfb no hay gestor de ventanas ni
+# barra: ahí se simula la de Windows al 100 %.
 TITULO_WINDOWS = 31
 
 fallos = []
+
+
+def marco_y_barra(cartel):
+    """(y del marco del cartel, alto de su barra de título). wm geometry dice
+    dónde quedó el marco y winfo_rooty dónde empieza lo de adentro: la
+    diferencia es la barra de verdad (en Windows). Sin barra (xvfb), se simula.
+    Sumarle 31 a winfo_rooty en Windows contaba la barra dos veces."""
+    encontrado = re.match(r"^\d+x\d+\+(-?\d+)\+(-?\d+)$", cartel.wm_geometry())
+    y_marco = int(encontrado.group(2)) if encontrado else cartel.winfo_rooty()
+    barra = cartel.winfo_rooty() - y_marco
+    return y_marco, (barra if barra > 0 else TITULO_WINDOWS)
 
 
 def botones_del_cartel(cartel):
@@ -87,11 +100,14 @@ def medir_y_cerrar(app, medidas):
     cartel = carteles[-1]
     cartel.update_idletasks()
     botones = botones_del_cartel(cartel)
+    y_marco, barra = marco_y_barra(cartel)
+    arriba_adentro = y_marco + barra               # donde empieza lo de adentro, en Windows
     medidas["alto"] = cartel.winfo_height()
-    medidas["arriba"] = cartel.winfo_rooty()        # donde Windows pone el marco
-    medidas["abajo"] = cartel.winfo_rooty() + cartel.winfo_height() + TITULO_WINDOWS
+    medidas["arriba"] = y_marco
+    medidas["abajo"] = arriba_adentro + cartel.winfo_height()
     medidas["botones"] = len(botones)
-    medidas["abajo_botones"] = (max(b.winfo_rooty() + b.winfo_height() for b in botones) + TITULO_WINDOWS
+    medidas["abajo_botones"] = (max(arriba_adentro + (b.winfo_rooty() - cartel.winfo_rooty())
+                                    + b.winfo_height() for b in botones)
                                 if botones else None)
     medidas["textos"] = textos_del_cartel(cartel)
     cartel.event_generate("<n>")
