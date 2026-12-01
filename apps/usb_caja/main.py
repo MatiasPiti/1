@@ -97,7 +97,8 @@ class AppUsbCaja(CarritoTecladoMixin, tk.Tk):
         estriar_treeview(self.resultados)
         self.resultados.pack(fill="x", pady=(4, 10))
 
-        ttk.Label(cuerpo, text="Carrito", style="Header.TLabel").pack(anchor="w", pady=(0, 4))
+        # Donde decía "Carrito": las pestañas, una por venta abierta (F6 / F7).
+        self._armar_pestanas_de_venta(cuerpo)
         self._armar_grilla_carrito(cuerpo)
 
     # ------------------------------------------------------------------ #
@@ -307,7 +308,9 @@ def _unica_instancia(nombre_app: str, titulo: str) -> bool:
         "Ya está abierto",
         f"{titulo} ya está abierto en esta computadora.\n\n"
         "Buscalo en la barra de tareas (abajo). Si no aparece, cerrá esta "
-        "ventana, esperá unos segundos y volvé a abrirlo.")
+        "ventana, esperá unos segundos y volvé a abrirlo.\n\n"
+        "Para atender a otro cliente a la vez no hace falta abrirla de nuevo: "
+        "adentro de la Caja, «+ Nueva venta» (F6) abre otra venta al lado.")
     aviso.destroy()
     return False
 

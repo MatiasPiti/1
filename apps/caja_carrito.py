@@ -19,12 +19,17 @@ Qué aporta:
   sin mouse. Tres zonas (buscador, resultados y carrito); las flechas se
   mueven dentro de la zona y saltan a la siguiente al llegar al borde, y
   Enter siempre confirma la acción de la zona donde uno está parado.
+- Varias ventas abiertas a la vez, en pestañas arriba del carrito (F6 abre
+  otra, F7 pasa de una a otra). Ver "Pestañas", más abajo.
 
-Quien lo use tiene que aportar: self.carrito, self.carrito_seleccionado,
-self.buscador, self.resultados, self.lbl_total, y los métodos
-_on_buscar(), _agregar_al_carrito() y _usuario_origen().
+Quien lo use tiene que aportar: self.buscador, self.resultados, y los
+métodos _on_buscar(), _abrir_historial(), _configurar_impresora() y
+_usuario_origen(); llamar a _init_carrito() antes de armar la pantalla, y
+armarla con _armar_pie(), _armar_pestanas_de_venta() y
+_armar_grilla_carrito().
 """
 
+import itertools
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
@@ -52,7 +57,11 @@ LETRA_TOTAL = (LETRA, 34, "bold")
 LETRA_BOTON = (LETRA, 12)
 LETRA_BOTON_FUERTE = (LETRA, 12, "bold")
 LETRA_AYUDA = (LETRA, 10)
+LETRA_PESTANA = (LETRA, 12, "bold")
 MEDIOS_DE_PAGO = ["EFECTIVO", "TARJETA", "TRANSFERENCIA", "MIXTO"]
+
+# Clave única de cada venta abierta (pestaña), ver CarritoTecladoMixin._venta_vacia.
+_CLAVES_DE_VENTA = itertools.count(1)
 
 from pos_core import audit
 from pos_core.precios import leer_numero
@@ -180,7 +189,22 @@ class CarritoTecladoMixin:
         self.zona = "buscador"     # "buscador" | "resultados" | "carrito"
         self._editor_cantidad = None
         self._editor_linea_id = None
-        self._proximo_id_linea = 1
+        # Los ids no vuelven a 1 después de cobrar: con varias ventas abiertas
+        # a la vez (pestañas), así no se repiten nunca entre una y otra.
+        if getattr(self, "_proximo_id_linea", None) is None:
+            self._proximo_id_linea = 1
+        # Varias ventas a la vez (ver "Pestañas" más abajo). La activa vive en
+        # self.carrito / self.carrito_seleccionado / self.metodo_pago, como
+        # siempre; las demás esperan guardadas en self._ventas.
+        if getattr(self, "_ventas", None) is None:
+            self._venta_activa = self._venta_vacia(numero=1)
+            self._ventas = [self._venta_activa]
+        else:
+            # Se acaba de cobrar la activa: que su copia guardada no siga
+            # apuntando a las líneas ya cobradas (volver a esta pestaña nunca
+            # puede traerlas de vuelta y cobrarlas otra vez).
+            self._venta_activa["carrito"] = self.carrito
+            self._venta_activa["seleccionado"] = None
 
     def _confirmar_edicion_pendiente(self):
         """Si quedó un campo de cantidad abierto, lo confirma AHORA.
@@ -542,6 +566,8 @@ class CarritoTecladoMixin:
         objetivo = celda_a_mostrar if celda_a_mostrar is not None else celda_de_la_seleccionada
         if objetivo is not None:
             self._asegurar_linea_visible(objetivo)
+        # El total de la pestaña activa también se ve en su pestaña.
+        self._pintar_pestanas()
         return total
 
     def _asegurar_linea_visible(self, celda):
@@ -692,6 +718,9 @@ class CarritoTecladoMixin:
         self.bind("<F2>", lambda e: self._enfocar_metodo_pago())
         self.bind("<F3>", lambda e: self._abrir_historial())
         self.bind("<F4>", lambda e: self._configurar_impresora())
+        # Varias ventas a la vez (pestañas, ver más abajo).
+        self.bind("<F6>", self._nueva_venta)
+        self.bind("<F7>", self._venta_siguiente)
 
         # El buscador tiene su propio Enter (buscar/escanear); el de la
         # ventana no debe dispararse además.
@@ -895,6 +924,265 @@ class CarritoTecladoMixin:
         codigo, nombre, precio = self.resultados.item(fila, "values")
         nombre = nombre.replace("  🔥 OFERTA", "")
         self._agregar_producto(codigo, nombre, float(precio))
+
+    # ------------------------------------------------------------------ #
+    # Pestañas: varias ventas abiertas a la vez
+    #
+    # Pedido de Matías (1/12/2026): tener más de una venta abierta y poder
+    # usarlas a la vez. El caso del mostrador: un cliente va a buscar algo que
+    # se olvidó y el de atrás quiere pagar una sola cosa. Con una sola venta
+    # había que cobrarle al primero a medias o sacarle todo.
+    #
+    # Cómo está hecho, y por qué así:
+    # - La pestaña ACTIVA vive donde vivió siempre el carrito (self.carrito,
+    #   self.carrito_seleccionado y el combo del medio de pago): el cobro, el
+    #   teclado y la grilla no cambiaron. Las otras esperan guardadas en
+    #   self._ventas; al cambiar de pestaña se guarda la activa y se carga la
+    #   otra, y la grilla se redibuja de cero.
+    # - Es UNA ventana con pestañas, no dos Cajas abiertas: el candado de
+    #   instancia única sigue (pos_core/instancia_unica.py), porque con dos
+    #   ventanas iguales se escanea en una y se mira la otra. Acá la activa
+    #   está siempre pintada y lo que se escanea va siempre a esa.
+    # - Cobrar cobra solo la activa, y la deja vacía y activa: NO salta sola a
+    #   otra venta abierta, porque el escaneo del cliente siguiente caería en
+    #   el ticket de otro.
+    # - Una pestaña vacía que se deja (al pasar a otra) se cierra sola: no
+    #   tiene nada que perder, y así no se acumulan.
+    # - Descartar una venta con productos pregunta (arranca en NO: el Enter del
+    #   lector no puede tirar una venta) y deja cada línea en
+    #   Lineas_Eliminadas, como "Quitar línea": si no, cerrar la pestaña sería
+    #   la forma de sacar productos sin que quede registro.
+    # ------------------------------------------------------------------ #
+    MAX_VENTAS_ABIERTAS = 6
+
+    def _venta_vacia(self, numero: int) -> dict:
+        # "clave" identifica la pestaña en pantalla. No se usa id(): Python
+        # recicla los id de lo que ya se borró, y una pestaña nueva podía
+        # quedar atada a los widgets de una cerrada.
+        return {"clave": next(_CLAVES_DE_VENTA), "numero": numero, "carrito": [],
+                "seleccionado": None, "metodo_pago": MEDIOS_DE_PAGO[0]}
+
+    def _carrito_de(self, venta: dict) -> list:
+        return self.carrito if venta is self._venta_activa else venta["carrito"]
+
+    def _guardar_venta_activa(self):
+        venta = self._venta_activa
+        venta["carrito"] = self.carrito
+        venta["seleccionado"] = self.carrito_seleccionado
+        metodo = getattr(self, "metodo_pago", None)
+        if metodo is not None:
+            venta["metodo_pago"] = metodo.get() or MEDIOS_DE_PAGO[0]
+
+    def _activar_venta(self, venta: dict):
+        """Pone `venta` en pantalla. No guarda la anterior: eso lo hace
+        quien llama (o no, si la está descartando)."""
+        self._venta_activa = venta
+        self.carrito = venta["carrito"]
+        self.carrito_seleccionado = venta["seleccionado"]
+        if getattr(self, "metodo_pago", None) is not None:
+            self.metodo_pago.set(venta["metodo_pago"])
+        # Las celdas en pantalla son de la otra venta. El refresco ya saca las
+        # líneas que no están en el carrito (y los ids no se repiten entre
+        # ventas), pero se sacan todas igual: cambiar de venta pasa poco, y
+        # así ninguna celda vieja puede quedar con el texto de otro ticket.
+        for estado in getattr(self, "_filas_carrito", {}).values():
+            for w in estado["widgets"]:
+                w.destroy()
+        self._filas_carrito = {}
+        if getattr(self, "carrito_canvas", None) is not None:
+            self.carrito_canvas.yview_moveto(0)
+        # Al volver a una venta que esperaba, se ve lo último que se le cargó.
+        ultima = self.carrito[-1]["_id"] if self.carrito else None
+        self._refrescar_grilla_carrito(mostrar_linea_id=ultima)
+        self._ir_a_buscador()
+
+    def _ir_a_venta(self, venta: dict):
+        """Pasa a otra pestaña. La que se deja queda guardada tal cual (una
+        cantidad a medio escribir se aplica antes); si estaba vacía, se
+        cierra."""
+        if venta is self._venta_activa or venta not in self._ventas:
+            return
+        if getattr(self, "_cobro_en_curso", False):
+            return
+        self._confirmar_edicion_pendiente()
+        self._guardar_venta_activa()
+        anterior = self._venta_activa
+        if not anterior["carrito"] and len(self._ventas) > 1:
+            self._ventas.remove(anterior)
+        self._activar_venta(venta)
+
+    def _venta_siguiente(self, event=None):
+        """F7: a la pestaña de la derecha (de la última, a la primera)."""
+        if len(self._ventas) > 1:
+            i = self._ventas.index(self._venta_activa)
+            self._ir_a_venta(self._ventas[(i + 1) % len(self._ventas)])
+        return "break"
+
+    def _nueva_venta(self, event=None):
+        """F6 / "+ Nueva venta": abre otra venta y pasa a ella. La de ahora
+        queda guardada como está, para seguirla después."""
+        if getattr(self, "_cobro_en_curso", False):
+            return "break"
+        self._confirmar_edicion_pendiente()
+        if not self.carrito:
+            # La venta de ahora ya está vacía: ES la nueva. Abrir otra igual
+            # al lado solo sumaría una pestaña vacía.
+            self._ir_a_buscador()
+            return "break"
+        if len(self._ventas) >= self.MAX_VENTAS_ABIERTAS:
+            messagebox.showinfo(
+                "Muchas ventas abiertas",
+                f"Ya hay {len(self._ventas)} ventas abiertas.\n\n"
+                "Cobrá o descartá alguna antes de abrir otra.", parent=self)
+            self._ir_a_buscador()
+            return "break"
+        usados = {v["numero"] for v in self._ventas}
+        nueva = self._venta_vacia(next(n for n in range(1, len(usados) + 2) if n not in usados))
+        self._ventas.append(nueva)
+        self._ventas.sort(key=lambda v: v["numero"])
+        self._ir_a_venta(nueva)
+        return "break"
+
+    def _descartar_venta(self, venta: dict):
+        """La × de una pestaña: descarta esa venta sin cobrarla. Con
+        productos pregunta antes y deja cada línea en la auditoría. La única
+        pestaña no se descarta (no tiene ×)."""
+        if getattr(self, "_cobro_en_curso", False) or venta not in self._ventas:
+            return
+        if len(self._ventas) < 2:
+            return
+        self._confirmar_edicion_pendiente()
+        self._guardar_venta_activa()
+        lineas = venta["carrito"]
+        if lineas:
+            total = sum(round(i["cantidad"] * i["precio_unitario"], 2) for i in lineas)
+            unidades = sum(i["cantidad"] for i in lineas)
+            if not messagebox.askyesno(
+                    "Descartar la venta",
+                    f"¿Descartar la Venta {venta['numero']} sin cobrarla?\n\n"
+                    f"Tiene {unidades} {'producto' if unidades == 1 else 'productos'} por "
+                    f"${total:.2f}. Se sacan todos, igual que con «Quitar línea».",
+                    default="no", parent=self):
+                self._ir_a_buscador()
+                return
+            self._auditar_lineas_descartadas(lineas)
+        venta["carrito"] = []
+        i = self._ventas.index(venta)
+        self._ventas.remove(venta)
+        if venta is self._venta_activa:
+            self._activar_venta(self._ventas[max(i - 1, 0)])
+        else:
+            self._pintar_pestanas()
+            self._ir_a_buscador()
+
+    def _auditar_lineas_descartadas(self, lineas: list):
+        usuario, origen = self._usuario_origen()
+        for item in lineas:
+            try:
+                audit.registrar_linea_eliminada(
+                    codigo=item["codigo"], nombre=item["nombre"], cantidad=item["cantidad"],
+                    precio_unitario=item["precio_unitario"], usuario=usuario, origen=origen)
+            except Exception:
+                pass  # la auditoría nunca debe bloquear el trabajo del cajero
+
+    def _al_cerrar_caja(self):
+        """La X de la ventana. Con ventas sin cobrar pregunta antes (con
+        varias pestañas es fácil olvidarse de una que quedó esperando) y, si
+        se cierra igual, sus líneas quedan en la auditoría como "Quitar
+        línea". Ante cualquier error, cierra: que falle cerrando."""
+        if getattr(self, "_cobro_en_curso", False):
+            return      # primero se contesta el cartel de "Venta cobrada"
+        try:
+            self._confirmar_edicion_pendiente()
+            self._guardar_venta_activa()
+            pendientes = [v for v in self._ventas if v["carrito"]]
+            if pendientes:
+                detalle = "\n".join(
+                    f"- Venta {v['numero']}: ${sum(round(i['cantidad'] * i['precio_unitario'], 2) for i in v['carrito']):.2f}"
+                    for v in pendientes)
+                if not messagebox.askyesno(
+                        "Hay ventas sin cobrar",
+                        f"Todavía no se cobró:\n{detalle}\n\n¿Cerrar la Caja igual? Se pierden.",
+                        default="no", parent=self):
+                    self._ir_a_buscador()
+                    return
+                for venta in pendientes:
+                    self._auditar_lineas_descartadas(venta["carrito"])
+        except Exception:
+            pass
+        self.destroy()
+
+    def _armar_pestanas_de_venta(self, parent):
+        """La fila de pestañas arriba del carrito, donde decía "Carrito": una
+        por venta abierta (la activa, pintada), "+ Nueva venta (F6)" y, con
+        más de una, el recordatorio de F7. Ocupa lo mismo que el título de
+        antes: el carrito no pierde líneas a la vista."""
+        fila = tk.Frame(parent, bg=COLORS["bg"])
+        # Sin aire abajo: las pestañas van pegadas al carrito (como pestañas)
+        # y la fila ocupa justo lo que ocupaba "Carrito" con su margen.
+        fila.pack(fill="x")
+        self._fila_pestanas = tk.Frame(fila, bg=COLORS["bg"])
+        self._fila_pestanas.pack(side="left")
+        self.boton_nueva_venta = tk.Label(fila, text="+  Nueva venta (F6)", font=LETRA_PESTANA,
+                                          bg=COLORS["bg"], fg=COLORS["accent"], bd=0, padx=10,
+                                          pady=2, cursor="hand2")
+        self.boton_nueva_venta.pack(side="left")
+        self.boton_nueva_venta.bind("<Button-1>", lambda e: self._nueva_venta())
+        self._ayuda_pestanas = tk.Label(fila, text="F7: pasar a la otra venta", font=LETRA_AYUDA,
+                                        bg=COLORS["bg"], fg=COLORS["muted"])
+        self._forma_pestanas = None
+        self.protocol("WM_DELETE_WINDOW", self._al_cerrar_caja)
+        self._pintar_pestanas()
+
+    def _texto_pestana(self, venta: dict) -> str:
+        carrito = self._carrito_de(venta)
+        if not carrito:
+            return f"Venta {venta['numero']}"
+        total = sum(round(i["cantidad"] * i["precio_unitario"], 2) for i in carrito)
+        return f"Venta {venta['numero']}  ·  ${total:.2f}"
+
+    def _pintar_pestanas(self):
+        """Dibuja las pestañas. Se llama en cada refresco del carrito, así
+        que solo rearma los widgets si cambió cuáles hay o cuál es la activa;
+        si no, solo actualiza el total de cada una."""
+        fila = getattr(self, "_fila_pestanas", None)
+        if fila is None:
+            return
+        varias = len(self._ventas) > 1
+        forma = (tuple(v["clave"] for v in self._ventas), self._venta_activa["clave"])
+        if forma != self._forma_pestanas:
+            for w in fila.winfo_children():
+                w.destroy()
+            self.etiquetas_pestanas = {}
+            for venta in self._ventas:
+                activa = venta is self._venta_activa
+                bg = COLORS["accent"] if activa else COLORS["accent_light"]
+                fg = "white" if activa else COLORS["accent_dark"]
+                pestana = tk.Frame(fila, bg=bg, cursor="hand2")
+                pestana.pack(side="left", padx=(0, 6))
+                # bd=0 y poco relleno: la fila mide lo mismo que el título
+                # "Carrito" que reemplazó, y el carrito no pierde líneas.
+                etiqueta = tk.Label(pestana, font=LETRA_PESTANA, bg=bg, fg=fg, bd=0, padx=12,
+                                    pady=2, cursor="hand2")
+                etiqueta.pack(side="left")
+                for w in (pestana, etiqueta):
+                    w.bind("<Button-1>", lambda e, v=venta: self._ir_a_venta(v))
+                if varias:
+                    cruz = tk.Label(pestana, text="×", font=LETRA_PESTANA, bg=bg, fg=fg, bd=0,
+                                    padx=8, pady=2, cursor="hand2")
+                    cruz.pack(side="left")
+                    cruz.bind("<Button-1>", lambda e, v=venta: self._descartar_venta(v))
+                self.etiquetas_pestanas[venta["clave"]] = etiqueta
+            if varias:
+                self._ayuda_pestanas.pack(side="right")
+            else:
+                self._ayuda_pestanas.pack_forget()
+            self._forma_pestanas = forma
+        for venta in self._ventas:
+            etiqueta = self.etiquetas_pestanas.get(venta["clave"])
+            texto = self._texto_pestana(venta)
+            if etiqueta is not None and etiqueta.cget("text") != texto:
+                etiqueta.config(text=texto)
 
     TEXTO_AYUDA_TECLADO = (
         "Teclado:  ↑↓ moverse   ·   Enter: agregar / editar cantidad   ·   Supr: quitar línea   "
