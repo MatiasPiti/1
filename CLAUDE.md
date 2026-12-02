@@ -1436,6 +1436,14 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       y la Caja del 29/11 (la del atajo), o sea lo mismo que ya tenían el local y la laptop: el 1/12 no
       se compiló nada. Rehacer 2, 3, 7 y 13; el bloque de copia del paso 3 ahora no copia un programa
       que no sea de hoy.
+      **1/12 a la noche: la Caja nueva quedó en el local por el atajo** (el primer intento tampoco
+      llevó nada: el pendrive seguía con la Caja del 29/11 y en el local no se tocó nada). Matías:
+      "Ahora sí". El resto del local sigue en el 28/11. **La laptop NO va antes que el servicio del
+      local**: el Dueño Remoto del 1/12 manda `costos_esperados`, que el `aplicar_ajuste_masivo` del
+      28/11 no acepta (TypeError), y toda edición masiva de Leo daría "No se pudo confirmar el
+      cambio". Al revés sí anda: con el `StockService` nuevo, el Dueño Remoto del 28/11 ya usa la
+      cuenta nueva y la ganancia queda igual. Para eso alcanza con compilar `MaestroDueno`,
+      `StockService` y `DuenoRemoto` y correr el Actualizador del pendrive (el del 28/11 sirve).
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
