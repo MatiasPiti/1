@@ -5,6 +5,9 @@ REM stock) + la API del celular (opcional). 11 carpetas en dist\ en total.
 REM La API del celular (ApiCelular) va AL FINAL y es opcional: si no compila
 REM o no pasa su autoprueba se avisa y lo demas queda igual (no se lleva al
 REM local, nada mas).
+REM Las otras 10 NO son opcionales: si alguna no compila, el script sigue
+REM con las demas, pero al final avisa cuales fallaron y termina con error
+REM (exit /b 1), sin el "Listo". Siempre muestra la fecha de cada .exe.
 REM Ejecutar desde la raiz del repo: build\build_all.bat
 REM Requiere: pip install -r requirements.txt
 REM Genera cada app en --onedir (carpeta con .exe + dependencias), que es
@@ -23,27 +26,44 @@ REM que evita abrir la misma app dos veces). Se declara a mano para que no
 REM quede afuera del .exe por un descuido del analisis automatico.
 set UNICA=--hidden-import pos_core.instancia_unica
 
+REM FALLARON junta las apps 1 a 10 que NO compilaron. Cuando PyInstaller no
+REM puede compilar una (lo mas comun: su .exe de dist\ quedo abierto y da
+REM PermissionError), en dist\ queda la version ANTERIOR y nada lo delata:
+REM el script seguia como si nada. Asi el 1/12/2026 el local y la laptop de
+REM Leo recibieron los programas del 28/11, los mismos que ya tenian (la
+REM copia al pendrive dijo 8 OK y el Actualizador corrio sin quejarse).
+REM Se vacia aca porque sin "setlocal" la variable sobrevive al script: correr
+REM el build dos veces en la misma ventana de cmd arrastraria la lista vieja.
+REM Cada "if errorlevel 1 set" va suelto, nunca adentro de un bloque ( ):
+REM adentro de un bloque %FALLARON% se expande una sola vez, al leer el
+REM bloque entero, y se perderian las apps anotadas antes.
+set "FALLARON="
+
 echo.
 echo === 1/11 Otter Caja ===
 %PYI% %DATA% %ICON% --name MaestroCaja --paths . ^
     %UNICA% apps\master_caja\main.py
+if errorlevel 1 set "FALLARON=%FALLARON% MaestroCaja"
 
 echo.
 echo === 2/11 Otter Dueno ===
 %PYI% %DATA% %ICON% --name MaestroDueno --paths . ^
     --hidden-import matplotlib.backends.backend_tkagg ^
     %UNICA% apps\master_dueno\main.py
+if errorlevel 1 set "FALLARON=%FALLARON% MaestroDueno"
 
 echo.
 echo === 3/11 USB Caja (emergencia) ===
 %PYI% %DATA% %ICON% --name USB_Caja --paths . ^
     %UNICA% apps\usb_caja\main.py
+if errorlevel 1 set "FALLARON=%FALLARON% USB_Caja"
 
 echo.
 echo === 4/11 USB Dueno (emergencia) ===
 %PYI% %DATA% %ICON% --name USB_Dueno --paths . ^
     --hidden-import matplotlib.backends.backend_tkagg ^
     %UNICA% apps\usb_dueno\main.py
+if errorlevel 1 set "FALLARON=%FALLARON% USB_Dueno"
 
 echo.
 echo === 5/11 USB Mantenimiento (Desarrollador) ===
@@ -53,12 +73,14 @@ REM que en el Actualizador.
 %PYI% %DATA% %ICON% --name USB_Mantenimiento --paths . ^
     --hidden-import pos_core.servicio_windows --hidden-import win32service ^
     apps\usb_dev\mantenimiento.py
+if errorlevel 1 set "FALLARON=%FALLARON% USB_Mantenimiento"
 
 echo.
 echo === 6/11 Otter Dueno Remoto (otra PC, vía Tailscale) ===
 %PYI% %DATA% %ICON% --name DuenoRemoto --paths . ^
     --hidden-import matplotlib.backends.backend_tkagg ^
     apps\dueno_remoto\main.py
+if errorlevel 1 set "FALLARON=%FALLARON% DuenoRemoto"
 
 echo.
 echo === 7/11 Instalador ===
@@ -75,6 +97,7 @@ REM la API del celular.
     --hidden-import pos_core.servicio_windows --hidden-import win32service ^
     --hidden-import apps.actualizador.main ^
     apps\instalador\main.py
+if errorlevel 1 set "FALLARON=%FALLARON% OtterInstalador"
 
 echo.
 echo === 8/11 Actualizador ===
@@ -93,6 +116,7 @@ REM (el acceso directo "Otter - PIN del celular"), todos adentro de funciones.
     --hidden-import pos_core.servicio_windows --hidden-import pos_core.instancia_unica ^
     --hidden-import pos_core.config --hidden-import win32service --hidden-import win32com.client ^
     apps\actualizador\main.py
+if errorlevel 1 set "FALLARON=%FALLARON% OtterActualizador"
 
 echo.
 echo === 9/11 Blindaje de la PC del local ===
@@ -104,6 +128,7 @@ REM de tres meses una mitad este arreglada y la otra no.
 %PYI% %DATA% %ICON% --name OtterBlindaje --paths . ^
     --add-data "scripts;scripts" ^
     apps\blindaje\main.py
+if errorlevel 1 set "FALLARON=%FALLARON% OtterBlindaje"
 
 echo.
 echo === 10/11 Servicio oculto de stock (Windows Service) ===
@@ -140,6 +165,7 @@ python -m PyInstaller --noconfirm --clean --onedir %DATA% %ICON% ^
     --hidden-import pos_core.actualizacion_precios ^
     --hidden-import pos_core.depositos ^
     services\stock_windows_service.py
+if errorlevel 1 set "FALLARON=%FALLARON% StockService"
 
 echo.
 echo === 11/11 API del celular (servicio, OPCIONAL) ===
@@ -149,6 +175,7 @@ REM --hidden-import que falte ANTES de llegar al local. Si falla, ApiCelular
 REM NO se lleva al local; lo demas sigue.
 REM CELULAR_OK decide mas abajo si va al espejo del USB de Mantenimiento: un
 REM ApiCelular que no paso la autoprueba no puede terminar "reparando" una PC.
+REM Por ser opcional, su falla NO se anota en FALLARON: tiene este aviso propio.
 set "CELULAR_OK=0"
 call build\compilar_api_celular.bat
 if errorlevel 1 (
@@ -191,6 +218,36 @@ for %%A in (MaestroCaja MaestroDueno USB_Caja USB_Dueno StockService OtterBlinda
 )
 
 echo.
+echo === Fecha de cada .exe de dist\: los recien compilados son de hoy ===
+REM Siempre, haya fallado algo o no: es lo que el 1/12 nadie llego a mirar.
+REM Van del mas viejo al mas nuevo, asi que un programa que no se compilo hoy
+REM queda arriba de todo con su fecha vieja. Si falta una fila, esa app no
+REM esta en dist\.
+powershell -NoProfile -Command "Get-ChildItem dist\*\*.exe | Sort-Object LastWriteTime | Format-Table LastWriteTime, Name -AutoSize"
+
+REM Si alguna de las apps 1 a 10 no compilo, aviso bien grande y salida con
+REM error, sin el "Listo" de abajo: en dist\ quedo la version anterior de esa
+REM app, y llevar dist\ al pendrive repetiria lo del 1/12. ApiCelular no
+REM cuenta aca: es opcional y ya dio su propio aviso, mas arriba.
+REM Aca %FALLARON% SI puede ir adentro del bloque: se lee recien ahora, con
+REM todas las compilaciones terminadas, y adentro nadie lo cambia.
+REM Ningun echo del bloque puede llevar parentesis: el primer ")" lo cerraria.
+if defined FALLARON (
+    echo.
+    echo ##########################################################################
+    echo #
+    echo #  ATENCION: NO compilaron:%FALLARON%
+    echo #  En dist\ quedo la version anterior: NO copies nada al pendrive.
+    echo #
+    echo #  El error de cada una esta mas arriba, debajo de su "=== N/11".
+    echo #  Si dice PermissionError, un .exe de dist\ estaba abierto: cerralo
+    echo #  y volve a correr build\build_all.bat entero.
+    echo #
+    echo ##########################################################################
+    exit /b 1
+)
+
+echo.
 echo Listo. Los ejecutables quedan en dist\NombreApp\NombreApp.exe
 echo Copia cada carpeta dist\MaestroCaja, dist\MaestroDueno, etc. a su
 echo destino final (disco de la PC fija o raiz del USB correspondiente).
@@ -203,3 +260,7 @@ echo la API del celular: llevalo solo si arriba dijo "ApiCelular: autoprueba OK"
 echo dist\DuenoRemoto se instala en la PC del dueño, en otra ubicación,
 echo conectada a la PC del local por Tailscale (ver README, seccion de
 echo Dueño Remoto, para habilitar [remoto] en el config.ini del Maestro).
+
+REM Sale con 0 a proposito: el resultado lo decide FALLARON, no el codigo que
+REM dejo lo ultimo que corrio (el powershell de las fechas).
+exit /b 0

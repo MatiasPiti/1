@@ -1842,6 +1842,60 @@ if not [f for f in fallos if ".bat" in f or "requirements" in f or "importa" in 
     ok("build: compilar_api_celular.bat con consola, hidden-imports y autoprueba; build_all lo llama, "
        "lo copia al espejo y lo limpia; versiones fijas; la caja no importa la API")
 
+# Una app que no compila deja en dist\ su versión ANTERIOR, y nada lo delata: el 1/12/2026 el
+# local y la laptop de Leo recibieron los programas del 28/11 y la copia al pendrive dijo 8 OK.
+# Cada compilación anota su falla en FALLARON, en la línea siguiente y suelta (adentro de un
+# bloque ( ) %FALLARON% se expande una sola vez y se perderían las anteriores), y al final se
+# avisa y se sale con error. Lo que más fácil lo rompe: sumar una app nueva sin su línea.
+antes = len(fallos)
+lineas = [linea.rstrip() for linea in todo.splitlines()]
+# Los REM pueden nombrar cualquier cosa (y explican el porqué): se mira solo lo que se ejecuta.
+comandos_build = [(n, linea) for n, linea in enumerate(lineas)
+                  if not linea.lstrip().upper().startswith("REM")]
+
+
+def linea_de(texto):
+    """Número de la primera línea que se ejecuta y tiene `texto`, o -1."""
+    return next((n for n, linea in comandos_build if texto in linea), -1)
+
+
+nombres = [m.group(1) for _, linea in comandos_build for m in re.finditer(r"--name (\S+)", linea)]
+if len(nombres) < 10:
+    fallos.append(f"build_all.bat: esperaba 10 apps con --name y encontré {len(nombres)}")
+if not 0 <= linea_de('set "FALLARON="') < linea_de("--name "):
+    fallos.append('build_all.bat no vacía FALLARON antes de compilar: dos builds seguidos en la misma '
+                  'consola arrastrarían la lista vieja')
+for nombre in nombres:
+    i = linea_de(f"--name {nombre} ")
+    while i < len(lineas) - 1 and lineas[i].endswith("^"):   # el comando sigue en la línea de abajo
+        i += 1
+    anotar = f'if errorlevel 1 set "FALLARON=%FALLARON% {nombre}"'
+    if i + 1 >= len(lineas) or lineas[i + 1] != anotar:
+        fallos.append(f"build_all.bat: si {nombre} no compila nadie se entera; falta, justo después de "
+                      f"su comando y sin sangría (fuera de un bloque): {anotar}")
+if "ApiCelular" in nombres or any("FALLARON=" in linea and "ApiCelular" in linea
+                                  for _, linea in comandos_build):
+    fallos.append("build_all.bat: ApiCelular es opcional, su falla no va en FALLARON (tiene su aviso)")
+aviso = linea_de("if defined FALLARON (")
+if aviso < 0 or ")" not in lineas[aviso:]:
+    fallos.append("build_all.bat no avisa al final si alguna app no compiló")
+else:
+    bloque = lineas[aviso + 1:lineas.index(")", aviso)]
+    if "exit /b 1" not in [linea.strip() for linea in bloque]:
+        fallos.append("build_all.bat avisa que una app no compiló pero no sale con error (exit /b 1)")
+    if not any("ATENCION" in linea and "%FALLARON%" in linea for linea in bloque):
+        fallos.append("build_all.bat: el aviso final no dice cuáles apps no compilaron")
+    if any("(" in linea or ")" in linea for linea in bloque):
+        fallos.append("build_all.bat: un paréntesis en un echo del aviso cierra el bloque antes de tiempo")
+    if not 0 <= linea_de("Get-ChildItem dist\\*\\*.exe") < aviso:
+        fallos.append("build_all.bat no muestra la fecha de cada .exe antes del aviso (tiene que salir "
+                      "siempre, también cuando algo falló)")
+    if 0 <= linea_de("echo Listo.") < aviso:
+        fallos.append("build_all.bat dice 'Listo' antes de mirar si alguna app no compiló")
+if len(fallos) == antes:
+    ok(f"build: las {len(nombres)} apps de build_all.bat anotan si no compilaron; al final la fecha de "
+       f"cada .exe, y si alguna falló, aviso y exit /b 1 sin 'Listo' (ApiCelular aparte)")
+
 
 print()
 if fallos:

@@ -88,13 +88,26 @@ PASO 2 - Compilar
 
     build\build_all.bat
 
-  Esta vez "ApiCelular: autoprueba OK" al final es
-  OBLIGATORIO: la app del deposito habla con ApiCelular. Si
-  dice "ATENCION: ApiCelular NO compilo", frena y manda lo
-  que dice. Despues confirma que las 11 apps tienen fecha de
-  hoy:
+  Esta vez "ApiCelular: autoprueba OK" es OBLIGATORIO: la app
+  del deposito habla con ApiCelular. Si dice "ATENCION:
+  ApiCelular NO compilo", frena y manda lo que dice.
 
-    dir dist\*\*.exe | Sort-Object LastWriteTime | Select-Object LastWriteTime, Name
+  Al terminar, el build ya muestra la fecha de cada .exe de
+  dist\: las 11 tienen que ser de hoy. Si compilaron todas,
+  sigue con el "Listo" de siempre.
+
+  SI EN CAMBIO TERMINA CON UN CARTEL DE ##### QUE DICE
+  "ATENCION: NO compilaron: ..." (y sin el "Listo"):
+  - NO copies nada al pendrive: en dist\ quedo la version
+    anterior de esas apps. Es lo que paso el 1/12.
+  - Subi en la consola hasta el "=== N/11" de cada una que
+    nombra: su error es lo ultimo que escribio antes del
+    "===" siguiente.
+  - Si dice PermissionError, un .exe de dist\ quedo abierto:
+    cerralo (si no lo encontras, desde el Administrador de
+    tareas) y volve a correr build\build_all.bat entero.
+  - Si dice otra cosa, o vuelve a fallar, frena y manda ese
+    error.
 
 
 PASO 3 - Copiar al pendrive
@@ -115,10 +128,9 @@ PASO 3 - Copiar al pendrive
 
   Tienen que salir las 8 en OK, cada una con la fecha de hoy.
   "NO ES DE HOY" quiere decir que ese programa no se compilo
-  (o fallo) en el paso 2: build_all.bat no frena si una app
-  no compila y en dist\ queda la version anterior. El 1/12
-  salieron las 8 en OK y el local y la laptop quedaron con
-  la version de antes.
+  (o fallo) en el paso 2: en dist\ queda la version anterior.
+  El 1/12 salieron las 8 en OK y el local y la laptop
+  quedaron con la version de antes.
 
 
 PASO 4 - La firma de los APK (una sola vez; muy recomendado)
