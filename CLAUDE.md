@@ -337,6 +337,21 @@ nuevo — documentados para no perder tiempo re-descubriéndolos:
 - **PyInstaller puede fallar con `PermissionError` al recompilar un ejecutable que sigue corriendo**
   (o cuyo `.exe` quedó bloqueado por un proceso colgado/servicio activo). Antes de recompilar:
   cerrar la app y, si es un servicio, pararlo (`Get-Service` / `Start-Service` / `sc.exe`).
+- **`build_all.bat` no decía nada cuando una app no compilaba** (arreglado el 2/12/2026). PyInstaller
+  deja en `dist\<App>\` la versión ANTERIOR (lo más común, por el `PermissionError` de arriba) y el
+  script seguía hasta el "Listo": solo miraba el resultado de ApiCelular. Así el 1/12 el local y la
+  laptop de Leo recibieron los programas del 28/11 (ver "El 1/12 NO llegó" en los pendientes).
+  Ahora cada una de las apps 1 a 10 anota su falla en `FALLARON`, y al final el build muestra
+  **siempre** la fecha de cada `.exe` de `dist\` y, si alguna falló, un cartel `ATENCION: NO
+  compilaron: ...` y `exit /b 1`, sin el "Listo" (qué hacer: paso 2 de
+  `scripts/desplegar_depositos_PASOS.txt`). ApiCelular sigue opcional, con su aviso propio. Lo cuida
+  `tests/test_despliegue_celular.py` (sección Build). Tres cosas del `.bat` para no romperlo: el
+  `set` de cada app va suelto, fuera de bloques `( )` (adentro, `%FALLARON%` se expande una sola vez
+  al leer el bloque entero); ningún `echo` del bloque del cartel puede llevar paréntesis (el primer
+  `)` lo cierra); y `if errorlevel 1` no ve un código de salida **negativo** (un `python.exe` que se
+  cae con 0xC0000005): ese caso lo delata solo la tabla de fechas. **Probado bajo wine, todavía no
+  en Windows** (ver "Cómo probar"); la prueba barata en la laptop: dejar abierto
+  `dist\MaestroCaja\MaestroCaja.exe`, correr el build y ver que el cartel nombre a MaestroCaja.
 - **Copiar `dist\` entera a un pendrive con `Copy-Item` tarda más de una hora.** Son decenas de
   miles de archivos chicos (10 apps en `--onedir`) y `Copy-Item` los manda de a uno, sin mostrar
   progreso: en el local se perdió una hora mirando una consola quieta. Dos cosas: **el Actualizador
@@ -1435,7 +1450,7 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       la anterior en `dist`). **Confirmado:** en el pendrive estaban los `.exe` del 28/11 (19:34 a 20:48)
       y la Caja del 29/11 (la del atajo), o sea lo mismo que ya tenían el local y la laptop: el 1/12 no
       se compiló nada. Rehacer 2, 3, 7 y 13; el bloque de copia del paso 3 ahora no copia un programa
-      que no sea de hoy.
+      que no sea de hoy, y desde el 2/12 el build mismo avisa al final si alguna app no compiló.
       **1/12 a la noche: la Caja nueva quedó en el local por el atajo** (el primer intento tampoco
       llevó nada: el pendrive seguía con la Caja del 29/11 y en el local no se tocó nada). Matías:
       "Ahora sí". El resto del local sigue en el 28/11. **La laptop NO va antes que el servicio del
@@ -1776,6 +1791,16 @@ git config --global --add safe.directory /tmp/flutter
 for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter pub get && flutter analyze); done
 (cd apps/movil_dueno && flutter test) && (cd apps/movil_deposito && flutter test)
 ```
+
+**Un `.bat` también se puede correr acá, bajo wine** (así se probó el aviso de `build_all.bat` el
+2/12/2026): `apt-get install wine64 gcc-mingw-w64-x86-64` y `mkdir -p /run/user/0` (sin esa carpeta
+wine se cae al arrancar con "double free or corruption"). En lugar de PyInstaller va un `python.exe`
+falso compilado con mingw, que crea `dist\<App>\<App>.exe` o falla con el `--name` que se le pida (un
+`python.bat` no sirve: llamado sin `call` no vuelve al `build_all.bat`). El cmd de wine **no** es el
+de Windows: sirve para la lógica (bloques, `errorlevel`, `%VARIABLE%`, código de salida), no
+reemplaza correrlo en Windows. No tiene `powershell`, y da "Syntax error" en la línea del espejo de
+ApiCelular, también con el `.bat` de antes: toma el `/I` del `xcopy` adentro de un `if` anidado como
+el `/I` del `if` (en Windows ese `/I` solo cuenta pegado al `if`).
 
 ## Cómo trabajar en este repo
 
