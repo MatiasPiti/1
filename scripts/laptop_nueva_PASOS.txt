@@ -1,22 +1,31 @@
 ===========================================================
  LAPTOP NUEVA CON LINUX - CachyOS (3/12/2026)
- lo que hacia la laptop con Windows, ahora desde Linux
+ tu herramienta de trabajo: todo lo de Otter sale de aca
 ===========================================================
+
+Esta laptop es la unica que se usa para Otter. La vieja
+(Windows) queda afuera, tambien como respaldo: el paso 7 la
+saca de Tailscale. No hay nada que pasar de una a otra: el
+codigo esta en GitHub, las listas de precios y los .DBF se
+sacan del local cada vez, el SSH del local entra con
+contrasena, y la clave de firma de los APK todavia no existe
+(GitHub no tiene ninguna cargada; se crea en esta laptop).
 
 En Linux no se compilan los .exe: PyInstaller solo arma
 programas para el sistema donde corre. Desde el 3/12/2026 los
 compila GitHub, en un Windows de verdad: cada vez que llega a
 main algo de lo que se compila, corre las pruebas en Linux y
-en Windows y, SOLO si pasan todas, compila las 11 apps (tarda
-alrededor de una hora). Antes las pruebas las corrias vos
-antes de compilar; ahora no se pueden saltear.
+en Windows y, SOLO si pasan todas, compila las 11 apps (unos
+15 minutos en total). Antes las pruebas las corrias vos antes
+de compilar; ahora no se pueden saltear.
 
 Esta laptop hace el resto:
   - bajar ese build y pasarlo al pendrive (un comando),
-  - git (los tags que publican los APK),
+  - guardar lo que anda en el local, para volver a eso si un
+    build nuevo fallara alla (paso 5),
+  - git, y la clave de firma de los APK,
   - Tailscale y el SSH del soporte remoto,
-  - el Excel de la lista de precios,
-  - guardar la clave de firma de los APK, si existe.
+  - el Excel de la lista de precios.
 
 La consola de CachyOS es fish. Los comandos de esta guia
 andan tal cual: pegalos de a una linea. Los bloques de
@@ -26,35 +35,7 @@ del local y la de Leo), y ahi siguen igual.
 Unos 20 minutos.
 
 
-PASO 1 - En la laptop VIEJA (Windows), antes que nada
-  Dos cosas que no estan en GitHub. En PowerShell:
-
-    cd "C:\Users\Usuario\Desktop\proyecto para el leo\Otter_final\SistemaDual-src"; git status --short --untracked-files=no; git log --oneline origin/main..HEAD
-
-  git no tiene que mostrar nada. Si muestra archivos o
-  commits, frena y manda eso: es trabajo que no esta en
-  GitHub y se perderia.
-
-  La clave de firma de los APK, si existe (solo si hiciste el
-  paso 4 de desplegar_depositos_PASOS.txt; el comando lo
-  dice). Mira que letra agarro el pendrive:
-
-    Get-Volume | Where-Object DriveLetter | Select-Object DriveLetter, FileSystemLabel
-
-  y pone esa letra en vez de E:
-
-    $u = "E:"; if (Test-Path "$HOME\Documents\firma-otter\panel-dueno.jks") { Copy-Item "$HOME\Documents\firma-otter\panel-dueno.jks" "$u\"; Write-Host "Clave copiada al pendrive: pasala en el paso 4" -ForegroundColor Yellow } else { Write-Host "No hay clave de firma: nada que pasar" -ForegroundColor Green }
-
-  Nada mas: venv\ y dist\ ya no hacen falta, las listas de
-  precios y los .DBF se sacan del local cada vez, y el SSH del
-  local entra con contrasena, sin nada guardado en la laptop.
-
-  NO BORRES la vieja todavia: hasta que el primer build de
-  GitHub este andando en el local, es la que puede compilar
-  como siempre si algo del build nuevo fallara (paso 8).
-
-
-PASO 2 - En la laptop NUEVA: los programas
+PASO 1 - Los programas
 
     sudo pacman -Syu --needed git github-cli rsync tailscale openssh python
 
@@ -64,7 +45,7 @@ PASO 2 - En la laptop NUEVA: los programas
     sudo systemctl enable --now tailscaled
 
 
-PASO 3 - GitHub y el codigo
+PASO 2 - GitHub y el codigo
 
     gh auth login
 
@@ -86,24 +67,7 @@ PASO 3 - GitHub y el codigo
   abre un editor (lo del Vim de la laptop vieja).
 
 
-PASO 4 - La clave de firma (solo si el paso 1 la copio)
-  Enchufa el pendrive y abrilo una vez en el administrador de
-  archivos: asi Linux lo monta. Su nombre sale con:
-
-    ls /run/media/$USER
-
-  Pone ese nombre en vez de NOMBRE (si tiene espacios, la
-  ruta del pendrive entre comillas):
-
-    mkdir -p ~/firma-otter; mv /run/media/$USER/NOMBRE/panel-dueno.jks ~/firma-otter/; chmod 600 ~/firma-otter/panel-dueno.jks; ls -l ~/firma-otter
-
-  Tiene que aparecer panel-dueno.jks, y ya no esta en el
-  pendrive (ese pendrive despues va al local). Queda fuera de
-  la carpeta del repo, que es publico. Expulsa el pendrive
-  desde el administrador de archivos antes de sacarlo.
-
-
-PASO 5 - Tailscale y el soporte remoto
+PASO 3 - Tailscale y el soporte remoto
 
     sudo tailscale up
 
@@ -124,7 +88,7 @@ PASO 5 - Tailscale y el soporte remoto
   Despues pide la contrasena de otter_soporte. Si entra, exit.
 
 
-PASO 6 - El Python de la lista de precios (una vez)
+PASO 4 - El Python de la lista de precios (una vez)
   Para el Excel de los .DBF del sistema viejo (paso 8 de
   desplegar_auditoria_PASOS.txt). Las pruebas y el build ya no
   necesitan nada mas en esta laptop.
@@ -132,17 +96,47 @@ PASO 6 - El Python de la lista de precios (una vez)
     python -m venv ~/otter-lista; ~/otter-lista/bin/pip install dbfread openpyxl
 
 
-PASO 7 - Ya esta
+PASO 5 - La vuelta atras (lo hace el paso 3 de la guia de los depositos)
+  El Actualizador borra la version anterior cuando termina
+  bien: si un build nuevo fallara en el local, no queda nada
+  alla para volver. Por eso, ANTES de copiarle al pendrive el
+  primer build de GitHub, se guarda en esta laptop lo que tiene
+  (lo que anda hoy en el local). Con ese pendrive enchufado:
+
+    cd ~/SistemaDual-src; scripts/pasar_build_al_pendrive.sh --guardar
+
+  Queda en ~/otter_builds/guardado, con la fecha de cada .exe.
+  Si el build nuevo fallara en el local, con el mismo pendrive:
+
+    scripts/pasar_build_al_pendrive.sh --build ~/otter_builds/guardado
+
+  y el Actualizador otra vez, como siempre. Por eso conviene
+  llevar la laptop al local: se vuelve atras ahi mismo.
+
+  Lo guardado no lo pisa nadie: un segundo --guardar frena (si
+  no, con el pendrive ya actualizado, se llevaria la vuelta
+  atras), y bajar builds nuevos no lo borra. Cuando un build
+  nuevo ya anduvo unos dias en el local, ese pasa a ser la
+  vuelta atras de la proxima vez: ANTES de copiar el
+  siguiente, con el pendrive de esa vez,
+
+    rm -r ~/otter_builds/guardado
+
+  y --guardar de nuevo.
+
+
+PASO 6 - Ya esta
   Lo que sigue: desplegar_depositos_PASOS.txt desde el paso 1.
-  En el paso 3, con el pendrive enchufado:
+  En el paso 3, con el pendrive enchufado, primero --guardar
+  (paso 5 de aca) y despues:
 
     cd ~/SistemaDual-src; scripts/pasar_build_al_pendrive.sh
 
-  La primera vez baja el build de GitHub (unos 500 MB) y lo
-  guarda en ~/otter_builds para el proximo pendrive.
+  La primera vez baja el build de GitHub (unos 750 MB) y lo
+  deja en ~/otter_builds para el proximo pendrive.
 
 
-PASO 8 - La laptop VIEJA, cuando el build de GitHub ya anda en el local
+PASO 7 - La laptop VIEJA: afuera
   - login.tailscale.com -> Machines -> la vieja -> los tres
     puntos -> Remove. Tu cuenta de Tailscale es la llave de la
     red del local: una laptop que no usas no tiene que tenerla.
@@ -176,6 +170,12 @@ Lo que en una guia es "en tu laptop":
       scripts/pasar_build_al_pendrive.sh --emergencia USB_Caja
       scripts/pasar_build_al_pendrive.sh --emergencia USB_Dueno
 
+  Volver a la version de antes (en Windows no habia; paso 5)
+      Antes de copiar un build nuevo:
+      scripts/pasar_build_al_pendrive.sh --guardar
+      Si el build nuevo falla en el local:
+      scripts/pasar_build_al_pendrive.sh --build ~/otter_builds/guardado
+
   Get-Volume (que letra agarro el pendrive)
       ls /run/media/$USER
 
@@ -186,14 +186,17 @@ El script se corre desde ~/SistemaDual-src, con un solo
 pendrive enchufado (si hay dos, dice cuales y frena). Lo que
 dice FRENADO no toco el pendrive; lo que dice FALLO, ese
 pendrive no se usa hasta volver a correrlo. Al final lo
-expulsa solo: recien ahi se saca.
+expulsa solo: recien ahi se saca. Todas sus opciones:
+
+    scripts/pasar_build_al_pendrive.sh --help
 
 Lo que es "en la PC del local" o "en la laptop de Leo" no
 cambia: son Windows, con PowerShell, como siempre. Lo unico
 que esta laptop no puede es ABRIR un .exe (un pendrive de
-emergencia, el ensayo de ApiCelular): eso, en la PC del local.
+emergencia): eso, en la PC del local.
 
-Si alguna vez hay que compilar en un Windows (GitHub caido,
-o la laptop vieja como respaldo): build\build_all.bat sigue
-andando igual, con Python 3.12 de 64 bits en venv\ (frena
-solo si no lo tiene) y las pruebas antes, como siempre.
+Si GitHub no compila (esta caido, o el build sale en rojo), el
+script frena sin tocar el pendrive y el local sigue con lo que
+tiene: se espera, o se le avisa a Claude si el build fallo.
+Cambiar una guia .txt no hace esperar otro build: sirve el del
+ultimo codigo.

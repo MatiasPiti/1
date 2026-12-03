@@ -54,16 +54,21 @@ PASO 1 - Traer el codigo
 
 PASO 2 - El build: lo hace GitHub
   Solo, en un Windows de verdad, despues de que pasan las
-  pruebas en Linux y en Windows (alrededor de una hora desde
-  que el codigo llega a main). Se ve en
+  pruebas en Linux y en Windows (unos 15 minutos desde que
+  el codigo llega a main). Se ve en
   github.com/MatiasPiti/1/actions: "Los .exe para el local
   (Windows)" en verde. El paso 3 lo controla solo.
 
 
 PASO 3 - Copiar al pendrive principal
   Un solo pendrive enchufado, abierto una vez en el
-  administrador de archivos (asi Linux lo monta). Desde la
-  carpeta del repo:
+  administrador de archivos (asi Linux lo monta). Si nunca
+  guardaste la vuelta atras (laptop_nueva_PASOS.txt, paso 5),
+  antes que nada, con el pendrive de la ultima actualizacion:
+
+    cd ~/SistemaDual-src; scripts/pasar_build_al_pendrive.sh --guardar
+
+  Despues, desde la carpeta del repo:
 
     scripts/pasar_build_al_pendrive.sh
 

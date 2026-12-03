@@ -6,14 +6,16 @@ los copia al pendrive que va al local. Una equivocación acá es un programa rot
 caja, o la base de un pendrive de emergencia borrada. Se prueba de verdad, con git, rsync y un
 gh de mentira:
 
-- toma el build del código de hoy aunque después haya commits de solo documentos, y frena si el
-  código cambió y su build todavía no está, falló o venció;
+- toma el build del código de hoy aunque después haya commits de solo documentos o guías .txt, y
+  frena si el código cambió y su build todavía no está, falló o venció;
 - frena SIN TOCAR el pendrive si el BUILD.txt no es de ese commit o si falta un .exe;
 - espeja cada carpeta (lo viejo de adentro se borra) y no toca nada más de la raíz;
 - una copia cortada no deja una app a medias con su nombre de siempre, y la siguiente la termina;
 - el pendrive de emergencia: solo el .exe y _internal; la base, el config.ini y lo exportado
   quedan como estaban;
 - reusa lo ya bajado y borra los builds viejos;
+- la vuelta atrás sin otra computadora: --guardar copia a la laptop lo que tiene el pendrive (sin
+  tocarlo, y sin pisar nunca uno ya guardado) y --build lo vuelve a poner, sin preguntarle a GitHub;
 - solo la raíz de un pendrive (no cualquier carpeta) y, si hay uno solo enchufado, lo encuentra;
 - la lista de lo que entra en el build es la misma en el script y en el workflow, y el job compila
   las 11 apps, solo de main y después de las pruebas.
@@ -22,6 +24,7 @@ El script es para la laptop Linux: en Windows se revisa solo lo estático.
 """
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -62,11 +65,21 @@ print("=== El job de GitHub y el script ===")
 workflow = leer(WORKFLOW)
 script = leer(SCRIPT)
 
-m = re.search(r"\n  push:\n(?:.*\n)*?    paths:\n((?:      - .*\n)+)", workflow)
-rutas_workflow = sorted(re.findall(r'- "([^"]+)"', m.group(1))) if m else []
-rutas_workflow = sorted(r[:-3] if r.endswith("/**") else r for r in rutas_workflow)
-m = re.search(r"^RUTAS_BUILD=\(([^)]*)\)", script, re.MULTILINE)
-rutas_script = sorted(m.group(1).split()) if m else []
+m = re.search(r"\n  push:\n(?:.*\n)*?    paths:\n((?:      (?:- |#).*\n)+)", workflow)
+rutas_workflow = re.findall(r'^      - "([^"]+)"', m.group(1), re.MULTILINE) if m else []
+
+
+def como_pathspec(ruta):
+    """El filtro de GitHub escrito como lo entiende git diff: "x/**" es "x", y "!x/**.txt" es
+    ":(exclude)x/*.txt" (en git, sin la magia glob, el * también cruza carpetas)."""
+    if ruta.startswith("!"):
+        return ":(exclude)" + ruta[1:].replace("**", "*")
+    return ruta[:-3] if ruta.endswith("/**") else ruta
+
+
+rutas_workflow = sorted(como_pathspec(r) for r in rutas_workflow)
+m = re.search(r"^RUTAS_BUILD=\((.*)\)\s*$", script, re.MULTILINE)
+rutas_script = sorted(shlex.split(m.group(1))) if m else []
 esperar(rutas_workflow and rutas_workflow == rutas_script,
         f"el script decide qué entra en el build con {rutas_script} y el workflow se dispara con "
         f"{rutas_workflow}: tienen que ser lo mismo, o el script toma un build de otro código")
@@ -267,8 +280,9 @@ git("checkout", "-q", "-b", "main")
 os.makedirs(os.path.join(REPO, "scripts"))
 shutil.copy(SCRIPT, os.path.join(REPO, "scripts", "pasar_build_al_pendrive.sh"))
 c1 = commit({"apps/caja.py": "v1", "CLAUDE.md": "memoria 1"}, "código 1")
-# Un commit de solo documentos: no dispara build, y el de c1 sigue siendo el del código de hoy.
-c2 = commit({"CLAUDE.md": "memoria 2"}, "solo memoria")
+# Un commit de solo documentos y una guía de pasos: no dispara build, y el de c1 sigue siendo el del
+# código de hoy (las guías .txt de scripts/ viajan dentro de OtterBlindaje, pero no cambian nada).
+c2 = commit({"CLAUDE.md": "memoria 2", "scripts/desplegar_PASOS.txt": "guia 2"}, "solo memoria y una guia")
 corridas((c1, "completed", "success"))
 artefacto(c1)
 
@@ -406,6 +420,77 @@ esperar(codigo != 0 and "OTRO" in salida and not os.path.exists(os.path.join(MED
 if not fallos:
     ok("solo la raíz de un pendrive; con uno solo enchufado lo encuentra, con dos pregunta")
 
+# ---------------------------------------------------------------- guardar y volver atrás
+print("\n=== Guardar lo del pendrive y volver a eso ===")
+GUARDADO = os.path.join(CACHE, "guardado")
+VIEJO = {f"{app}/{app}.exe": f"{app} que anda en el local" for app in ACTUALIZADOR}
+VIEJO.update({f"{app}/_internal/base_library.zip": f"base vieja de {app}" for app in ACTUALIZADOR})
+
+
+def llamadas_gh():
+    ruta = os.path.join(GH, "llamadas.log")
+    return leer(ruta) if os.path.exists(ruta) else ""
+
+
+# Si al pendrive le falta una app, no se guarda nada (la vuelta atrás tiene que estar entera).
+PEN_FALTA = pendrive("pen_falta", {r: v for r, v in VIEJO.items() if not r.startswith("ApiCelular/")})
+codigo, salida = correr("--guardar", "--pendrive", PEN_FALTA)
+esperar(codigo != 0 and "ApiCelular" in salida and not os.path.exists(GUARDADO)
+        and not os.path.exists(GUARDADO + ".copiando"),
+        f"--guardar con una app que falta tenía que frenar sin guardar nada ({codigo}):\n{salida}")
+
+PEN_G = pendrive("pen_guardar", dict(VIEJO, **{"database/stock.db": "BASE REAL", "config.ini": "[remoto]\n"}))
+antes = foto(PEN_G)
+gh_antes = llamadas_gh()
+codigo, salida = correr("--guardar", "--pendrive", PEN_G)
+guardado = foto(GUARDADO)
+if esperar(codigo == 0, f"--guardar no terminó bien ({codigo}):\n{salida}"):
+    esperar(foto(PEN_G) == antes, "--guardar tocó el pendrive")
+    for ruta, texto in VIEJO.items():
+        esperar(guardado.get(ruta) == texto.encode(), f"--guardar no guardó {ruta}")
+    esperar(not [r for r in guardado if r.startswith("database") or r == "config.ini"],
+            "--guardar se llevó la base o el config.ini del pendrive")
+    esperar("GUARDADO.txt" in guardado and "--build" in salida,
+            f"no dejó GUARDADO.txt o no dijo cómo volver:\n{salida}")
+    esperar(llamadas_gh() == gh_antes, "--guardar le preguntó algo a GitHub")
+
+# El build nuevo al pendrive (y la limpieza de builds viejos) no toca lo guardado; un segundo
+# --guardar, con el pendrive ya actualizado, se llevaría la vuelta atrás: tiene que frenar.
+codigo, salida = correr("--pendrive", PEN_G, "--no-expulsar")
+esperar(codigo == 0 and foto(PEN_G).get("MaestroCaja/MaestroCaja.exe") == f"MaestroCaja del build {c1[:7]}".encode(),
+        f"no copió el build nuevo sobre el pendrive guardado ({codigo}):\n{salida}")
+esperar(foto(GUARDADO) == guardado, "copiar el build de GitHub (que borra los builds viejos) tocó lo guardado")
+codigo, salida = correr("--guardar", "--pendrive", PEN_G)
+esperar(codigo != 0 and foto(GUARDADO) == guardado and "ya hay un build guardado" in salida,
+        f"un segundo --guardar tenía que frenar sin pisar lo guardado ({codigo}):\n{salida}")
+
+# La vuelta atrás: --build pone lo guardado en el pendrive, sin preguntarle nada a GitHub.
+gh_antes = llamadas_gh()
+codigo, salida = correr("--build", GUARDADO, "--pendrive", PEN_G, "--no-expulsar")
+en_pen = foto(PEN_G)
+if esperar(codigo == 0, f"--build no terminó bien ({codigo}):\n{salida}"):
+    for ruta, texto in VIEJO.items():
+        esperar(en_pen.get(ruta) == texto.encode(), f"--build no repuso {ruta}")
+    esperar("MaestroCaja/_internal/tcl/init.tcl" not in en_pen, "--build dejó archivos del build nuevo")
+    esperar(en_pen.get("database/stock.db") == b"BASE REAL" and en_pen.get("config.ini") == b"[remoto]\n",
+            "--build tocó la raíz del pendrive")
+    esperar(llamadas_gh() == gh_antes, "--build le preguntó algo a GitHub")
+    esperar("Todo copiado" in salida and GUARDADO in salida, f"no dijo qué build copió:\n{salida}")
+# Un guardado incompleto, o el mismo pendrive como origen: frena sin tocar nada.
+INCOMPLETO = os.path.join(BASE, "incompleto")
+shutil.copytree(GUARDADO, INCOMPLETO)
+os.remove(os.path.join(INCOMPLETO, "StockService", "StockService.exe"))
+antes = foto(PEN_G)
+codigo, salida = correr("--build", INCOMPLETO, "--pendrive", PEN_G, "--no-expulsar")
+esperar(codigo != 0 and foto(PEN_G) == antes and "StockService" in salida,
+        f"--build con un .exe que falta tenía que frenar sin tocar el pendrive ({codigo}):\n{salida}")
+codigo, salida = correr("--build", PEN_G, "--pendrive", PEN_G, "--no-expulsar")
+esperar(codigo != 0 and foto(PEN_G) == antes,
+        f"--build desde el mismo pendrive tenía que frenar sin tocarlo ({codigo}):\n{salida}")
+if not fallos:
+    ok("--guardar copia el pendrive a la laptop sin tocarlo y nunca pisa uno guardado; --build lo "
+       "vuelve a poner sin preguntarle a GitHub; incompleto o el mismo pendrive, frena")
+
 # ---------------------------------------------------------------- builds que no sirven
 print("\n=== Builds que no sirven ===")
 SANO = pendrive("sano", {"MaestroCaja/MaestroCaja.exe": "caja que anda", "database/stock.db": "base"})
@@ -429,7 +514,8 @@ corridas((c4, "completed", "success"), (c3, "completed", "success"), (c1, "compl
 artefacto(c4, sin=("StockService",))
 frena_sin_tocar("falta un .exe", "StockService")
 
-c5 = commit({"apps/caja.py": "v5"}, "código 5")
+# Un .ps1 de scripts/ SÍ es código (OtterBlindaje lo ejecuta): solo las guías .txt no cuentan.
+c5 = commit({"scripts/blindar_local.ps1": "v5"}, "código 5")
 corridas((c5, "in_progress", ""), (c4, "completed", "success"), (c1, "completed", "success"))
 frena_sin_tocar("el build de hoy se está compilando (el de ayer es de otro código)", "todavia esta compilando")
 corridas((c5, "completed", "failure"), (c4, "completed", "success"), (c1, "completed", "success"))

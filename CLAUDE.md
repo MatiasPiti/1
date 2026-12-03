@@ -37,7 +37,9 @@ línea cada uno:
 | `OtterActualizador` | Pendrive | Pone al día una instalación que ya anda, sin tocar datos ni config. |
 | `OtterBlindaje` | Pendrive de Matías | Un botón: deja la PC del local a prueba de las caídas conocidas (energía, servicio, red, watchdog, Tailscale) y opcionalmente el soporte remoto por SSH. |
 
-**Build:** `build\build_all.bat` desde la raíz, en Windows. Genera todo en `dist\`.
+**Build:** lo hace GitHub: el job `exe-windows` corre `build\build_all.bat` en Windows y deja `dist\`
+como artefacto, y `scripts/pasar_build_al_pendrive.sh` lo pasa al pendrive desde la laptop de Matías
+(Linux, la única que usa). Ver "Cómo trabajar en este repo".
 
 ## Reglas duras — no romper ninguna
 
@@ -1200,8 +1202,9 @@ código → "Quitar umbral propio" → cargar 5 y 0 → "Guardar umbral de este 
 
 **Sin verificar en Windows real** (lo cubren en parte los jobs de Windows del CI): uvicorn adentro de
 un servicio de pywin32, que `update` conserve los reintentos, PowerShell 5.1 como SYSTEM, el firewall
-del local, el acceso directo del PIN sin elevar. Por eso hay un **ensayo en la laptop de Matías antes
-de la visita** (guía de la app, sección 2).
+del local, el acceso directo del PIN sin elevar. Ya no hay una laptop con Windows para ensayarlo antes
+de la visita (desde el 3/12/2026 la de Matías es Linux): se prueba en el local, con la vuelta atrás
+del pendrive a mano (guía de la app, sección 2).
 
 ### LA CAJA "SE TRABA" PASADOS LOS 10 PRODUCTOS, y VARIAS VENTAS A LA VEZ (1/12/2026)
 
@@ -1443,9 +1446,13 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       `StockService` y `DuenoRemoto` y correr el Actualizador del pendrive (el del 28/11 sirve).
       **3/12: la laptop nueva de Matías es Linux (CachyOS)**: los `.exe` los compila GitHub (ver
       "Cómo trabajar en este repo"). Armarla con `scripts/laptop_nueva_PASOS.txt` y seguir desde el
-      paso 1 de la guía de los depósitos (el 3 es `scripts/pasar_build_al_pendrive.sh`). **El primer
-      build de GitHub no se probó todavía en el local**: hasta entonces la laptop vieja (Windows) no
-      se borra, por si hay que compilar como antes.
+      paso 1 de la guía de los depósitos (el 3 es `scripts/pasar_build_al_pendrive.sh`). **La laptop
+      nueva es la única herramienta de trabajo** (Matías, 3/12): la vieja no es respaldo de nada y
+      la guía la saca de Tailscale. **El primer build de GitHub no se probó todavía en el local**
+      (en el CI salió bien el 3/12, `7a4b227`: las 11 apps, unos 11 minutos todo el CI, artefacto de
+      738 MB). La vuelta atrás: `--guardar` ANTES de copiarlo (el pendrive del 1/12 tiene lo que anda
+      en el local: la Caja del 1/12, el resto del 28/11) y, si falla, `--build
+      ~/otter_builds/guardado` + el Actualizador otra vez (pasos 3 y 7 de la guía de los depósitos).
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
@@ -1805,15 +1812,25 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   rehace) con un `BUILD.txt` (commit, fecha, Python, PyInstaller). Matías lo pasa al pendrive con
   **`scripts/pasar_build_al_pendrive.sh`** (las 8 carpetas del Actualizador; una app suelta por
   nombre; `--emergencia USB_Caja|USB_Dueno` para un pendrive de emergencia): elige el build cuyo
-  código es el de `main` hoy (un commit que solo toca documentos usa el anterior), lo baja con `gh` a
-  `~/otter_builds`, verifica el commit de `BUILD.txt`, copia cada carpeta a `<app>.copiando` y la
-  renombra al final (una copia cortada no deja una app a medias con su nombre de siempre), y expulsa
-  el pendrive. Sus rutas del build son las del `paths` del workflow: si cambia una, cambiar la otra.
-  Lo cuida `tests/test_build_al_pendrive.py`. Guía de la laptop, con las equivalencias de los
+  código es el de `main` hoy (un commit que solo toca documentos o guías `.txt` de `scripts/` usa el
+  anterior: no disparan build), lo baja con `gh` a `~/otter_builds`, verifica el commit de
+  `BUILD.txt`, copia cada carpeta a `<app>.copiando` y la renombra al final (una copia cortada no
+  deja una app a medias con su nombre de siempre), y expulsa el pendrive. Sus rutas del build son
+  las del `paths` del workflow (`!scripts/**.txt` allá es `:(exclude)scripts/*.txt` acá): si cambia
+  una, cambiar la otra. **La vuelta atrás, sin otra computadora** (el Actualizador borra
+  `<app>.anterior` cuando termina bien, así que en el local no queda nada): `--guardar` copia a
+  `~/otter_builds/guardado` las 8 apps del pendrive sin tocarlo (con `GUARDADO.txt`: la fecha de cada
+  `.exe`) y nunca pisa uno ya guardado; `--build <carpeta>` copia ese build en vez del de GitHub.
+  Lo guardado se renueva a mano (`rm -r` + `--guardar`) cuando un build ya anduvo en el local, antes
+  de copiar el siguiente. Lo cuida `tests/test_build_al_pendrive.py`. **Desde la sesión de Claude no
+  se puede bajar el artefacto** (el proxy no deja salir a `*.blob.core.windows.net`): el script se
+  probó contra pendrives simulados, y contra el artefacto real la primera vez es la de Matías.
+  Guía de la laptop, con las equivalencias de los
   comandos de Windows de las guías viejas: `scripts/laptop_nueva_PASOS.txt`. **Sin confirmar todavía
   que el primer build de GitHub ande en el local** (lleva las librerías más nuevas que permite
   `requirements.txt`, probadas por el CI; la laptop vieja compilaba con las suyas).
-- `build_all.bat` sigue andando en Windows, de respaldo: compila con `venv\Scripts\python.exe` si
+- `build_all.bat` es lo que corre el CI. Anda en cualquier Windows, pero no hay una laptop con
+  Windows para eso: no es un camino de despliegue. Compila con `venv\Scripts\python.exe` si
   existe (en una laptop recién instalada, el `python` del PATH es otro Python o el atajo de la Store)
   y **frena antes de compilar** si ese Python no tiene PyInstaller o no es AMD64: un Python ARM
   (laptop Snapdragon) arma `.exe` que en el local no abren. Lo cuida `tests/test_despliegue_celular.py`.

@@ -36,6 +36,10 @@ on:
       - "tests/**"
       - "build/**"
       - "scripts/**"
+      # Las guias de pasos (.txt) no cambian ningun programa: sin esto, corregir una guia obligaba
+      # a esperar otro build (y a que pase otra vez todo el CI) antes de poder armar el pendrive.
+      # scripts/pasar_build_al_pendrive.sh tiene la misma lista (RUTAS_BUILD).
+      - "!scripts/**.txt"
       - "requirements.txt"
       - ".github/workflows/panel-dueno.yml"
     tags: ["movil-v*", "deposito-v*"]

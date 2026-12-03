@@ -19,81 +19,22 @@ app lo dice al conectarse; no se rompe nada.
 
 ---
 
-## 1. Compilar (en tu laptop con Windows)
+## 1. Compilar
 
-> **Desde el 3/12/2026 la laptop de Matías es Linux (CachyOS) y este punto ya no se hace así.** Las
-> pruebas y la compilación las hace GitHub (el job "Los .exe para el local (Windows)", solo de `main`
-> y solo si pasan las pruebas en Linux y en Windows), y el pendrive se arma con
-> `scripts/pasar_build_al_pendrive.sh` (ver `scripts/laptop_nueva_PASOS.txt`). Lo de abajo queda para
-> compilar en un Windows si alguna vez hace falta.
+No se compila en ninguna laptop: desde el 3/12/2026 la de Matías es Linux (CachyOS) y es la única
+herramienta de trabajo. Las pruebas y la compilación las hace GitHub (el job "Los .exe para el local
+(Windows)" de `.github/workflows/panel-dueno.yml`, solo de `main` y solo si pasan las pruebas en Linux
+y en Windows). `ApiCelular` con su autoprueba es parte de ese build: si no la pasa, el build entero
+sale en rojo y no hay nada que copiar. El pendrive se arma desde la laptop con
+`scripts/pasar_build_al_pendrive.sh`, y antes de copiar un build nuevo se guarda lo que anda en el
+local para poder volver atrás (`--guardar` / `--build`; ver `scripts/laptop_nueva_PASOS.txt`).
 
-En PowerShell **normal (no como administrador)**, desde la carpeta del repo. Son tres bloques:
-pegalos de a uno y mirá el resultado antes de seguir (pegados juntos, no frenan si algo da rojo).
+## 2. Ensayo antes de la visita
 
-**A) Código y pruebas.** Con el PR ya unido a `main` (si todavía no se unió, usá
-`claude/tender-fermat-m94pwx` en las dos líneas de git):
-
-```powershell
-git fetch origin
-git checkout main
-git pull origin main
-Test-Path build\compilar_api_celular.bat
-py -3.12 -m venv --clear venv
-Set-ExecutionPolicy -Scope Process Bypass -Force
-.\venv\Scripts\Activate.ps1
-python -c "import sys; print(sys.version); print(sys.executable)"
-python -m pip install -r requirements.txt
-python tests\correr_todos.py
-```
-
-- `Test-Path` tiene que dar `True` (si da `False`, estás en una rama sin la API del celular: no sigas).
-- Python tiene que ser `3.12.x` y la ruta `...\venv\Scripts\python.exe`.
-- Las pruebas terminan en **`32 en verde, 0 en rojo`** (tarda unos 3 minutos; no uses la PC
-  mientras tanto: una prueba usa el portapapeles). Si algo da rojo, se para acá.
-
-**B) Compilar** (30 a 45 minutos, en la misma ventana):
-
-```powershell
-Remove-Item dist -Recurse -Force -ErrorAction SilentlyContinue
-build\build_all.bat
-'MaestroCaja','MaestroDueno','USB_Caja','USB_Dueno','USB_Mantenimiento','DuenoRemoto','OtterInstalador','OtterActualizador','OtterBlindaje','StockService','ApiCelular' | Where-Object { -not (Test-Path "dist\$_\$_.exe") }
-```
-
-- En la salida tiene que aparecer **`ApiCelular: autoprueba OK`** (compila `ApiCelular.exe` y lo
-  prueba solo, sobre una base temporal; no es la última línea). Si dice
-  `ATENCION: ApiCelular NO compilo o NO paso la autoprueba`, borrá esa carpeta antes de copiar:
-  `Remove-Item dist\ApiCelular -Recurse -Force`.
-- La última línea (la lista de los 11 programas) **no tiene que imprimir nada**: si imprime un
-  nombre, ese programa no compiló (el `.bat` no avisa).
-
-**C) Al pendrive** (cambiá `E:` por la letra del pendrive):
-
-```powershell
-robocopy dist E:\dist /MIR /MT:16 /R:2 /W:2
-$LASTEXITCODE
-'OtterActualizador','MaestroCaja','MaestroDueno','StockService','ApiCelular','OtterBlindaje' | Where-Object { -not (Test-Path "E:\dist\$_\$_.exe") }
-```
-
-- `$LASTEXITCODE` **menor que 8** es que salió bien. `/MIR` deja `E:\dist` igual a `dist`: por eso el
-  destino es `E:\dist` y nunca `E:\`.
-- La última línea no tiene que imprimir nada.
-
-## 2. Ensayo en tu laptop, antes de la visita
-
-> En la laptop Linux no se puede: no abre `.exe`. Lo cubre en parte el CI, que en cada corrida instala
-> `ApiCelular` como servicio de Windows de verdad y le pega por HTTP.
-
-Lo que falle acá no se descubre en el local con el negocio esperando:
-
-1. `OtterInstalador.exe` como administrador, en una carpeta nueva (por ejemplo `C:\OtterEnsayo`),
-   tildando **"Instalar también la API del celular"**.
-2. Definir un PIN de prueba con el acceso directo **"Otter - PIN del celular"** (menú Inicio → Otter),
-   **sin** "Ejecutar como administrador".
-3. Desde tu celular, con datos móviles y Tailscale prendido: instalar el APK (sección 4) y entrar
-   contra la IP de Tailscale de la laptop.
-4. `ApiCelular.exe deshabilitar` y `habilitar` (sección 6), y una prueba de reinicio **sin iniciar
-   sesión** en Windows: desde el celular el dashboard tiene que cargar.
-5. Al final, desinstalarla con el procedimiento de la sección 7 (así queda probado también).
+Ya no hay una laptop con Windows donde ensayar. Lo cubre en parte el CI, que en cada corrida instala
+`ApiCelular` como servicio de Windows de verdad y le pega por HTTP. Lo que el CI no cubre (el
+reinicio sin sesión iniciada, el acceso directo del PIN sin elevar, el firewall y el antivirus de la
+PC del local) se prueba en el local, con la laptop a mano para volver atrás si algo falla.
 
 ## 3. En la PC del local
 

@@ -9,9 +9,10 @@ Este archivo alcanza solo: no hace falta abrir ningun otro.
 Son 15 pasos: en tu laptop, en la consola web de Tailscale,
 en la PC del local (con el empleado al lado) y en la laptop
 de Leo. En casa, unos 15 minutos: compilar ya no, lo hace
-GitHub solo (alrededor de una hora despues de que el codigo
-llega a main). En el local, unos 45 minutos con el negocio
-cerrado.
+GitHub solo (unos 15 minutos despues de que el codigo llega a
+main). En el local, unos 45 minutos con el negocio cerrado.
+Lleva la laptop al local: si algo del build nuevo fallara, se
+vuelve a lo de antes ahi mismo (paso 7).
 
 
 -----------------------------------------------------------
@@ -50,9 +51,10 @@ COMO ESTA HOY (3/12/2026)
 - Laptop de Leo: la del 28/11 (sin la pestana Depositos).
 - Ningun celular tiene ninguna de las dos apps, y ninguna se
   probo todavia en un celular de verdad.
-- Tu laptop nueva es Linux (CachyOS): los .exe los compila
-  GitHub y se pasan al pendrive con un script. Armala primero
-  con scripts/laptop_nueva_PASOS.txt.
+- Tu laptop de trabajo es la nueva, con Linux (CachyOS); la
+  vieja ya no se usa. Los .exe los compila GitHub y se pasan
+  al pendrive con un script. Armala primero con
+  scripts/laptop_nueva_PASOS.txt.
 
 ORDEN: primero la PC del local, despues la laptop de Leo. Al
 reves, el Dueno Remoto nuevo le pide al local cosas que el
@@ -77,8 +79,8 @@ PASO 2 - El build: lo hace GitHub
   En la laptop (Linux) no se compila. GitHub compila las 11
   apps solo, en un Windows de verdad, cada vez que algo de lo
   que se compila llega a main, y SOLO si antes pasaron todas
-  las pruebas en Linux y en Windows. Tarda alrededor de una
-  hora desde que el codigo llega a main.
+  las pruebas en Linux y en Windows. Tarda unos 15 minutos
+  desde que el codigo llega a main.
 
   Para verlo: github.com/MatiasPiti/1/actions -> la ultima
   corrida de main -> "Los .exe para el local (Windows)" en
@@ -91,13 +93,28 @@ PASO 2 - El build: lo hace GitHub
 
 
 PASO 3 - Copiar al pendrive
-  Enchufa el pendrive (uno solo) y abrilo una vez en el
-  administrador de archivos: asi Linux lo monta. Desde la
-  carpeta del repo:
+  Enchufa el pendrive con el que actualizaste el local la
+  ultima vez (uno solo) y abrilo una vez en el administrador
+  de archivos: asi Linux lo monta.
+
+  Primero, la vuelta atras (una sola vez; si ya esta guardada,
+  frena y lo dice: segui con el comando de abajo). Guarda en
+  la laptop lo que tiene ese pendrive, que es lo que anda hoy
+  en el local:
+
+    cd ~/SistemaDual-src; scripts/pasar_build_al_pendrive.sh --guardar
+
+  El pendrive no se toca. Dice de que dia es cada .exe: lo
+  esperado es MaestroCaja del 2026-12-01 y las demas del
+  2026-11-28. Si alguna es del 2026-12-03 o despues, ese
+  pendrive ya tiene un build de GitHub y no sirve para volver
+  atras: frena y avisale a Claude.
+
+  Despues, el build nuevo:
 
     scripts/pasar_build_al_pendrive.sh
 
-  Baja el build de GitHub (la primera vez unos 500 MB),
+  Baja el build de GitHub (la primera vez unos 750 MB),
   controla que sea el del codigo de hoy y copia las 8
   carpetas. Tiene que decir "Build <commit>, compilado <fecha>
   (hora UTC)" (3 horas mas que aca), las 8 en OK y al final
@@ -125,9 +142,9 @@ PASO 4 - La firma de los APK (una sola vez; muy recomendado)
   OJO: el repo es PUBLICO. La clave se crea FUERA de la
   carpeta del repo y no se sube nunca.
 
-  Si la clave ya existia en la laptop vieja y la pasaste
-  (laptop_nueva_PASOS.txt, pasos 1 y 4), este paso ya esta
-  hecho: salta al 5.
+  Si ya lo hiciste (gh secret list -R MatiasPiti/1 muestra
+  los cuatro de abajo), salta al 5. Al 3/12/2026 no estaba
+  hecho: en la laptop vieja no quedo ninguna clave que sirva.
 
     mkdir -p ~/firma-otter; cd ~/firma-otter
 
@@ -261,6 +278,19 @@ PASO 7 - Actualizar la PC del local
   - Abri la Caja: arriba del carrito tiene que decir "Venta 1"
     y "+ Nueva venta (F6)".
   - No cierres el Actualizador: se usa en el paso 9.
+  - SI ALGO NO ANDA (la Caja no abre, una fila en NO que no se
+    arregla) y el negocio tiene que abrir: volve a lo de antes.
+    Con el mismo pendrive en la laptop:
+
+      cd ~/SistemaDual-src; scripts/pasar_build_al_pendrive.sh --build ~/otter_builds/guardado
+
+    y en el local, el Actualizador otra vez (el del pendrive,
+    que ahora es el de antes).
+    Lo que el build nuevo agrego a la base (las tablas de los
+    depositos) queda ahi sin molestar al programa de antes. Si
+    la laptop de Leo ya estaba actualizada (paso 13), vuelve
+    igual: ese pendrive y su Actualizador. Despues avisale a
+    Claude con lo que dijo la revision final.
 
 
 PASO 8 - Ver que la base ya tiene lo de los depositos
