@@ -1,0 +1,141 @@
+===========================================================
+ LAPTOP NUEVA PARA COMPILAR (3/12/2026)
+ dejarla compilando Otter igual que la anterior
+===========================================================
+
+El codigo y las guias estan en GitHub: se bajan solos. Esta
+guia es para lo que NO esta en git, y para que los .exe salgan
+iguales a los que ya andan en el local.
+
+De la vieja a la nueva pasan tres cosas, por pendrive:
+  - Las versiones exactas de las librerias del venv. Con las
+    mismas versiones, los .exe salen como los de siempre.
+  - La configuracion de git (nombre, email, editor).
+  - La clave de firma de los APK, SOLO si hiciste el paso 4 de
+    desplegar_depositos_PASOS.txt. Es secreta: no queda en el
+    pendrive, que despues va al local.
+
+No hace falta pasar: venv\ y dist\ (se rehacen), las listas
+de precios y los .DBF (se sacan del local cada vez), ni nada
+del SSH del local (otter_soporte entra con contrasena, no con
+una clave guardada en la laptop).
+
+Unos 30 minutos, casi todo descargas y las pruebas.
+
+
+PASO 1 - En la laptop VIEJA
+  Mira que letra agarro el pendrive:
+
+    Get-Volume | Where-Object DriveLetter | Select-Object DriveLetter, FileSystemLabel
+
+  Pone esa letra en la primera linea y pega el bloque entero:
+
+    $u = "E:"; cd "C:\Users\Usuario\Desktop\proyecto para el leo\Otter_final\SistemaDual-src"
+    venv\Scripts\python -c "import sys; print(sys.version)"
+    venv\Scripts\python -m pip freeze | Out-File -Encoding ascii "$u\venv_laptop_vieja.txt"
+    Copy-Item "$HOME\.gitconfig" "$u\gitconfig_laptop_vieja" -ErrorAction SilentlyContinue
+    git status --short --untracked-files=no; git log --oneline origin/main..HEAD
+    if (Test-Path "$HOME\Documents\firma-otter\panel-dueno.jks") { Copy-Item "$HOME\Documents\firma-otter\panel-dueno.jks" "$u\"; Write-Host "Clave de firma copiada al pendrive" -ForegroundColor Yellow } else { Write-Host "No hay clave de firma: nada que pasar" -ForegroundColor Green }
+
+  - La primera linea que sale tiene que empezar con 3.12.
+  - git no tiene que mostrar nada. Si muestra archivos o
+    commits, frena y manda eso: es trabajo que no esta en
+    GitHub y se perderia.
+
+
+PASO 2 - En la laptop NUEVA: los programas
+  PowerShell normal. Si Windows pide permiso, Si:
+
+    winget install -e --id Git.Git --accept-source-agreements --accept-package-agreements
+    winget install -e --id Python.Python.3.12 --architecture x64 --accept-source-agreements --accept-package-agreements
+    winget install -e --id Tailscale.Tailscale --accept-source-agreements --accept-package-agreements
+
+  Al terminar, CERRA PowerShell y abri uno nuevo: el que
+  estaba abierto no encuentra git ni py.
+
+  "--architecture x64" va siempre: si la laptop es ARM
+  (Snapdragon), sin eso se instala un Python ARM y los .exe
+  que arma NO abren en la PC del local. build_all.bat ahora
+  frena antes de compilar si el Python no es x64.
+
+
+PASO 3 - El codigo y el venv
+  Va en C:\dev y no en el Escritorio: en las laptops nuevas el
+  Escritorio y Documentos suelen estar en OneDrive, y OneDrive
+  sincronizando dist\ (decenas de miles de archivos) los traba
+  y PyInstaller falla con PermissionError. Tampoco en C:\Otter:
+  esa es la carpeta del Dueno Remoto en la laptop de Leo, y el
+  Actualizador la reconoce por el nombre.
+
+    git clone https://github.com/MatiasPiti/1.git C:\dev\SistemaDual-src; cd C:\dev\SistemaDual-src
+    py -3.12 -m venv venv
+    venv\Scripts\python -c "import sys; print(sys.version)"
+
+  Tiene que decir 3.12 y terminar en (AMD64). Si dice ARM64,
+  frena.
+
+
+PASO 4 - Lo del pendrive
+  Con la letra que agarro el pendrive en esta laptop:
+
+    $u = "E:"
+    venv\Scripts\pip install -r "$u\venv_laptop_vieja.txt"; venv\Scripts\pip install -r requirements.txt
+    Move-Item "$u\gitconfig_laptop_vieja" "$HOME\.gitconfig" -Force -ErrorAction SilentlyContinue; git config --global core.editor notepad
+    if (Test-Path "$u\panel-dueno.jks") { New-Item -ItemType Directory -Force "$HOME\Documents\firma-otter" | Out-Null; Move-Item "$u\panel-dueno.jks" "$HOME\Documents\firma-otter\"; Write-Host "Clave de firma en su lugar y fuera del pendrive" -ForegroundColor Green }
+    Remove-Item "$u\venv_laptop_vieja.txt" -ErrorAction SilentlyContinue
+    git config --global user.name; git config --global user.email
+
+  - Si el primer pip da error (no encuentra alguna version),
+    segui: el segundo instala lo de requirements.txt.
+  - Las dos ultimas lineas tienen que mostrar tu nombre y tu
+    email. Si no sale nada (en la vieja no estaban), cargalos:
+      git config --global user.name "Tu Nombre"
+      git config --global user.email "tu@email"
+
+
+PASO 5 - Las pruebas
+
+    venv\Scripts\python tests\correr_todos.py
+
+  Tienen que dar 44 en verde. Unos minutos: no uses la PC
+  mientras corre. Si la unica en rojo es
+  test_config_atomico.py, segui: es la que ya conocemos. Si es
+  cualquier otra, frena y manda la salida. Si Windows pregunta
+  por el firewall para Python, Cancelar: las pruebas hablan
+  solo con la misma PC.
+
+
+PASO 6 - Tailscale y el soporte remoto
+  Tailscale (el icono al lado del reloj) -> Log in, con TU
+  cuenta (la del 2FA). En su lista de equipos tiene que estar
+  la PC del local.
+
+  Probar que el soporte remoto entra desde esta laptop (mejor
+  saberlo hoy que el dia que haga falta). La IP de la PC del
+  local se copia de la lista de Tailscale, no se tipea:
+
+    ssh otter_soporte@<IP de la PC del local>
+
+  La primera vez pregunta si confias en la huella: yes. Despues
+  pide la contrasena de otter_soporte. Si entra, exit.
+
+
+PASO 7 - Ya esta: a compilar
+  Con la laptop nueva se compila igual que siempre, desde
+  C:\dev\SistemaDual-src. Lo que sigue: desplegar_depositos_PASOS.txt
+  desde el paso 2 (el 1 son las pruebas del paso 5 de aca).
+
+  build_all.bat ahora muestra arriba de todo con que Python
+  compila ("Compilando con Python 3.12...(AMD64)"). Si dice
+  FRENADO, no compilo nada: el venv no esta o le falta algo
+  (pasos 3 y 4).
+
+
+PASO 8 - La laptop VIEJA, cuando la nueva ya compilo bien
+  - login.tailscale.com -> Machines -> la vieja -> los tres
+    puntos -> Remove. Tu cuenta de Tailscale es la llave de la
+    red del local: una laptop que no usas no tiene que tenerla.
+  - Si la vas a vender o regalar: Configuracion -> Sistema ->
+    Recuperacion -> Restablecer este equipo -> Quitar todo.
+    Tiene las listas con los costos del cliente y tus sesiones
+    de GitHub y Tailscale.

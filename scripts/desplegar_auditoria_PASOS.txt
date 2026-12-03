@@ -43,7 +43,10 @@ la IP de Tailscale.
 
 PASO 1 - Traer el codigo y correr las pruebas
 
-    cd "C:\Users\Usuario\Desktop\proyecto para el leo\Otter_final\SistemaDual-src"
+    cd C:\dev\SistemaDual-src
+
+  (Desde el 3/12/2026 el repo esta ahi, en la laptop nueva:
+  ver scripts\laptop_nueva_PASOS.txt.)
 
     git pull origin main
 

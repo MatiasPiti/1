@@ -7,7 +7,11 @@ REM sin mostrar nada y "definir-pin" no puede pedir el PIN.
 REM Los --hidden-import son todo lo que se importa ADENTRO de una funcion (pywin32, uvicorn,
 REM multipart, pdfminer, los modulos propios): si el analisis automatico no los agarra, el .exe
 REM compila igual y falla recien en el local. La autoprueba del final los fuerza a todos.
-python -m PyInstaller --noconfirm --clean --onedir ^
+REM El Python del venv del repo si existe, igual que build_all.bat (el CI no tiene venv: usa
+REM el python del PATH, que ahi es el 3.12 que instala el workflow).
+set "PY=python"
+if exist venv\Scripts\python.exe set "PY=venv\Scripts\python.exe"
+%PY% -m PyInstaller --noconfirm --clean --onedir ^
     --add-data "sql\schema.sql;sql" --icon apps\assets\logo_otter.ico ^
     --name ApiCelular --paths . ^
     --hidden-import win32timezone --hidden-import servicemanager --hidden-import win32serviceutil ^

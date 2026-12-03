@@ -15,7 +15,26 @@ REM Se usa "python -m PyInstaller" en vez de "pyinstaller" a secas porque en
 REM Windows es comun que pip instale el .exe en una carpeta Scripts que no
 REM esta en el PATH; invocandolo como modulo de Python siempre funciona,
 REM sin depender de esa configuracion.
-set PYI=python -m PyInstaller --noconfirm --clean --onedir --windowed
+REM
+REM Y el Python es el del venv del repo si existe: es donde estan instaladas
+REM las versiones de requirements.txt y donde corren las pruebas
+REM (venv\Scripts\python tests\correr_todos.py). Con "python" a secas manda el
+REM PATH, y en una laptop recien instalada eso es otro Python, uno sin
+REM PyInstaller o el atajo de la Microsoft Store: las 10 apps fallaban una por
+REM una sin frenar y en dist\ quedaba lo de antes (3/12/2026, laptop nueva).
+set "PY=python"
+if exist venv\Scripts\python.exe set "PY=venv\Scripts\python.exe"
+REM Antes de compilar nada: que ese Python tenga PyInstaller y sea de 64 bits
+REM Intel/AMD, como la PC del local. Un Python ARM (las laptops con Snapdragon)
+REM arma .exe que en el local NO abren, y lo primero que no abriria es la Caja.
+%PY% -c "import sys; print('Compilando con Python ' + sys.version); import PyInstaller; sys.exit(0 if '(AMD64)' in sys.version else 3)"
+if errorlevel 1 (
+    echo.
+    echo FRENADO: no se compilo nada. Hace falta Python 3.12 de 64 bits AMD64 con
+    echo PyInstaller, en la carpeta venv del repo. Pasos: scripts\laptop_nueva_PASOS.txt
+    exit /b 1
+)
+set PYI=%PY% -m PyInstaller --noconfirm --clean --onedir --windowed
 set DATA=--add-data "sql\schema.sql;sql" --add-data "apps\assets;apps\assets"
 set ICON=--icon apps\assets\logo_otter.ico
 REM pos_core.instancia_unica se importa adentro de una funcion (el candado
@@ -130,7 +149,7 @@ REM negocio esperando.
 REM pos_core.depositos: la poda de los avisos de precio de la app del deposito
 REM lo importa adentro de una funcion, y la API remota lo usa para la pestana
 REM Depositos del Panel. Mismo motivo.
-python -m PyInstaller --noconfirm --clean --onedir %DATA% %ICON% ^
+%PY% -m PyInstaller --noconfirm --clean --onedir %DATA% %ICON% ^
     --name StockService --paths . ^
     --hidden-import win32timezone ^
     --hidden-import servicemanager ^

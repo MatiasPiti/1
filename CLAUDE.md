@@ -1444,6 +1444,9 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       cambio". Al revés sí anda: con el `StockService` nuevo, el Dueño Remoto del 28/11 ya usa la
       cuenta nueva y la ganancia queda igual. Para eso alcanza con compilar `MaestroDueno`,
       `StockService` y `DuenoRemoto` y correr el Actualizador del pendrive (el del 28/11 sirve).
+      **3/12: Matías cambió de laptop** antes de compilar eso: primero armar la nueva
+      (`scripts/laptop_nueva_PASOS.txt`) y después el build completo desde el paso 2 de la guía de
+      los depósitos. Confirmar que el build arrancó con "Compilando con Python 3.12 ... (AMD64)".
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
@@ -1792,3 +1795,13 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
 - Matías compila y despliega él mismo desde Windows, guiado paso a paso por consola — no tiene
   acceso de shell a este repo desde su lado salvo `git`/`PowerShell`/`PyInstaller`. Cuando haga
   falta un comando, dárselo completo y copiable, no en pasos sueltos para armar.
+- **La laptop de compilación de Matías es nueva desde el 3/12/2026** (en la anterior el repo
+  estaba en el Escritorio). El repo va en `C:\dev\SistemaDual-src`, fuera de OneDrive, con Python
+  3.12 **x64** en `venv\`; cómo se arma y qué se trae de la vieja (versiones del venv, `.gitconfig`,
+  la clave de firma de los APK si existe), en `scripts/laptop_nueva_PASOS.txt`. **`build_all.bat`
+  y `compilar_api_celular.bat` compilan con `venv\Scripts\python.exe`**, el de las pruebas (antes,
+  con el `python` del PATH, que en una laptop recién instalada es otro Python o el atajo de la
+  Store), y `build_all.bat` **frena antes de compilar** si ese Python no tiene PyInstaller o no es
+  AMD64: un Python ARM (laptop Snapdragon) arma `.exe` que en el local no abren. El CI no tiene
+  `venv\` y sigue con su `python`. Lo cuida `tests/test_despliegue_celular.py`. **Sin confirmar
+  todavía que la laptop nueva compile.**

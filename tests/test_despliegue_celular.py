@@ -1809,6 +1809,28 @@ for nombre, script, ocultos in (
             fallos.append(f"{nombre}: falta --hidden-import {oculto} (se importa adentro de una "
                           f"función: el .exe compila igual y falla recién en el local)")
 
+# El build compila con el Python del venv (el mismo de las pruebas) y frena ANTES de compilar si
+# ese Python no tiene PyInstaller o no es de 64 bits Intel/AMD como la PC del local. En una laptop
+# recién instalada "python" a secas es otro Python o el atajo de la Microsoft Store: las 10 apps
+# fallaban una por una sin frenar, y un Python ARM arma .exe que en el local no abren (3/12/2026).
+ELEGIR_VENV = 'if exist venv\\Scripts\\python.exe set "PY=venv\\Scripts\\python.exe"'
+for nombre_bat, ruta_bat in (("build_all.bat", os.path.join(RAIZ, "build", "build_all.bat")),
+                             ("compilar_api_celular.bat", compilar)):
+    if not os.path.isfile(ruta_bat):
+        continue
+    ordenes = [l.strip() for l in leer(ruta_bat).splitlines()
+               if l.strip() and not l.strip().upper().startswith("REM")]
+    if ELEGIR_VENV not in ordenes:
+        fallos.append(f"{nombre_bat} no compila con el Python del venv (venv\\Scripts\\python.exe)")
+    if [l for l in ordenes if "python -m PyInstaller" in l]:
+        fallos.append(f"{nombre_bat} llama a 'python -m PyInstaller' a secas: compila con el Python "
+                      f"del PATH y no con el del venv")
+antes_de_compilar = todo[:todo.find("--name MaestroCaja ")]
+if not ("import PyInstaller" in antes_de_compilar and "'(AMD64)' in sys.version" in antes_de_compilar
+        and "exit /b 1" in antes_de_compilar):
+    fallos.append("build_all.bat no frena antes de compilar si el Python no tiene PyInstaller o no es "
+                  "AMD64 (un .exe ARM no abre en la PC del local)")
+
 requisitos = leer(os.path.join(RAIZ, "requirements.txt"))
 for fijo in ("fastapi==0.142.2", "starlette==1.7.0", "pydantic==2.13.5", "uvicorn==0.54.0",
              "h11==0.16.0", "python-multipart==0.0.32", "anyio==4.15.1", "httpx==0.28.1"):
@@ -1840,7 +1862,8 @@ for carpeta, patron in (("apps/master_caja", ".py"), ("apps/master_dueno", ".py"
                           f"StockService no pueden depender de ella")
 if not [f for f in fallos if ".bat" in f or "requirements" in f or "importa" in f or "hidden" in f]:
     ok("build: compilar_api_celular.bat con consola, hidden-imports y autoprueba; build_all lo llama, "
-       "lo copia al espejo y lo limpia; versiones fijas; la caja no importa la API")
+       "lo copia al espejo y lo limpia; los dos con el Python del venv y build_all frena si no sirve; "
+       "versiones fijas; la caja no importa la API")
 
 
 print()

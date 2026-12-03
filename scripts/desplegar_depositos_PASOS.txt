@@ -41,11 +41,12 @@ SI SOLO QUERES LA EDICION MASIVA Y LA CAJA (sin el celular del
 empleado todavia): pasos 1, 2, 3, 7, 13 y 14. Lo de los
 depositos queda instalado pero dormido hasta el PIN del paso 9.
 
-COMO ESTA HOY (1/12/2026)
-- PC del local: la Caja del 29/11 (la que pregunta "Imprimir
-  el ticket?"); el Panel y el servicio, por lo menos del 28/11
-  (Leo ya usa "costo o ganancia").
-- Laptop de Leo: por lo menos la del 28/11.
+COMO ESTA HOY (3/12/2026)
+- PC del local: la Caja del 1/12 (las pestanas de venta,
+  copiada a mano el 1/12 a la noche); el Panel y el servicio,
+  del 28/11 (Leo ya usa "costo o ganancia", con la cuenta de
+  antes: su % de ganancia todavia cambia).
+- Laptop de Leo: la del 28/11 (sin la pestana Depositos).
 - Ningun celular tiene ninguna de las dos apps, y ninguna se
   probo todavia en un celular de verdad.
 
@@ -65,7 +66,10 @@ la IP de Tailscale.
 
 PASO 1 - Traer el codigo y correr las pruebas
 
-    cd "C:\Users\Usuario\Desktop\proyecto para el leo\Otter_final\SistemaDual-src"
+    cd C:\dev\SistemaDual-src
+
+  (Desde el 3/12/2026 el repo esta ahi, en la laptop nueva:
+  ver scripts\laptop_nueva_PASOS.txt.)
 
     git pull origin main
 
@@ -87,6 +91,11 @@ PASO 2 - Compilar
   Antes, cerra cualquier .exe que hayas abierto desde dist\.
 
     build\build_all.bat
+
+  Arriba de todo tiene que decir "Compilando con Python
+  3.12..." y terminar en (AMD64). Si dice FRENADO, no compilo
+  nada: el venv no esta o le falta algo (laptop_nueva_PASOS.txt,
+  pasos 3 y 4).
 
   Esta vez "ApiCelular: autoprueba OK" al final es
   OBLIGATORIO: la app del deposito habla con ApiCelular. Si
