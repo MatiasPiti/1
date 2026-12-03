@@ -1,0 +1,450 @@
+"""Los .exe que compila GitHub y el script que los pasa al pendrive (3/12/2026).
+
+Desde el 3/12/2026 la laptop de Matías es Linux (CachyOS): los .exe los compila GitHub (job
+exe-windows de .github/workflows/panel-dueno.yml) y scripts/pasar_build_al_pendrive.sh los baja y
+los copia al pendrive que va al local. Una equivocación acá es un programa roto instalado en la
+caja, o la base de un pendrive de emergencia borrada. Se prueba de verdad, con git, rsync y un
+gh de mentira:
+
+- toma el build del código de hoy aunque después haya commits de solo documentos, y frena si el
+  código cambió y su build todavía no está, falló o venció;
+- frena SIN TOCAR el pendrive si el BUILD.txt no es de ese commit o si falta un .exe;
+- espeja cada carpeta (lo viejo de adentro se borra) y no toca nada más de la raíz;
+- una copia cortada no deja una app a medias con su nombre de siempre, y la siguiente la termina;
+- el pendrive de emergencia: solo el .exe y _internal; la base, el config.ini y lo exportado
+  quedan como estaban;
+- reusa lo ya bajado y borra los builds viejos;
+- solo la raíz de un pendrive (no cualquier carpeta) y, si hay uno solo enchufado, lo encuentra;
+- la lista de lo que entra en el build es la misma en el script y en el workflow, y el job compila
+  las 11 apps, solo de main y después de las pruebas.
+
+El script es para la laptop Linux: en Windows se revisa solo lo estático.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(RAIZ, "scripts", "pasar_build_al_pendrive.sh")
+WORKFLOW = os.path.join(RAIZ, ".github", "workflows", "panel-dueno.yml")
+INTEGRACION = os.environ.get("OTTER_INTEGRACION") == "1"
+
+TODAS = ["MaestroCaja", "MaestroDueno", "USB_Caja", "USB_Dueno", "USB_Mantenimiento", "DuenoRemoto",
+         "OtterInstalador", "OtterActualizador", "OtterBlindaje", "StockService", "ApiCelular"]
+ACTUALIZADOR = ["OtterActualizador", "MaestroCaja", "MaestroDueno", "StockService", "DuenoRemoto",
+                "ApiCelular", "OtterBlindaje", "USB_Mantenimiento"]
+
+fallos = []
+
+
+def ok(texto):
+    print(f"OK: {texto}")
+
+
+def esperar(condicion, texto):
+    if not condicion:
+        fallos.append(texto)
+    return condicion
+
+
+def leer(ruta):
+    with open(ruta, encoding="utf-8") as f:
+        return f.read()
+
+
+# ================================================================ #
+# 1. Estático: el workflow y el script dicen lo mismo
+# ================================================================ #
+print("=== El job de GitHub y el script ===")
+workflow = leer(WORKFLOW)
+script = leer(SCRIPT)
+
+m = re.search(r"\n  push:\n(?:.*\n)*?    paths:\n((?:      - .*\n)+)", workflow)
+rutas_workflow = sorted(re.findall(r'- "([^"]+)"', m.group(1))) if m else []
+rutas_workflow = sorted(r[:-3] if r.endswith("/**") else r for r in rutas_workflow)
+m = re.search(r"^RUTAS_BUILD=\(([^)]*)\)", script, re.MULTILINE)
+rutas_script = sorted(m.group(1).split()) if m else []
+esperar(rutas_workflow and rutas_workflow == rutas_script,
+        f"el script decide qué entra en el build con {rutas_script} y el workflow se dispara con "
+        f"{rutas_workflow}: tienen que ser lo mismo, o el script toma un build de otro código")
+
+m = re.search(r"^TODAS=\(([^)]*)\)", script, re.MULTILINE)
+esperar(m and sorted(m.group(1).split()) == sorted(TODAS), "el script no conoce las 11 apps")
+m = re.search(r"^APPS_ACTUALIZADOR=\(([^)]*)\)", script, re.MULTILINE)
+esperar(m and sorted(m.group(1).split()) == sorted(ACTUALIZADOR),
+        "el script no copia por defecto las 8 carpetas que busca el Actualizador")
+
+m = re.search(r"\n  exe-windows:\n((?:(?:    .*)?\n)+?)\n  [a-z]", workflow)
+job = m.group(1) if m else ""
+esperar(job, "falta el job exe-windows en el workflow")
+for pedazo, por_que in (
+        ("if: github.ref == 'refs/heads/main'", "tiene que compilar solo main"),
+        ("needs: [python-linux, python-windows]", "tiene que compilar después de las pruebas en Linux y en Windows"),
+        ("runs-on: windows-latest", "los .exe se compilan en Windows"),
+        ("call build\\build_all.bat", "tiene que compilar con build_all.bat"),
+        ("if errorlevel 1 exit /b 1", "si build_all.bat frena, el job tiene que fallar"),
+        ("espejo_apps\\ApiCelular\\ApiCelular.exe", "tiene que mirar que ApiCelular pasó su autoprueba"),
+        ('"config.ini","database"', "tiene que frenar si hay datos de prueba en dist (regla 3)"),
+        ("commit: $env:GITHUB_SHA", "BUILD.txt tiene que decir el commit (el script lo compara)"),
+        ("name: otter-windows-${{ github.sha }}", "el artefacto tiene que llamarse otter-windows-<commit>"),
+        ("include-hidden-files: true", "un archivo con punto adelante es parte del programa igual"),
+        ("if-no-files-found: error", "sin dist no puede quedar un artefacto vacío")):
+    esperar(pedazo in job, f"job exe-windows: {por_que} (falta {pedazo!r})")
+for app in TODAS:
+    esperar(f'"{app}"' in job, f"job exe-windows: no verifica que esté {app}.exe")
+esperar(re.search(r"apt-get install -y [^\n]*\brsync\b", workflow),
+        "el job de Linux no instala rsync: esta prueba no correría en el CI")
+if not fallos:
+    ok("workflow: compila las 11 apps solo de main y después de las pruebas, verifica, BUILD.txt "
+       "con el commit; el script mira las mismas carpetas que disparan el build")
+
+if os.name == "nt":
+    print("\n(el script es para la laptop Linux: en Windows se revisa solo lo estático)")
+    if fallos:
+        print("\n=== FALLOS BUILD AL PENDRIVE ===")
+        for f in fallos:
+            print(f" - {f}")
+        sys.exit(1)
+    print("\n=== BUILD AL PENDRIVE OK ===")
+    sys.exit(0)
+
+faltan = [p for p in ("bash", "git", "rsync", "findmnt") if not shutil.which(p)]
+if faltan:
+    texto = f"SALTEADA la prueba de verdad: faltan {', '.join(faltan)}"
+    if INTEGRACION:
+        fallos.append(texto + " (con OTTER_INTEGRACION=1 cuenta como falla)")
+    else:
+        print(texto)
+    if fallos:
+        print("\n=== FALLOS BUILD AL PENDRIVE ===")
+        for f in fallos:
+            print(f" - {f}")
+        sys.exit(1)
+    sys.exit(0)
+
+
+# ================================================================ #
+# 2. De verdad: un repo, un gh de mentira, pendrives en carpetas
+# ================================================================ #
+BASE = tempfile.mkdtemp(prefix="otter_pendrive_")
+HOME = os.path.join(BASE, "home")
+ORIGEN = os.path.join(BASE, "origen.git")
+REPO = os.path.join(BASE, "repo")
+BIN = os.path.join(BASE, "bin")
+GH = os.path.join(BASE, "gh")
+CACHE = os.path.join(BASE, "cache")
+for d in (HOME, BIN, os.path.join(GH, "artefactos"), CACHE):
+    os.makedirs(d)
+
+ENV_GIT = dict(os.environ, HOME=HOME, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="Prueba",
+               GIT_AUTHOR_EMAIL="prueba@ejemplo", GIT_COMMITTER_NAME="Prueba",
+               GIT_COMMITTER_EMAIL="prueba@ejemplo")
+
+
+def git(*args, cwd=REPO):
+    return subprocess.run(["git", *args], cwd=cwd, env=ENV_GIT, check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+def escribir(ruta, contenido):
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    modo = "wb" if isinstance(contenido, bytes) else "w"
+    with open(ruta, modo) as f:
+        f.write(contenido)
+
+
+def commit(archivos, mensaje):
+    for ruta, contenido in archivos.items():
+        escribir(os.path.join(REPO, ruta), contenido)
+    git("add", "-A")
+    git("commit", "-q", "-m", mensaje)
+    git("push", "-q", "origin", "HEAD:main")
+    return git("rev-parse", "HEAD")
+
+
+# gh de mentira: contesta lo que el script le pregunta, con lo que haya en BASE/gh.
+FAKE_GH = os.path.join(BASE, "fake_gh.py")
+escribir(FAKE_GH, r'''
+import os, shutil, sys
+ctl = os.environ["FAKE_GH"]
+args = sys.argv[1:]
+with open(os.path.join(ctl, "llamadas.log"), "a") as f:
+    f.write(" ".join(args) + "\n")
+if args[:2] == ["auth", "status"]:
+    sys.exit(0)
+if args[:2] == ["run", "list"]:
+    with open(os.path.join(ctl, "runs.tsv")) as f:
+        print(f.read(), end="")
+    sys.exit(0)
+if args[0] == "api":
+    nombre = args[1].split("name=")[1]
+    print(1 if os.path.isdir(os.path.join(ctl, "artefactos", nombre)) else 0)
+    sys.exit(0)
+if args[:2] == ["run", "download"]:
+    nombre = args[args.index("-n") + 1]
+    destino = args[args.index("-D") + 1]
+    origen = os.path.join(ctl, "artefactos", nombre)
+    if not os.path.isdir(origen):
+        print("no valid artifacts found to download", file=sys.stderr)
+        sys.exit(1)
+    shutil.copytree(origen, destino, dirs_exist_ok=True)
+    with open(os.path.join(ctl, "descargas.log"), "a") as f:
+        f.write(nombre + "\n")
+    sys.exit(0)
+print("gh de mentira: no se hacer " + " ".join(args), file=sys.stderr)
+sys.exit(2)
+''')
+escribir(os.path.join(BIN, "gh"), f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_GH}" "$@"\n')
+os.chmod(os.path.join(BIN, "gh"), 0o755)
+
+
+def corridas(*filas):
+    escribir(os.path.join(GH, "runs.tsv"), "".join(f"{s}\t{e}\t{c}\n" for s, e, c in filas))
+
+
+def artefacto(sha, commit_en_build=None, sin=()):
+    """Un build de mentira como el que sube el job: BUILD.txt con CRLF (Set-Content de Windows)."""
+    raiz = os.path.join(GH, "artefactos", f"otter-windows-{sha}")
+    escribir(os.path.join(raiz, "BUILD.txt"),
+             f"Otter - los .exe de Windows\r\ncommit: {commit_en_build or sha}\r\n"
+             f"fecha (UTC): 2026-12-03 17:30\r\n")
+    for app in TODAS:
+        if app not in sin:
+            escribir(os.path.join(raiz, app, f"{app}.exe"), f"{app} del build {sha[:7]}")
+        escribir(os.path.join(raiz, app, "_internal", "base_library.zip"), f"base {sha[:7]}")
+        escribir(os.path.join(raiz, app, "_internal", "tcl", "init.tcl"), f"tcl {sha[:7]}")
+    return raiz
+
+
+def foto(carpeta):
+    """Todo lo que hay en una carpeta: ruta -> contenido."""
+    salida = {}
+    for actual, _, archivos in os.walk(carpeta):
+        for nombre in archivos:
+            ruta = os.path.join(actual, nombre)
+            with open(ruta, "rb") as f:
+                salida[os.path.relpath(ruta, carpeta)] = f.read()
+        if not archivos and actual != carpeta:
+            salida[os.path.relpath(actual, carpeta) + "/"] = b""
+    return salida
+
+
+def correr(*args, prueba=True, media=None, path_extra=None):
+    env = dict(ENV_GIT, PATH=os.pathsep.join(filter(None, [path_extra, BIN, os.environ["PATH"]])),
+               FAKE_GH=GH, OTTER_BUILDS=CACHE, USER="prueba")
+    env.pop("OTTER_PRUEBA", None)
+    if prueba:
+        env["OTTER_PRUEBA"] = "1"
+    if media:
+        env["OTTER_DIR_MEDIA"] = media
+    p = subprocess.run(["bash", os.path.join(REPO, "scripts", "pasar_build_al_pendrive.sh"), *args],
+                       cwd=BASE, env=env, capture_output=True, text=True, timeout=120)
+    return p.returncode, p.stdout + p.stderr
+
+
+def descargas():
+    ruta = os.path.join(GH, "descargas.log")
+    return leer(ruta).split() if os.path.exists(ruta) else []
+
+
+def pendrive(nombre, contenido):
+    raiz = os.path.join(BASE, nombre)
+    os.makedirs(raiz)
+    for ruta, texto in contenido.items():
+        if ruta.endswith("/"):
+            os.makedirs(os.path.join(raiz, ruta), exist_ok=True)
+        else:
+            escribir(os.path.join(raiz, ruta), texto)
+    return raiz
+
+
+git("init", "-q", "--bare", "-b", "main", ORIGEN, cwd=BASE)
+git("clone", "-q", ORIGEN, REPO, cwd=BASE)
+git("checkout", "-q", "-b", "main")
+os.makedirs(os.path.join(REPO, "scripts"))
+shutil.copy(SCRIPT, os.path.join(REPO, "scripts", "pasar_build_al_pendrive.sh"))
+c1 = commit({"apps/caja.py": "v1", "CLAUDE.md": "memoria 1"}, "código 1")
+# Un commit de solo documentos: no dispara build, y el de c1 sigue siendo el del código de hoy.
+c2 = commit({"CLAUDE.md": "memoria 2"}, "solo memoria")
+corridas((c1, "completed", "success"))
+artefacto(c1)
+
+# Un build viejo que tiene que borrarse, y algo que no es un build y no se toca.
+escribir(os.path.join(CACHE, "a" * 40, "BUILD.txt"), "commit: viejo")
+escribir(os.path.join(CACHE, "notas", "mias.txt"), "no es un build")
+
+# ---------------------------------------------------------------- las 8 del Actualizador
+print("\n=== Pendrive del Actualizador ===")
+PEN = pendrive("pen", {
+    "MaestroCaja/MaestroCaja.exe": "caja vieja",
+    "MaestroCaja/_internal/viejo.pyd": "de la version anterior",
+    "MaestroCaja.antes_pestanas/MaestroCaja.exe": "copia de Matias",
+    # Una copia anterior que se cortó: sin MaestroDueno con su nombre, y basura a medio copiar.
+    "MaestroDueno.copiando/basura.tmp": "a medias",
+    "database/stock.db": "BASE REAL",
+    "config.ini": "[remoto]\ntoken = secreto\n",
+    "lista_pendrives.xlsx": "la lista",
+})
+codigo, salida = correr("--pendrive", PEN, "--no-expulsar")
+build = os.path.join(GH, "artefactos", f"otter-windows-{c1}")
+esperado = foto(build)
+en_pen = foto(PEN)
+if esperar(codigo == 0, f"el caso normal no terminó bien ({codigo}):\n{salida}"):
+    for app in ACTUALIZADOR:
+        copia = {r: v for r, v in en_pen.items() if r.startswith(app + os.sep)}
+        del_build = {r: v for r, v in esperado.items() if r.startswith(app + os.sep)}
+        esperar(copia == del_build, f"{app}: el pendrive no quedó igual al build")
+    esperar("MaestroCaja/_internal/viejo.pyd" not in en_pen, "lo viejo de adentro de MaestroCaja no se borró")
+    for app in ("USB_Caja", "USB_Dueno", "OtterInstalador"):
+        esperar(not os.path.exists(os.path.join(PEN, app)), f"copió {app}, que no va al pendrive del Actualizador")
+    for ruta, texto in (("database/stock.db", b"BASE REAL"), ("config.ini", b"[remoto]\ntoken = secreto\n"),
+                        ("lista_pendrives.xlsx", b"la lista"),
+                        ("MaestroCaja.antes_pestanas/MaestroCaja.exe", b"copia de Matias")):
+        esperar(en_pen.get(ruta) == texto, f"tocó {ruta} en la raíz del pendrive")
+    esperar(not [r for r in en_pen if ".copiando" in r], "quedó una carpeta .copiando en el pendrive")
+    esperar(descargas() == [f"otter-windows-{c1}"],
+            f"tenía que bajar el build de {c1[:7]} (el de main tiene solo documentos): bajó {descargas()}")
+    esperar(not os.path.exists(os.path.join(CACHE, "a" * 40)), "no borró el build viejo de la carpeta de builds")
+    esperar(os.path.exists(os.path.join(CACHE, "notas", "mias.txt")), "borró algo de la carpeta de builds que no era un build")
+    esperar("Todo copiado" in salida and "OK: MaestroCaja" in salida, f"no dijo qué copió:\n{salida}")
+    esperar(c1[:7] in salida and "2026-12-03 17:30" in salida, "no dijo de qué commit y de cuándo es el build")
+if not fallos:
+    ok("las 8 carpetas espejadas, la raíz intacta, la copia cortada terminada, el build del código "
+       "de hoy aunque main tenga un commit de solo documentos, builds viejos borrados")
+
+# Otra vez: reusa lo bajado.
+codigo, salida = correr("--pendrive", PEN, "--no-expulsar")
+esperar(codigo == 0 and descargas() == [f"otter-windows-{c1}"],
+        f"la segunda vez tenía que usar el build ya bajado ({codigo}, {descargas()}):\n{salida}")
+
+# Solo una app: las demás no se tocan.
+PEN_UNA = pendrive("pen_una", {"MaestroDueno/MaestroDueno.exe": "dueño viejo"})
+codigo, salida = correr("MaestroCaja", "--pendrive", PEN_UNA, "--no-expulsar")
+en_una = foto(PEN_UNA)
+esperar(codigo == 0 and en_una.get("MaestroCaja/MaestroCaja.exe") == f"MaestroCaja del build {c1[:7]}".encode()
+        and en_una.get("MaestroDueno/MaestroDueno.exe") == b"due\xc3\xb1o viejo",
+        f"con una app nombrada tenía que copiar solo esa ({codigo}):\n{salida}")
+codigo, salida = correr("MaestroCajita", "--pendrive", PEN_UNA, "--no-expulsar")
+esperar(codigo != 0 and foto(PEN_UNA) == en_una, "un nombre de app que no existe tenía que frenar sin tocar nada")
+
+# Una copia que se corta a la mitad no deja la app con su nombre de siempre.
+RSYNC_REAL = shutil.which("rsync")
+CORTA = os.path.join(BASE, "bin_corta")
+escribir(os.path.join(CORTA, "rsync"),
+         '#!/bin/sh\ncase "$*" in *StockService*) for u; do d="$u"; done; '
+         'mkdir -p "$d"; echo medio > "$d/medio_archivo"; exit 23;; esac\n'
+         f'exec "{RSYNC_REAL}" "$@"\n')
+os.chmod(os.path.join(CORTA, "rsync"), 0o755)
+PEN_CORTE = pendrive("pen_corte", {"StockService/StockService.exe": "servicio viejo"})
+codigo, salida = correr("--pendrive", PEN_CORTE, "--no-expulsar", path_extra=CORTA)
+esperar(codigo != 0 and "NO uses este pendrive" in salida,
+        f"si rsync falla tiene que decir que no se use el pendrive ({codigo}):\n{salida}")
+esperar(not os.path.exists(os.path.join(PEN_CORTE, "StockService")),
+        "con la copia cortada quedó una carpeta StockService: el Actualizador la instalaría a medias")
+codigo, salida = correr("--pendrive", PEN_CORTE, "--no-expulsar")
+esperar(codigo == 0 and foto(PEN_CORTE).get("StockService/StockService.exe")
+        == f"StockService del build {c1[:7]}".encode()
+        and not [r for r in foto(PEN_CORTE) if ".copiando" in r],
+        f"la vez siguiente tenía que terminar la copia ({codigo}):\n{salida}")
+if not fallos:
+    ok("reusa lo bajado; una app nombrada copia solo esa; una copia cortada no deja la app con su "
+       "nombre y la siguiente la termina")
+
+# ---------------------------------------------------------------- pendrive de emergencia
+print("\n=== Pendrive de emergencia ===")
+EMER = pendrive("emer", {
+    "USB_Caja.exe": "usb caja viejo",
+    "_internal/viejo.dll": "de antes",
+    "database/stock.db": "VENTAS DE LA EMERGENCIA",
+    "config.ini": "[general]\n",
+    "SYNC_DATA/export.json": "{}",
+    "logs/caja.log": "log",
+})
+antes = foto(EMER)
+codigo, salida = correr("--emergencia", "USB_Caja", "--pendrive", EMER, "--no-expulsar")
+despues = foto(EMER)
+if esperar(codigo == 0, f"el pendrive de emergencia no terminó bien ({codigo}):\n{salida}"):
+    esperar(despues.get("USB_Caja.exe") == f"USB_Caja del build {c1[:7]}".encode(), "no reemplazó USB_Caja.exe")
+    internal = {r: v for r, v in despues.items() if r.startswith("_internal" + os.sep)}
+    del_build = {os.path.relpath(r, "USB_Caja"): v for r, v in esperado.items()
+                 if r.startswith(os.path.join("USB_Caja", "_internal") + os.sep)}
+    esperar(internal == del_build, "_internal no quedó igual al build (o quedó lo viejo)")
+    for ruta in ("database/stock.db", "config.ini", "SYNC_DATA/export.json", "logs/caja.log"):
+        esperar(despues.get(ruta) == antes[ruta], f"tocó {ruta} del pendrive de emergencia")
+    esperar(not [r for r in despues if ".copiando" in r], "quedó algo .copiando en el pendrive de emergencia")
+    esperar(not os.path.exists(os.path.join(EMER, "USB_Caja")), "copió la carpeta USB_Caja en vez de la raíz")
+NO_ES = pendrive("no_es", {"USB_Dueno.exe": "dueño", "database/stock.db": "base"})
+antes = foto(NO_ES)
+codigo, salida = correr("--emergencia", "USB_Caja", "--pendrive", NO_ES, "--no-expulsar")
+esperar(codigo != 0 and foto(NO_ES) == antes and "no es el pendrive de USB_Caja" in salida,
+        f"en el pendrive del Dueño tenía que frenar sin tocar nada ({codigo}):\n{salida}")
+LOS_DOS = pendrive("los_dos", {"USB_Caja.exe": "caja", "USB_Dueno.exe": "dueño"})
+antes = foto(LOS_DOS)
+codigo, salida = correr("--emergencia", "USB_Caja", "--pendrive", LOS_DOS, "--no-expulsar")
+esperar(codigo != 0 and foto(LOS_DOS) == antes, "con los dos .exe en la raíz tenía que frenar sin tocar nada")
+if not fallos:
+    ok("emergencia: el .exe y _internal en la raíz, la base, el config.ini y lo exportado intactos; "
+       "en otro pendrive frena")
+
+# ---------------------------------------------------------------- dónde copia
+print("\n=== Adónde copia ===")
+codigo, salida = correr("--pendrive", PEN, "--no-expulsar", prueba=False)
+esperar(codigo != 0 and "no es la raiz de un pendrive" in salida,
+        f"una carpeta cualquiera no es un pendrive: tenía que frenar ({codigo}):\n{salida}")
+MEDIA = os.path.join(BASE, "media")
+os.makedirs(os.path.join(MEDIA, "PENDRIVE"))
+codigo, salida = correr("MaestroCaja", "--no-expulsar", media=MEDIA)
+esperar(codigo == 0 and os.path.exists(os.path.join(MEDIA, "PENDRIVE", "MaestroCaja", "MaestroCaja.exe")),
+        f"con un solo pendrive enchufado tenía que encontrarlo ({codigo}):\n{salida}")
+os.makedirs(os.path.join(MEDIA, "OTRO"))
+codigo, salida = correr("MaestroCaja", "--no-expulsar", media=MEDIA)
+esperar(codigo != 0 and "OTRO" in salida and not os.path.exists(os.path.join(MEDIA, "OTRO", "MaestroCaja")),
+        f"con dos pendrives tenía que preguntar cuál ({codigo}):\n{salida}")
+if not fallos:
+    ok("solo la raíz de un pendrive; con uno solo enchufado lo encuentra, con dos pregunta")
+
+# ---------------------------------------------------------------- builds que no sirven
+print("\n=== Builds que no sirven ===")
+SANO = pendrive("sano", {"MaestroCaja/MaestroCaja.exe": "caja que anda", "database/stock.db": "base"})
+foto_sano = foto(SANO)
+
+
+def frena_sin_tocar(que, texto_esperado):
+    codigo, salida = correr("--pendrive", SANO, "--no-expulsar")
+    esperar(codigo != 0 and texto_esperado in salida and foto(SANO) == foto_sano,
+            f"{que}: tenía que frenar sin tocar el pendrive, diciendo {texto_esperado!r} ({codigo}):\n{salida}")
+
+
+c3 = commit({"apps/caja.py": "v3"}, "código 3")
+corridas((c3, "completed", "success"), (c1, "completed", "success"))
+artefacto(c3, commit_en_build=c1)
+frena_sin_tocar("BUILD.txt de otro commit", "BUILD.txt")
+esperar(not os.path.exists(os.path.join(CACHE, c3)), "un build con el BUILD.txt equivocado quedó guardado")
+
+c4 = commit({"apps/caja.py": "v4"}, "código 4")
+corridas((c4, "completed", "success"), (c3, "completed", "success"), (c1, "completed", "success"))
+artefacto(c4, sin=("StockService",))
+frena_sin_tocar("falta un .exe", "StockService")
+
+c5 = commit({"apps/caja.py": "v5"}, "código 5")
+corridas((c5, "in_progress", ""), (c4, "completed", "success"), (c1, "completed", "success"))
+frena_sin_tocar("el build de hoy se está compilando (el de ayer es de otro código)", "todavia esta compilando")
+corridas((c5, "completed", "failure"), (c4, "completed", "success"), (c1, "completed", "success"))
+frena_sin_tocar("el build de hoy falló", "fallo")
+corridas((c5, "completed", "success"), (c4, "completed", "success"), (c1, "completed", "success"))
+frena_sin_tocar("el build de hoy venció", "no hay un build del codigo de hoy")
+if not fallos:
+    ok("frena sin tocar el pendrive: BUILD.txt de otro commit, un .exe que falta, y el código de hoy "
+       "sin build (compilando, fallado o vencido)")
+
+shutil.rmtree(BASE, ignore_errors=True)
+
+if fallos:
+    print("\n=== FALLOS BUILD AL PENDRIVE ===")
+    for f in fallos:
+        print(f" - {f}")
+    sys.exit(1)
+print("\n=== BUILD AL PENDRIVE OK ===")

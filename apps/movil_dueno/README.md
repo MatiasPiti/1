@@ -21,6 +21,12 @@ app lo dice al conectarse; no se rompe nada.
 
 ## 1. Compilar (en tu laptop con Windows)
 
+> **Desde el 3/12/2026 la laptop de Matías es Linux (CachyOS) y este punto ya no se hace así.** Las
+> pruebas y la compilación las hace GitHub (el job "Los .exe para el local (Windows)", solo de `main`
+> y solo si pasan las pruebas en Linux y en Windows), y el pendrive se arma con
+> `scripts/pasar_build_al_pendrive.sh` (ver `scripts/laptop_nueva_PASOS.txt`). Lo de abajo queda para
+> compilar en un Windows si alguna vez hace falta.
+
 En PowerShell **normal (no como administrador)**, desde la carpeta del repo. Son tres bloques:
 pegalos de a uno y mirá el resultado antes de seguir (pegados juntos, no frenan si algo da rojo).
 
@@ -73,6 +79,9 @@ $LASTEXITCODE
 - La última línea no tiene que imprimir nada.
 
 ## 2. Ensayo en tu laptop, antes de la visita
+
+> En la laptop Linux no se puede: no abre `.exe`. Lo cubre en parte el CI, que en cada corrida instala
+> `ApiCelular` como servicio de Windows de verdad y le pega por HTTP.
 
 Lo que falle acá no se descubre en el local con el negocio esperando:
 

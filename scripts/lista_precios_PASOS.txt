@@ -4,6 +4,12 @@
  Otter - El Galpon Del Nono
 ===========================================================
 
+OJO (3/12/2026): la laptop ahora es Linux (CachyOS). Lo que
+aca se hace "en tu laptop" (pruebas, build_all.bat, robocopy
+al pendrive, generar el Excel) va como dice el final de
+scripts/laptop_nueva_PASOS.txt ("EQUIVALENCIAS"). Lo de la PC
+del local y la laptop de Leo no cambia.
+
 Este archivo alcanza solo: no hace falta abrir ningun otro.
 
 -----------------------------------------------------------

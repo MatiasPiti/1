@@ -373,9 +373,8 @@ nuevo — documentados para no perder tiempo re-descubriéndolos:
   de ellos lo tiene abierto otro programa (VS Code, el antivirus). Contestar `y` solo lo hace
   preguntar de nuevo. Se confirma con `git log --oneline -1`.
 - **Actualizar SOLO la Caja, sin build completo** (16, 20 y 23/11/2026, para cambios que solo
-  tocaban cómo se ve la Caja). Compilar solo `MaestroCaja` tarda unos 3 minutos y se copia a mano,
-  sin el Actualizador. Vale **solo para `MaestroCaja` y `MaestroDueno`**, que guardan todo en la
-  carpeta padre:
+  tocaban cómo se ve la Caja). Se copia solo `MaestroCaja`, a mano, sin el Actualizador. Vale
+  **solo para `MaestroCaja` y `MaestroDueno`**, que guardan todo en la carpeta padre:
   - **Nunca para `DuenoRemoto`.** Su `config.ini`, con el token real, vive ADENTRO de su carpeta:
     apartarla lo deja sin conexión, y recuperarlo obliga a tipear el token (regla 4). **Tampoco para
     `StockService` ni `ApiCelular`**: un servicio se para y se actualiza con `update`, y eso lo hace
@@ -391,14 +390,11 @@ nuevo — documentados para no perder tiempo re-descubriéndolos:
     robocopy falló con `ERROR 3` y la Caja quedó sin carpeta hasta que se volvió a la anterior. El
     bloque de abajo no toca nada si no encuentra la Caja nueva en el pendrive, y si la copia falla
     vuelve solo a la anterior. En la PC del local el pendrive entró como **`D:`** las dos veces.
-  - Compilar. Es la línea 1/11 de `build_all.bat`: si esa cambia, cambiar esta.
-    ```
-    venv\Scripts\python -m PyInstaller --noconfirm --clean --onedir --windowed --add-data "sql\schema.sql;sql" --add-data "apps\assets;apps\assets" --icon apps\assets\logo_otter.ico --name MaestroCaja --paths . --hidden-import pos_core.instancia_unica apps\master_caja\main.py
-    ```
-  - Al pendrive, con la letra que tenga en la laptop:
-    ```
-    robocopy dist\MaestroCaja E:\MaestroCaja /MIR /MT:16 /NFL /NDL /NJH /NP; if ($LASTEXITCODE -ge 8) { Write-Host "FALLO ($LASTEXITCODE)" -ForegroundColor Red } else { Write-Host "OK" -ForegroundColor Green }
-    ```
+  - **Desde el 3/12/2026 (laptop Linux) la Caja no se compila suelta**: sale del build de GitHub del
+    código de hoy, y al pendrive va sola con `scripts/pasar_build_al_pendrive.sh MaestroCaja` (desde
+    `~/SistemaDual-src`; frena si el build no es el de `main`, copia a `MaestroCaja.copiando`, la
+    renombra al final y expulsa el pendrive). En Windows era la línea 1/11 de `build_all.bat` y un
+    `robocopy dist\MaestroCaja E:\MaestroCaja /MIR`.
   - En el local, PowerShell como administrador y la Caja cerrada. `$resp` es el nombre de la copia
     de la Caja anterior, uno nuevo cada vez: si ya existe, el bloque no toca nada.
     ```
@@ -613,7 +609,8 @@ Lo que quedó hecho:
   en modo escritura sí se puede sobre un archivo abierto) con reintentos, por si el antivirus o el
   indexador están mirando el archivo en ese instante. Si ni siquiera se puede guardar la dañada,
   **se restaura igual y se avisa**: sin restaurar el negocio no abre, que es peor (regla 6).
-- **Correr `tests/correr_todos.py` en Windows es obligatorio antes de compilar.** Ese bug no
+- **Correr `tests/correr_todos.py` en Windows es obligatorio antes de compilar** (desde el 3/12/2026
+  lo impone el CI: el job que compila los `.exe` depende de las pruebas en Linux y en Windows). Ese bug no
   aparecía en Linux, y `tests/test_usb_mantenimiento.py` ni siquiera arrancaba allá: tenía
   `sys.path.insert(0, "/home/user/1")` — la ruta absoluta del sandbox— hardcodeada. Las pruebas
   que solo se corren en Linux dan una seguridad que no es real.
@@ -1444,9 +1441,11 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       cambio". Al revés sí anda: con el `StockService` nuevo, el Dueño Remoto del 28/11 ya usa la
       cuenta nueva y la ganancia queda igual. Para eso alcanza con compilar `MaestroDueno`,
       `StockService` y `DuenoRemoto` y correr el Actualizador del pendrive (el del 28/11 sirve).
-      **3/12: Matías cambió de laptop** antes de compilar eso: primero armar la nueva
-      (`scripts/laptop_nueva_PASOS.txt`) y después el build completo desde el paso 2 de la guía de
-      los depósitos. Confirmar que el build arrancó con "Compilando con Python 3.12 ... (AMD64)".
+      **3/12: la laptop nueva de Matías es Linux (CachyOS)**: los `.exe` los compila GitHub (ver
+      "Cómo trabajar en este repo"). Armarla con `scripts/laptop_nueva_PASOS.txt` y seguir desde el
+      paso 1 de la guía de los depósitos (el 3 es `scripts/pasar_build_al_pendrive.sh`). **El primer
+      build de GitHub no se probó todavía en el local**: hasta entonces la laptop vieja (Windows) no
+      se borra, por si hay que compilar como antes.
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
@@ -1792,16 +1791,29 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   tiene un motivo (ver `build_all.bat` y el `--noconsole`).
 - Matías prefiere respuestas **cortas y concretas**. Cuando pide un resumen de lo hecho, que sea
   breve de verdad.
-- Matías compila y despliega él mismo desde Windows, guiado paso a paso por consola — no tiene
-  acceso de shell a este repo desde su lado salvo `git`/`PowerShell`/`PyInstaller`. Cuando haga
-  falta un comando, dárselo completo y copiable, no en pasos sueltos para armar.
-- **La laptop de compilación de Matías es nueva desde el 3/12/2026** (en la anterior el repo
-  estaba en el Escritorio). El repo va en `C:\dev\SistemaDual-src`, fuera de OneDrive, con Python
-  3.12 **x64** en `venv\`; cómo se arma y qué se trae de la vieja (versiones del venv, `.gitconfig`,
-  la clave de firma de los APK si existe), en `scripts/laptop_nueva_PASOS.txt`. **`build_all.bat`
-  y `compilar_api_celular.bat` compilan con `venv\Scripts\python.exe`**, el de las pruebas (antes,
-  con el `python` del PATH, que en una laptop recién instalada es otro Python o el atajo de la
-  Store), y `build_all.bat` **frena antes de compilar** si ese Python no tiene PyInstaller o no es
-  AMD64: un Python ARM (laptop Snapdragon) arma `.exe` que en el local no abren. El CI no tiene
-  `venv\` y sigue con su `python`. Lo cuida `tests/test_despliegue_celular.py`. **Sin confirmar
-  todavía que la laptop nueva compile.**
+- Matías despliega él mismo, guiado paso a paso por consola: en su laptop **Linux (CachyOS, la
+  consola es fish)** y en las PCs del local y de Leo (Windows, PowerShell). No tiene acceso de shell
+  a este repo desde su lado salvo `git`. Cuando haga falta un comando, dárselo completo y copiable,
+  no en pasos sueltos para armar. **En la laptop, que ande en fish**: de a una línea, sin
+  `if ...; then`, `for ...; do`, heredocs ni `$?` (lo que necesite bash va adentro de un script).
+- **Los `.exe` los compila GitHub desde el 3/12/2026**: la laptop nueva de Matías es Linux y
+  PyInstaller solo arma programas para el sistema donde corre. El job `exe-windows` ("Los .exe para
+  el local (Windows)") de `.github/workflows/panel-dueno.yml` corre `build\build_all.bat` en
+  `windows-latest`, **solo de `main` y solo si pasaron las pruebas en Linux y en Windows**; falla si
+  falta un `.exe`, si ApiCelular no pasó su autoprueba o si quedó un dato de prueba en `dist\`
+  (regla 3), y sube `dist\` como artefacto `otter-windows-<commit>` (dura 14 días; "Run workflow" lo
+  rehace) con un `BUILD.txt` (commit, fecha, Python, PyInstaller). Matías lo pasa al pendrive con
+  **`scripts/pasar_build_al_pendrive.sh`** (las 8 carpetas del Actualizador; una app suelta por
+  nombre; `--emergencia USB_Caja|USB_Dueno` para un pendrive de emergencia): elige el build cuyo
+  código es el de `main` hoy (un commit que solo toca documentos usa el anterior), lo baja con `gh` a
+  `~/otter_builds`, verifica el commit de `BUILD.txt`, copia cada carpeta a `<app>.copiando` y la
+  renombra al final (una copia cortada no deja una app a medias con su nombre de siempre), y expulsa
+  el pendrive. Sus rutas del build son las del `paths` del workflow: si cambia una, cambiar la otra.
+  Lo cuida `tests/test_build_al_pendrive.py`. Guía de la laptop, con las equivalencias de los
+  comandos de Windows de las guías viejas: `scripts/laptop_nueva_PASOS.txt`. **Sin confirmar todavía
+  que el primer build de GitHub ande en el local** (lleva las librerías más nuevas que permite
+  `requirements.txt`, probadas por el CI; la laptop vieja compilaba con las suyas).
+- `build_all.bat` sigue andando en Windows, de respaldo: compila con `venv\Scripts\python.exe` si
+  existe (en una laptop recién instalada, el `python` del PATH es otro Python o el atajo de la Store)
+  y **frena antes de compilar** si ese Python no tiene PyInstaller o no es AMD64: un Python ARM
+  (laptop Snapdragon) arma `.exe` que en el local no abren. Lo cuida `tests/test_despliegue_celular.py`.

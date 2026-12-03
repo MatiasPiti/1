@@ -31,7 +31,11 @@ REM arma .exe que en el local NO abren, y lo primero que no abriria es la Caja.
 if errorlevel 1 (
     echo.
     echo FRENADO: no se compilo nada. Hace falta Python 3.12 de 64 bits AMD64 con
-    echo PyInstaller, en la carpeta venv del repo. Pasos: scripts\laptop_nueva_PASOS.txt
+    echo PyInstaller, en la carpeta venv del repo:
+    echo     py -3.12 -m venv venv
+    echo     venv\Scripts\pip install -r requirements.txt
+    echo Desde el 3/12/2026 los .exe para el local los compila GitHub:
+    echo ver scripts\laptop_nueva_PASOS.txt, al final.
     exit /b 1
 )
 set PYI=%PY% -m PyInstaller --noconfirm --clean --onedir --windowed

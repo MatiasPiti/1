@@ -7,9 +7,15 @@
 Este archivo alcanza solo: no hace falta abrir ningun otro.
 
 Son 17 pasos, en tres lugares: tu laptop, la PC del local y
-la laptop de Leo. En casa tarda alrededor de una hora (casi
-todo es compilar). En el local, unos 30 minutos con el
-negocio cerrado.
+la laptop de Leo. En casa, unos 15 minutos (compilar lo hace
+GitHub solo). En el local, unos 30 minutos con el negocio
+cerrado.
+
+HOY (3/12/2026): esto ya se hizo el 26 y 27/11, salvo los
+pendrives de emergencia: el paso 16 en tu laptop, antes de
+ir, y el 13 y el 17 en el local. Para una reimportacion nueva
+de la lista de precios: pasos 4, 5 y 8 a 12. Tu laptop es
+Linux desde el 3/12: armala con scripts/laptop_nueva_PASOS.txt.
 
 
 -----------------------------------------------------------
@@ -41,65 +47,37 @@ la IP de Tailscale.
  EN CASA, EN TU LAPTOP
 ===========================================================
 
-PASO 1 - Traer el codigo y correr las pruebas
+PASO 1 - Traer el codigo
 
-    cd C:\dev\SistemaDual-src
-
-  (Desde el 3/12/2026 el repo esta ahi, en la laptop nueva:
-  ver scripts\laptop_nueva_PASOS.txt.)
-
-    git pull origin main
-
-    venv\Scripts\pip install -r requirements.txt
-
-    venv\Scripts\python tests\correr_todos.py
-
-  Si git pregunta "Unlink of file ... failed. Should I try
-  again? (y/n)", contesta n todas las veces: el codigo ya
-  bajo (lo dice la linea "Fast-forward").
-
-  Tienen que dar 34 en verde. Tarda unos 4 minutos: no uses
-  la PC mientras corre. Si la unica en rojo es
-  test_config_atomico.py, segui: es la que ya conocemos (en
-  Windows falla con la maquina cargada). Si es cualquier
-  otra, frena.
+    cd ~/SistemaDual-src; git pull origin main
 
 
-PASO 2 - Compilar
-  Antes, cerra cualquier .exe que hayas abierto desde dist\.
-
-    build\build_all.bat
-
-  Al final tiene que decir "ApiCelular: autoprueba OK".
-  Despues confirma que las 11 apps tienen fecha de hoy:
-
-    dir dist\*\*.exe | Sort-Object LastWriteTime | Select-Object LastWriteTime, Name
+PASO 2 - El build: lo hace GitHub
+  Solo, en un Windows de verdad, despues de que pasan las
+  pruebas en Linux y en Windows (alrededor de una hora desde
+  que el codigo llega a main). Se ve en
+  github.com/MatiasPiti/1/actions: "Los .exe para el local
+  (Windows)" en verde. El paso 3 lo controla solo.
 
 
 PASO 3 - Copiar al pendrive principal
-  Primero mira que letra agarro:
+  Un solo pendrive enchufado, abierto una vez en el
+  administrador de archivos (asi Linux lo monta). Desde la
+  carpeta del repo:
 
-    Get-Volume | Where-Object DriveLetter | Select-Object DriveLetter, FileSystemLabel
+    scripts/pasar_build_al_pendrive.sh
 
-  Pone esa letra en la primera linea y pega el bloque entero:
-
-    $u = "E:"; $fallo = $false
-    foreach ($app in "OtterActualizador","MaestroCaja","MaestroDueno","StockService","DuenoRemoto","ApiCelular","OtterBlindaje","USB_Mantenimiento") {
-        robocopy "dist\$app" "$u\$app" /MIR /MT:16 /NFL /NDL /NJH /NP | Out-Null
-        if ($LASTEXITCODE -ge 8) { Write-Host "FALLO: $app ($LASTEXITCODE)" -ForegroundColor Red; $fallo = $true } else { Write-Host "OK: $app" -ForegroundColor Green }
-    }
-    if ($fallo) { Write-Host "HUBO ERRORES - no vayas al local" -ForegroundColor Red } else { Write-Host "Todo copiado" -ForegroundColor Green }
-
-  Tienen que salir las 8 en OK. Si en el paso 2 ApiCelular no
-  paso la autoprueba, sacalo de la lista antes de pegar.
+  Tienen que salir las 8 en OK y al final "Pendrive expulsado:
+  ya lo podes sacar". FRENADO: no toco el pendrive, y dice por
+  que. FALLO: no uses ese pendrive; volve a correrlo.
 
 
 ===========================================================
  EN EL LOCAL, CON EL NEGOCIO CERRADO
 ===========================================================
 En esta PC el pendrive entro como D: las dos veces que se
-miro (16 y 23/11). Confirmalo con el Get-Volume del paso 3
-y, si es otra, cambia la letra en cada comando.
+miro (16 y 23/11). Confirmalo en el Explorador de archivos
+(Este equipo) y, si es otra, cambia la letra en cada comando.
 
 
 PASO 4 - Antes de tocar nada, copiar las bases del sistema viejo
@@ -148,20 +126,25 @@ PASO 7 - Actualizar la PC del local
 
 
 PASO 8 - Generar el Excel
-  En tu laptop, con el pendrive enchufado, desde la carpeta
-  del repo. Cambia E: por la letra del pendrive en la laptop:
+  En tu laptop, con el pendrive enchufado y abierto una vez en
+  el administrador de archivos, desde la carpeta del repo. Una
+  sola vez antes: el Python de la lista (paso 6 de
+  laptop_nueva_PASOS.txt). El nombre del pendrive sale con:
 
-    venv\Scripts\pip install dbfread
+    ls /run/media/$USER
 
-    venv\Scripts\python -c "from dbfread import DBF; import datetime as d; t=list(DBF(r'E:\bases\MAS_STO.DBF',encoding='latin-1',char_decode_errors='replace')); f=[r['ULT_ACT'] for r in t if r['ULT_ACT']]; print('productos:', len(t)); print('ultima modificacion:', max(f))"
+  En los dos comandos, pone ese nombre en vez de NOMBRE:
+
+    ~/otter-lista/bin/python -c "from dbfread import DBF; t=list(DBF('/run/media/$USER/NOMBRE/bases/MAS_STO.DBF',encoding='latin-1',char_decode_errors='replace')); f=[r['ULT_ACT'] for r in t if r['ULT_ACT']]; print('productos:', len(t)); print('ultima modificacion:', max(f))"
 
   "ultima modificacion" tiene que ser de estos dias. Si no, la
   copia del paso 4 es vieja: no generes, repeti el paso 4.
 
-    venv\Scripts\python scripts\generar_lista_precios.py E:\bases E:\lista
+    ~/otter-lista/bin/python scripts/generar_lista_precios.py /run/media/$USER/NOMBRE/bases /run/media/$USER/NOMBRE/lista
 
-  (dbfread no esta en requirements.txt porque solo lo usa este
-  script. Si ya estaba instalado, pip lo dice y no hace nada.)
+  Expulsa el pendrive desde el administrador de archivos ANTES
+  de sacarlo: en Linux, sacarlo sin expulsar puede dejar el
+  Excel a medio escribir.
 
 
 PASO 9 - Ensayo (no escribe nada)
@@ -280,30 +263,31 @@ PASO 15 - Probar
 
 
 ===========================================================
- LOS PENDRIVES DE EMERGENCIA (en tu laptop, de a uno)
+ LOS PENDRIVES DE EMERGENCIA (de a uno)
 ===========================================================
 
-PASO 16 - Reemplazar solo el programa
-  Esto no toca la base del pendrive, su config.ini ni sus
-  exportaciones. NUNCA uses /MIR contra la raiz del pendrive:
-  borraria todo lo que no viene en dist\.
-  Desde la carpeta del repo, en la primera linea pone la
-  letra del pendrive de la Caja y pega el bloque entero:
+PASO 16 - Reemplazar solo el programa (en tu laptop, antes de ir)
+  No toca la base del pendrive, su config.ini ni sus
+  exportaciones. Con el pendrive de la Caja enchufado (solo
+  ese, abierto una vez en el administrador de archivos), desde
+  la carpeta del repo:
 
-    $u = "F:"; $app = "USB_Caja"
-    if (Test-Path "$u\$app.exe") {
-        robocopy "dist\$app\_internal" "$u\_internal" /MIR /MT:16 /NFL /NDL /NJH /NP | Out-Null; $a = $LASTEXITCODE
-        robocopy "dist\$app" "$u\" "$app.exe" /NFL /NDL /NJH /NP | Out-Null; $b = $LASTEXITCODE
-        if ($a -ge 8 -or $b -ge 8) { Write-Host "FALLO ($a, $b)" -ForegroundColor Red } else { Write-Host "OK: $app actualizado" -ForegroundColor Green }
-    } else { Write-Host "En $u no esta $app.exe: ese no es el pendrive de $app" -ForegroundColor Red }
+    scripts/pasar_build_al_pendrive.sh --emergencia USB_Caja
 
-  Despues repeti con el pendrive del Dueno, cambiando la
-  primera linea a:   $u = "<letra>"; $app = "USB_Dueno"
+  Tiene que decir "OK: USB_Caja (el .exe y _internal; la base
+  del pendrive no se toco)" y "Pendrive expulsado". Si dice que
+  en ese pendrive no esta USB_Caja.exe, es otro pendrive: no
+  copio nada. Despues, con el del Dueno:
+
+    scripts/pasar_build_al_pendrive.sh --emergencia USB_Dueno
 
 
-PASO 17 - Abrir cada pendrive una vez y cargarle la lista
-  Al abrirse, cada uno pone su base al dia solo.
+PASO 17 - Abrir cada pendrive una vez y cargarle la lista (en el local)
+  La laptop es Linux y no abre los .exe: esto va en la PC del
+  local, despues del paso 13 y con el negocio cerrado. Cada
+  pendrive trae su propia base: abrirlo ahi no toca la del
+  local. Al abrirse, cada uno pone su base al dia solo.
   - USB_Caja.exe -> "Cargar productos (Excel)" ->
-    lista_pendrives.xlsx.
+    lista_pendrives.xlsx (en el pendrive principal, D:\lista).
   - USB_Dueno.exe -> pestana Carga Excel ->
     "Subir Excel/CSV..." -> el mismo archivo.

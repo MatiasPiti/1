@@ -8,8 +8,9 @@ Este archivo alcanza solo: no hace falta abrir ningun otro.
 
 Son 15 pasos: en tu laptop, en la consola web de Tailscale,
 en la PC del local (con el empleado al lado) y en la laptop
-de Leo. En casa, alrededor de una hora (casi todo es
-compilar). En el local, unos 45 minutos con el negocio
+de Leo. En casa, unos 15 minutos: compilar ya no, lo hace
+GitHub solo (alrededor de una hora despues de que el codigo
+llega a main). En el local, unos 45 minutos con el negocio
 cerrado.
 
 
@@ -49,6 +50,9 @@ COMO ESTA HOY (3/12/2026)
 - Laptop de Leo: la del 28/11 (sin la pestana Depositos).
 - Ningun celular tiene ninguna de las dos apps, y ninguna se
   probo todavia en un celular de verdad.
+- Tu laptop nueva es Linux (CachyOS): los .exe los compila
+  GitHub y se pasan al pendrive con un script. Armala primero
+  con scripts/laptop_nueva_PASOS.txt.
 
 ORDEN: primero la PC del local, despues la laptop de Leo. Al
 reves, el Dueno Remoto nuevo le pide al local cosas que el
@@ -64,70 +68,48 @@ la IP de Tailscale.
  EN CASA, EN TU LAPTOP
 ===========================================================
 
-PASO 1 - Traer el codigo y correr las pruebas
+PASO 1 - Traer el codigo
 
-    cd C:\dev\SistemaDual-src
-
-  (Desde el 3/12/2026 el repo esta ahi, en la laptop nueva:
-  ver scripts\laptop_nueva_PASOS.txt.)
-
-    git pull origin main
-
-    venv\Scripts\pip install -r requirements.txt
-
-    venv\Scripts\python tests\correr_todos.py
-
-  Si git pregunta "Unlink of file ... failed. Should I try
-  again? (y/n)", contesta n todas las veces: el codigo ya
-  bajo (lo dice la linea "Fast-forward").
-
-  Tienen que dar 44 en verde. Tarda unos 5 minutos: no uses
-  la PC mientras corre. Si la unica en rojo es
-  test_config_atomico.py, segui: es la que ya conocemos. Si
-  es cualquier otra, frena.
+    cd ~/SistemaDual-src; git pull origin main
 
 
-PASO 2 - Compilar
-  Antes, cerra cualquier .exe que hayas abierto desde dist\.
+PASO 2 - El build: lo hace GitHub
+  En la laptop (Linux) no se compila. GitHub compila las 11
+  apps solo, en un Windows de verdad, cada vez que algo de lo
+  que se compila llega a main, y SOLO si antes pasaron todas
+  las pruebas en Linux y en Windows. Tarda alrededor de una
+  hora desde que el codigo llega a main.
 
-    build\build_all.bat
+  Para verlo: github.com/MatiasPiti/1/actions -> la ultima
+  corrida de main -> "Los .exe para el local (Windows)" en
+  verde. No hace falta mirarlo: el paso 3 lo controla solo y,
+  si el build no esta, no copia nada y dice por que.
 
-  Arriba de todo tiene que decir "Compilando con Python
-  3.12..." y terminar en (AMD64). Si dice FRENADO, no compilo
-  nada: el venv no esta o le falta algo (laptop_nueva_PASOS.txt,
-  pasos 3 y 4).
-
-  Esta vez "ApiCelular: autoprueba OK" al final es
-  OBLIGATORIO: la app del deposito habla con ApiCelular. Si
-  dice "ATENCION: ApiCelular NO compilo", frena y manda lo
-  que dice. Despues confirma que las 11 apps tienen fecha de
-  hoy:
-
-    dir dist\*\*.exe | Sort-Object LastWriteTime | Select-Object LastWriteTime, Name
+  ApiCelular con su autoprueba es parte del build: si no la
+  pasa, el build entero sale en rojo y no hay nada que copiar
+  (la app del deposito habla con ApiCelular).
 
 
 PASO 3 - Copiar al pendrive
-  Primero mira que letra agarro:
+  Enchufa el pendrive (uno solo) y abrilo una vez en el
+  administrador de archivos: asi Linux lo monta. Desde la
+  carpeta del repo:
 
-    Get-Volume | Where-Object DriveLetter | Select-Object DriveLetter, FileSystemLabel
+    scripts/pasar_build_al_pendrive.sh
 
-  Pone esa letra en la primera linea y pega el bloque entero:
-
-    $u = "E:"; $fallo = $false; $hoy = (Get-Date).Date
-    foreach ($app in "OtterActualizador","MaestroCaja","MaestroDueno","StockService","DuenoRemoto","ApiCelular","OtterBlindaje","USB_Mantenimiento") {
-        $exe = Get-Item "dist\$app\$app.exe" -ErrorAction SilentlyContinue
-        if (-not $exe -or $exe.LastWriteTime.Date -ne $hoy) { Write-Host "NO ES DE HOY: $app (no se copio)" -ForegroundColor Red; $fallo = $true; continue }
-        robocopy "dist\$app" "$u\$app" /MIR /MT:16 /NFL /NDL /NJH /NP | Out-Null
-        if ($LASTEXITCODE -ge 8) { Write-Host "FALLO: $app ($LASTEXITCODE)" -ForegroundColor Red; $fallo = $true } else { Write-Host "OK: $app ($($exe.LastWriteTime))" -ForegroundColor Green }
-    }
-    if ($fallo) { Write-Host "HUBO ERRORES - no vayas al local" -ForegroundColor Red } else { Write-Host "Todo copiado" -ForegroundColor Green }
-
-  Tienen que salir las 8 en OK, cada una con la fecha de hoy.
-  "NO ES DE HOY" quiere decir que ese programa no se compilo
-  (o fallo) en el paso 2: build_all.bat no frena si una app
-  no compila y en dist\ queda la version anterior. El 1/12
-  salieron las 8 en OK y el local y la laptop quedaron con
-  la version de antes.
+  Baja el build de GitHub (la primera vez unos 500 MB),
+  controla que sea el del codigo de hoy y copia las 8
+  carpetas. Tiene que decir "Build <commit>, compilado <fecha>
+  (hora UTC)" (3 horas mas que aca), las 8 en OK y al final
+  "Pendrive expulsado: ya lo podes sacar".
+  - FRENADO: no toco el pendrive, y dice por que (GitHub
+    todavia compilando, sin internet, dos pendrives...).
+  - FALLO: no uses ese pendrive; volve a correrlo.
+  El 1/12 el pendrive se llevo la version de antes sin que
+  nadie lo notara (build_all.bat no frenaba si una app no
+  compilaba). Ahora una app que no compila deja el build
+  entero en rojo, y el script compara el commit del build con
+  el de main antes de copiar.
 
 
 PASO 4 - La firma de los APK (una sola vez; muy recomendado)
@@ -143,31 +125,38 @@ PASO 4 - La firma de los APK (una sola vez; muy recomendado)
   OJO: el repo es PUBLICO. La clave se crea FUERA de la
   carpeta del repo y no se sube nunca.
 
-    New-Item -ItemType Directory -Force "$HOME\Documents\firma-otter" | Out-Null; Set-Location "$HOME\Documents\firma-otter"
+  Si la clave ya existia en la laptop vieja y la pasaste
+  (laptop_nueva_PASOS.txt, pasos 1 y 4), este paso ya esta
+  hecho: salta al 5.
+
+    mkdir -p ~/firma-otter; cd ~/firma-otter
 
     keytool -genkeypair -v -keystore panel-dueno.jks -keyalg RSA -keysize 2048 -validity 10000 -alias panel-dueno -dname "CN=Otter"
 
   Pide una contrasena dos veces (no se ve al escribir): al
   menos 6, solo letras y numeros. Si dice que keytool no
-  existe, instala Java:
+  existe ("Unknown command"), instala Java y repeti el keytool:
 
-    winget install --id EclipseAdoptium.Temurin.17.JDK -e
+    sudo pacman -S --needed jdk17-openjdk
 
-  y despues cerra PowerShell, abri uno nuevo y repeti los dos
-  comandos de arriba.
+  Los cuatro secrets de GitHub los sube gh directo, sin
+  navegador ni portapapeles. De a uno:
 
-  Copiar la clave al portapapeles (no se muestra en pantalla):
+    chmod 600 panel-dueno.jks; base64 -w0 panel-dueno.jks | gh secret set ANDROID_KEYSTORE_BASE64 -R MatiasPiti/1
 
-    [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\Documents\firma-otter\panel-dueno.jks")) | Set-Clipboard
+    gh secret set ANDROID_KEY_ALIAS -R MatiasPiti/1 --body panel-dueno
 
-  En el navegador: github.com/MatiasPiti/1 -> Settings ->
-  Secrets and variables -> Actions -> New repository secret.
-  Son cuatro, con estos nombres exactos:
+    gh secret set ANDROID_KEYSTORE_PASSWORD -R MatiasPiti/1
 
-    ANDROID_KEYSTORE_BASE64     Ctrl+V (lo que quedo copiado)
-    ANDROID_KEYSTORE_PASSWORD   la contrasena
-    ANDROID_KEY_ALIAS           panel-dueno
-    ANDROID_KEY_PASSWORD        la misma contrasena
+    gh secret set ANDROID_KEY_PASSWORD -R MatiasPiti/1
+
+  Los dos ultimos piden "Paste your secret": la misma
+  contrasena de keytool (no se ve) y Enter. Para confirmar,
+  tienen que aparecer los cuatro:
+
+    gh secret list -R MatiasPiti/1
+
+    cd ~/SistemaDual-src
 
   La misma clave firma las dos apps. Guarda panel-dueno.jks y
   la contrasena en un lugar seguro, con una copia fuera de la
@@ -187,8 +176,8 @@ PASO 5 - Publicar los dos APK
 
     git push origin movil-v2.2.0
 
-  Si git pide iniciar sesion en GitHub, se abre el navegador:
-  entra con tu cuenta. En github.com/MatiasPiti/1 -> Actions,
+  (git ya tiene tu sesion de GitHub: laptop_nueva_PASOS.txt,
+  paso 3.) En github.com/MatiasPiti/1 -> Actions,
   espera que las dos corridas terminen en verde (unos 8
   minutos). Si hiciste el paso 4, adentro de "App del
   deposito" ya NO tiene que aparecer "Sin secrets de firma".
@@ -248,8 +237,8 @@ PASO 6 - Las ACLs de Tailscale (en el navegador de tu laptop)
  EN EL LOCAL, CON EL NEGOCIO CERRADO Y EL EMPLEADO AL LADO
 ===========================================================
 En esta PC el pendrive entro como D: las veces que se miro.
-Confirmalo con el Get-Volume del paso 3 y, si es otra, cambia
-la letra.
+Confirmalo en el Explorador de archivos (Este equipo) y, si
+es otra, cambia la letra.
 
 
 PASO 7 - Actualizar la PC del local
@@ -465,6 +454,7 @@ EL DIA QUE EL EMPLEADO SE VA (o pierde el celular)
 SI QUERES APROVECHAR LA VISITA
 -----------------------------------------------------------
 Los pendrives de emergencia siguen con la version de antes de
-la auditoria: son los pasos 13 (en el local), 16 y 17 (en tu
-laptop) de scripts\desplegar_auditoria_PASOS.txt. No llevan
-nada de los depositos: su Panel no tiene esa pestana.
+la auditoria: son los pasos 16 (en tu laptop, ANTES de ir), 13
+y 17 (en el local) de scripts/desplegar_auditoria_PASOS.txt.
+No llevan nada de los depositos: su Panel no tiene esa
+pestana.

@@ -20,8 +20,9 @@ Esta guía explica qué es cada cosa y qué hacer cuando algo falla.
 
 ## 1. Lo que hace falta antes
 
-- **La PC del local actualizada** con el build completo que trae esto (`build\build_all.bat` y el
-  Actualizador, como siempre: con la Caja y el Panel cerrados). Las tablas nuevas las crea el
+- **La PC del local actualizada** con el build completo que trae esto (el que compila GitHub, pasado
+  al pendrive con `scripts/pasar_build_al_pendrive.sh`, y el Actualizador, como siempre: con la Caja
+  y el Panel cerrados). Las tablas nuevas las crea el
   servicio de stock al arrancar; no se toca ninguna tabla existente. Si la PC no está actualizada,
   la app del depósito lo dice ("hay que correr el Actualizador") y la de Leo sigue andando igual.
 - **La API del celular instalada** en la PC del local (ver `apps/movil_dueno/README.md`, sección 3).

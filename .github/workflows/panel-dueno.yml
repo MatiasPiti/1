@@ -58,8 +58,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      # Las apps son Tkinter: hace falta un display (xvfb) y las bibliotecas de Tk.
-      - run: sudo apt-get update && sudo apt-get install -y xvfb python3-tk
+      # Las apps son Tkinter: hace falta un display (xvfb) y las bibliotecas de Tk. rsync, para
+      # test_build_al_pendrive.py (el script que pasa los .exe al pendrive desde la laptop Linux).
+      - run: sudo apt-get update && sudo apt-get install -y xvfb python3-tk rsync
       - run: pip install -r requirements.txt
       # PowerShell 7 viene en el runner: test_blindaje.py parsea los .ps1 y
       # corre el watchdog del celular con dobles.
@@ -366,6 +367,83 @@ jobs:
           if (Test-Path dist\ApiCelular\ApiCelular.exe) { & dist\ApiCelular\ApiCelular.exe remove }
           Remove-NetFirewallRule -Name OtterApiCelular-Tailscale,OtterCI-Block,OtterCI-Allow -ErrorAction SilentlyContinue
           exit 0
+
+  exe-windows:
+    # LOS .EXE QUE VAN AL LOCAL, a la laptop de Leo y a los pendrives, compilados en un Windows
+    # de verdad. Desde el 3/12/2026 la laptop de Matías es Linux (CachyOS) y PyInstaller solo
+    # arma programas para el sistema donde corre: este job ES el build. Matías lo baja y lo
+    # pasa al pendrive con scripts/pasar_build_al_pendrive.sh.
+    # - Solo de main (o a mano, "Run workflow"), y solo si pasaron las pruebas en Linux y en
+    #   Windows: correrlas en Windows antes de compilar era obligatorio en la laptop; acá no se
+    #   puede saltear.
+    # - El runner arranca limpio, sin un dist\ de antes: si una app no compila, falta su .exe y el
+    #   job falla. En la laptop quedaba la versión vieja y se llevaba sin que nadie lo notara (1/12).
+    # - El artefacto se llama otter-windows-<commit> y trae BUILD.txt con ese commit: el script
+    #   lo compara antes de tocar el pendrive. Dura 14 días; después, "Run workflow" lo rehace.
+    name: Los .exe para el local (Windows)
+    if: github.ref == 'refs/heads/main'
+    needs: [python-linux, python-windows]
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Compilar las 11 apps (build\build_all.bat)
+        shell: cmd
+        run: |
+          call build\build_all.bat
+          if errorlevel 1 exit /b 1
+
+      - name: Que esten los 11 .exe, que ApiCelular paso su autoprueba, y sin datos de prueba
+        shell: powershell
+        run: |
+          $mal = @()
+          foreach ($app in "MaestroCaja","MaestroDueno","USB_Caja","USB_Dueno","USB_Mantenimiento","DuenoRemoto","OtterInstalador","OtterActualizador","OtterBlindaje","StockService","ApiCelular") {
+              if (-not (Test-Path "dist\$app\$app.exe")) { $mal += "falta $app.exe: no compilo" }
+          }
+          # build_all.bat copia ApiCelular al espejo del USB de Mantenimiento solo si su exe paso la
+          # autoprueba (pedidos HTTP de verdad): es la senal de que arranca.
+          if (-not (Test-Path "dist\USB_Mantenimiento\espejo_apps\ApiCelular\ApiCelular.exe")) { $mal += "ApiCelular no paso su autoprueba" }
+          # Regla 3: nunca datos de prueba al cliente. Nada de este job abre una app desde dist\ (la
+          # autoprueba usa TEMP): si aparece uno, algo cambio y hay que mirarlo antes de llevarlo.
+          $datos = "config.ini","database","logs","tickets","SYNC_DATA","backups"
+          $carpetas = @(Get-Item dist) + @(Get-ChildItem dist -Directory)
+          foreach ($c in $carpetas) {
+              foreach ($dato in $datos) {
+                  if (Test-Path (Join-Path $c.FullName $dato)) { $mal += "dato de prueba: $(Join-Path $c.Name $dato)" }
+              }
+          }
+          if ($mal.Count -gt 0) { $mal | ForEach-Object { Write-Host "FALLA: $_" }; exit 1 }
+          Write-Host "Las 11 apps compiladas, ApiCelular con su autoprueba, sin datos de prueba"
+
+      - name: BUILD.txt (con que commit y que Python se compilo)
+        shell: powershell
+        run: |
+          $py = python -c "import sys; print(sys.version)"
+          $pyi = python -m PyInstaller --version
+          @(
+              "Otter - los .exe de Windows, compilados por GitHub Actions",
+              "commit: $env:GITHUB_SHA",
+              "fecha (UTC): $((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm'))",
+              "python: $py",
+              "pyinstaller: $pyi",
+              "corrida: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          ) | Set-Content -Encoding ascii dist\BUILD.txt
+          Get-Content dist\BUILD.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: otter-windows-${{ github.sha }}
+          path: dist/
+          # Un archivo de una biblioteca que empiece con punto es parte del programa igual.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
 
   app:
     name: App Android (analyze, test, APK)
