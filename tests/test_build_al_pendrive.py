@@ -17,8 +17,10 @@ gh de mentira:
 - la vuelta atrás sin otra computadora: --guardar copia a la laptop lo que tiene el pendrive (sin
   tocarlo, y sin pisar nunca uno ya guardado) y --build lo vuelve a poner, sin preguntarle a GitHub;
   si algo no se puede leer, guarda el resto y --guardar --desde lo completa (sin datos del cliente),
-  y --build no usa una vuelta atrás incompleta (si falta solo el Actualizador, deja el del
-  pendrive); el build nuevo nunca entra en la vuelta atrás;
+  y --build no usa una vuelta atrás incompleta (sin las herramientas sí: deja el Actualizador del
+  pendrive y le saca el USB de Mantenimiento del build nuevo); el build nuevo nunca entra en la
+  vuelta atrás;
+- un arreglo de solo este script no obliga a bajar otro build: sirve el ya bajado;
 - solo la raíz de un pendrive (no cualquier carpeta) y, si hay uno solo enchufado, lo encuentra;
 - la lista de lo que entra en el build es la misma en el script y en el workflow, y el job compila
   las 11 apps, solo de main y después de las pruebas.
@@ -32,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(RAIZ, "scripts", "pasar_build_al_pendrive.sh")
@@ -83,9 +86,15 @@ def como_pathspec(ruta):
 rutas_workflow = sorted(como_pathspec(r) for r in rutas_workflow)
 m = re.search(r"^RUTAS_BUILD=\((.*)\)\s*$", script, re.MULTILINE)
 rutas_script = sorted(shlex.split(m.group(1))) if m else []
-esperar(rutas_workflow and rutas_workflow == rutas_script,
+# Lo único que el script saltea de más: el propio script, su prueba y el README de las pruebas. No
+# cambian ningún .exe, y el workflow sí corre con ellos (para probarlos): así un arreglo del script
+# no obliga a esperar ni a bajar otro build.
+SOLO_EN_EL_SCRIPT = [":(exclude)scripts/pasar_build_al_pendrive.sh",
+                     ":(exclude)tests/test_build_al_pendrive.py", ":(exclude)tests/README.md"]
+esperar(rutas_workflow and sorted(rutas_workflow + SOLO_EN_EL_SCRIPT) == rutas_script,
         f"el script decide qué entra en el build con {rutas_script} y el workflow se dispara con "
-        f"{rutas_workflow}: tienen que ser lo mismo, o el script toma un build de otro código")
+        f"{rutas_workflow}: tienen que ser lo mismo (salvo {SOLO_EN_EL_SCRIPT}), o el script toma un "
+        f"build de otro código")
 
 m = re.search(r"^TODAS=\(([^)]*)\)", script, re.MULTILINE)
 esperar(m and sorted(m.group(1).split()) == sorted(TODAS), "el script no conoce las 11 apps")
@@ -337,6 +346,59 @@ codigo, salida = correr("--pendrive", PEN, "--no-expulsar")
 esperar(codigo == 0 and descargas() == [f"otter-windows-{c1}"],
         f"la segunda vez tenía que usar el build ya bajado ({codigo}, {descargas()}):\n{salida}")
 
+# Un arreglo de este script (con su prueba y el README de las pruebas) no cambia ningún .exe: sirve
+# el build ya bajado aunque GitHub haya compilado otro, o lo esté compilando (bajarlo son 750 MB).
+SCRIPT_REPO = os.path.join(REPO, "scripts", "pasar_build_al_pendrive.sh")
+c_script = commit({"scripts/pasar_build_al_pendrive.sh": leer(SCRIPT_REPO) + "# un arreglo del script\n",
+                   "tests/test_build_al_pendrive.py": "prueba 2", "tests/README.md": "readme 2"},
+                  "solo el script de la laptop")
+corridas((c_script, "in_progress", ""), (c1, "completed", "success"))
+codigo, salida = correr("--pendrive", PEN, "--no-expulsar")
+esperar(codigo == 0 and descargas() == [f"otter-windows-{c1}"] and c1[:7] in salida,
+        f"con GitHub compilando un cambio de solo el script, tenía que usar el build ya bajado ({codigo}, "
+        f"{descargas()}):\n{salida}")
+corridas((c_script, "completed", "success"), (c1, "completed", "success"))
+artefacto(c_script)
+# Sus archivos miden lo mismo que los del de c1: que la hora sea otra, como en un build de verdad (si
+# no, rsync los da por iguales sin leerlos, y el script frena porque el .exe quedó distinto).
+for actual, _, archivos in os.walk(os.path.join(GH, "artefactos", f"otter-windows-{c_script}")):
+    for nombre in archivos:
+        os.utime(os.path.join(actual, nombre), (time.time() - 86400,) * 2)
+codigo, salida = correr("--pendrive", PEN, "--no-expulsar")
+esperar(codigo == 0 and descargas() == [f"otter-windows-{c1}"] and c1[:7] in salida,
+        f"con el build de un cambio de solo el script, tenía que seguir con el ya bajado ({codigo}, "
+        f"{descargas()}):\n{salida}")
+
+
+def dejar_bajado_solo(sha):
+    """La carpeta de builds con ese solo, como si fuera el último bajado (lo que siguen esperando las
+    pruebas de abajo, aunque una de arriba haya fallado)."""
+    for nombre in os.listdir(CACHE):
+        if re.fullmatch(r"[0-9a-f]{40}", nombre) and nombre != sha:
+            shutil.rmtree(os.path.join(CACHE, nombre))
+    if not os.path.isdir(os.path.join(CACHE, sha)):
+        shutil.copytree(os.path.join(GH, "artefactos", f"otter-windows-{sha}"), os.path.join(CACHE, sha))
+
+
+# Sin nada bajado, el más nuevo de los que sirven.
+shutil.rmtree(os.path.join(CACHE, c1), ignore_errors=True)
+codigo, salida = correr("--pendrive", PEN, "--no-expulsar")
+esperar(codigo == 0 and descargas()[-1:] == [f"otter-windows-{c_script}"] and c_script[:7] in salida,
+        f"sin nada bajado tenía que bajar el más nuevo de los que sirven ({codigo}, {descargas()}):\n{salida}")
+dejar_bajado_solo(c1)
+# Un cambio en otra prueba sí cuenta: el build se compila solo si pasan todas.
+c_prueba = commit({"tests/test_otra.py": "prueba nueva"}, "una prueba nueva")
+corridas((c_prueba, "in_progress", ""), (c_script, "completed", "success"), (c1, "completed", "success"))
+codigo, salida = correr("--pendrive", PEN, "--no-expulsar")
+esperar(codigo != 0 and "todavia esta compilando" in salida,
+        f"con una prueba nueva compilándose tenía que esperar su build ({codigo}):\n{salida}")
+git("reset", "-q", "--hard", c_script)
+git("push", "-q", "-f", "origin", "HEAD:main")
+corridas((c_script, "completed", "success"), (c1, "completed", "success"))
+if not fallos:
+    ok("un arreglo de solo este script usa el build ya bajado (aunque haya otro, o se esté compilando); "
+       "sin nada bajado, el más nuevo que sirve; otra prueba nueva sí espera su build")
+
 # Solo una app: las demás no se tocan.
 PEN_UNA = pendrive("pen_una", {"MaestroDueno/MaestroDueno.exe": "dueño viejo"})
 codigo, salida = correr("MaestroCaja", "--pendrive", PEN_UNA, "--no-expulsar")
@@ -582,6 +644,56 @@ antes = foto(PEN_NUEVO)
 codigo, salida = correr("--build", GUARDADO, "OtterActualizador", "--pendrive", PEN_NUEVO, "--no-expulsar")
 esperar(codigo != 0 and "incompleta" in salida and foto(PEN_NUEVO) == antes,
         f"pidiendo el Actualizador que no se guardó, --build tenía que frenar ({codigo}):\n{salida}")
+# El USB de Mantenimiento también es una herramienta. El 4/12/2026 salió dañado y Matías lo sacó a mano
+# de la vuelta atrás: GUARDADO.txt todavía lo nombra, pero --build mira lo que hay. El del pendrive
+# (el del build nuevo) repara copiando los programas que lleva adentro: con los de antes en el local
+# les pondría los nuevos, así que se saca.
+shutil.rmtree(os.path.join(GUARDADO, "USB_Mantenimiento"))
+PEN_NUEVO2 = pendrive("pen_nuevo2", dict(NUEVO, **{
+    "USB_Mantenimiento/espejo_apps/MaestroCaja/MaestroCaja.exe": "MaestroCaja del build nuevo",
+    "USB_Mantenimiento.copiando/basura.tmp": "a medias", "database/stock.db": "BASE REAL"}))
+codigo, salida = correr("--build", GUARDADO, "--pendrive", PEN_NUEVO2, "--no-expulsar")
+en_pen = foto(PEN_NUEVO2)
+if esperar(codigo == 0 and "Saque del pendrive el USB de Mantenimiento" in salida,
+           f"--build sin el USB de Mantenimiento guardado tenía que volver atrás y sacar el del build nuevo "
+           f"({codigo}):\n{salida}"):
+    esperar(not [r for r in en_pen if r.startswith("USB_Mantenimiento")],
+            "dejó en el pendrive el USB de Mantenimiento del build nuevo")
+    esperar(en_pen.get("OtterActualizador/OtterActualizador.exe") == b"OtterActualizador del build nuevo",
+            "--build tocó el Actualizador del pendrive")
+    for app in ACTUALIZADOR:
+        if app not in ("OtterActualizador", "USB_Mantenimiento"):
+            esperar(en_pen.get(f"{app}/{app}.exe") == VIEJO[f"{app}/{app}.exe"].encode(),
+                    f"--build no volvió atrás {app}")
+    esperar(en_pen.get("database/stock.db") == b"BASE REAL", "--build tocó la raíz del pendrive")
+antes = foto(PEN_NUEVO)
+codigo, salida = correr("--build", GUARDADO, "USB_Mantenimiento", "--pendrive", PEN_NUEVO, "--no-expulsar")
+esperar(codigo != 0 and "incompleta" in salida and foto(PEN_NUEVO) == antes,
+        f"pidiendo el USB de Mantenimiento que no está, --build tenía que frenar ({codigo}):\n{salida}")
+# A una vuelta atrás a la que solo le faltan herramientas no se le agregan (las de otro pendrive
+# pueden ser de otro build): frena como con una completa. Nombrada, sí.
+PEN_HERR = pendrive("pen_herr", {"OtterActualizador/OtterActualizador.exe": "Actualizador de otro pendrive",
+                                 "USB_Mantenimiento/USB_Mantenimiento.exe": "Mantenimiento de otro pendrive"})
+antes_g = foto(GUARDADO)
+codigo, salida = correr("--guardar", "--pendrive", PEN_HERR)
+esperar(codigo != 0 and "ya hay un build guardado" in salida and foto(GUARDADO) == antes_g,
+        f"a una vuelta atrás sin herramientas, --guardar no tenía que agregarle las de otro pendrive "
+        f"({codigo}):\n{salida}")
+codigo, salida = correr("--guardar", "--pendrive", PEN_HERR, "USB_Mantenimiento")
+texto = leer(ruta_txt) if os.path.exists(ruta_txt) else ""
+esperar(codigo == 0 and foto(GUARDADO).get("USB_Mantenimiento/USB_Mantenimiento.exe") == b"Mantenimiento de otro pendrive"
+        and "FALTA OtterActualizador" in texto and "FALTA USB" not in texto and "Para volver a esto" in salida,
+        f"nombrado, --guardar tenía que agregarle el USB de Mantenimiento ({codigo}):\n{salida}\n{texto}")
+# Guardado sin ninguna de las dos: lista para usar, y dice qué pasa con cada una al volver atrás.
+shutil.rmtree(GUARDADO)
+PEN_SIN_HERR = pendrive("pen_sin_herr", {r: v for r, v in VIEJO.items()
+                                         if not r.startswith(("OtterActualizador/", "USB_Mantenimiento/"))})
+codigo, salida = correr("--guardar", "--pendrive", PEN_SIN_HERR)
+texto = leer(ruta_txt) if os.path.exists(ruta_txt) else ""
+esperar(codigo == 0 and "INCOMPLETA" not in salida and "Para volver a esto" in salida
+        and "No tiene el Actualizador" in salida and "No tiene el USB de Mantenimiento" in salida
+        and "FALTA OtterActualizador" in texto and "FALTA USB_Mantenimiento" in texto,
+        f"sin las dos herramientas la vuelta atrás tenía que quedar lista para usar ({codigo}):\n{salida}\n{texto}")
 # Si falta otra además del Actualizador, sigue incompleta.
 shutil.rmtree(GUARDADO)
 PEN_SIN_DOS = pendrive("pen_sin_dos", {r: v for r, v in VIEJO.items()
@@ -596,8 +708,9 @@ esperar(codigo != 0 and "StockService" in salida and foto(PEN_NUEVO) == antes,
 # hay es el build nuevo (el mismo .exe que el bajado de GitHub): no entra en la vuelta atrás, ni para
 # completarla (ahí no frena por "ya hay uno guardado") ni para empezarla.
 BUILD_C1 = os.path.join(CACHE, c1)
-esperar(os.path.isfile(os.path.join(BUILD_C1, "StockService", "StockService.exe")),
-        "el build de GitHub no quedó bajado en la laptop")
+if not esperar(os.path.isfile(os.path.join(BUILD_C1, "StockService", "StockService.exe")),
+               "el build de GitHub no quedó bajado en la laptop"):
+    dejar_bajado_solo(c1)   # para que lo que sigue se pruebe igual
 PEN_YA = pendrive("pen_ya", {})
 shutil.copytree(os.path.join(BUILD_C1, "StockService"), os.path.join(PEN_YA, "StockService"))
 antes_g = foto(GUARDADO)
@@ -613,8 +726,10 @@ esperar(codigo != 0 and "build de GitHub" in salida
         and not os.path.exists(GUARDADO) and not os.path.exists(GUARDADO + ".copiando"),
         f"guardar un pendrive con una app del build nuevo tenía que frenar sin guardar nada ({codigo}):\n{salida}")
 if not fallos:
-    ok("sin el Actualizador guardado: la vuelta atrás vuelve con el del pendrive; sin Actualizador en "
-       "ningún lado, o si falta otra app, frena; el build nuevo nunca entra en la vuelta atrás")
+    ok("sin las herramientas guardadas: la vuelta atrás vuelve con el Actualizador del pendrive y le saca "
+       "el USB de Mantenimiento del build nuevo (aunque GUARDADO.txt lo nombre); sin Actualizador en "
+       "ningún lado, o si falta otra app, frena; a una guardada no se le agregan herramientas sin "
+       "nombrarlas; el build nuevo nunca entra en la vuelta atrás")
 
 # ---------------------------------------------------------------- builds que no sirven
 print("\n=== Builds que no sirven ===")

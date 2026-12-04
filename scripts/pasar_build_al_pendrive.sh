@@ -33,9 +33,10 @@
 #                                                             agrega lo que le falta
 #   scripts/pasar_build_al_pendrive.sh --build ~/otter_builds/guardado
 #                                                             copia ESE build en vez del de
-#                                                             GitHub: la vuelta atras (si no
-#                                                             tiene el Actualizador, deja el
-#                                                             del pendrive)
+#                                                             GitHub: la vuelta atras (sin el
+#                                                             Actualizador, deja el del
+#                                                             pendrive; sin el USB de
+#                                                             Mantenimiento, saca el del pendrive)
 #   --pendrive /run/media/<usuario>/<NOMBRE>   si hay mas de un pendrive enchufado
 #   --no-expulsar                              no expulsarlo al terminar
 set -euo pipefail
@@ -44,10 +45,15 @@ REPO_GH="MatiasPiti/1"
 WORKFLOW="panel-dueno.yml"
 # Lo que entra en el build: lo mismo que el "paths" del workflow. Las guias .txt de scripts/ no
 # cuentan (OtterBlindaje las lleva adentro, pero no las usa): cambiar una guia no obliga a esperar
-# otro build. Si cambia uno, cambiar el otro (tests/test_build_al_pendrive.py los compara).
-RUTAS_BUILD=(apps pos_core services sql tests build scripts ':(exclude)scripts/*.txt' requirements.txt .github/workflows/panel-dueno.yml)
+# otro build. Tampoco este script, su prueba ni el README de las pruebas, que no cambian ningun .exe
+# (el workflow si corre con ellos, para probarlos): un arreglo de este script no obliga a bajar otros
+# 750 MB. Si cambia uno, cambiar el otro (tests/test_build_al_pendrive.py los compara).
+RUTAS_BUILD=(apps pos_core services sql tests build scripts ':(exclude)scripts/*.txt' requirements.txt .github/workflows/panel-dueno.yml ':(exclude)scripts/pasar_build_al_pendrive.sh' ':(exclude)tests/test_build_al_pendrive.py' ':(exclude)tests/README.md')
 # Las que el Actualizador busca al lado suyo (las 8 del paso 3 de la guia de despliegue).
 APPS_ACTUALIZADOR=(OtterActualizador MaestroCaja MaestroDueno StockService DuenoRemoto ApiCelular OtterBlindaje USB_Mantenimiento)
+# Las herramientas: van en el pendrive, pero no se instalan en el local (el Actualizador es el que
+# instala; el USB de Mantenimiento se corre desde el pendrive). Una vuelta atras sin ellas sirve igual.
+HERRAMIENTAS=(OtterActualizador USB_Mantenimiento)
 TODAS=(MaestroCaja MaestroDueno USB_Caja USB_Dueno USB_Mantenimiento DuenoRemoto OtterInstalador OtterActualizador OtterBlindaje StockService ApiCelular)
 CACHE="${OTTER_BUILDS:-$HOME/otter_builds}"
 MEDIA="${OTTER_DIR_MEDIA:-/run/media/${USER:-$(id -un)}}"
@@ -59,6 +65,8 @@ frenar() { rojo "FRENADO: $*"; rojo "No se toco el pendrive."; exit 1; }
 # Con la copia empezada.
 fallo_copiando() { rojo "FALLO copiando $*"; rojo "NO uses este pendrive: volve a correr el script."; exit 1; }
 esta_en() { local x="$1" y; shift; for y in "$@"; do [ "$x" = "$y" ] && return 0; done; return 1; }
+# Una herramienta que se puede no tener: si se la nombra (scripts/... USB_Mantenimiento), tiene que estar.
+herramienta_opcional() { esta_en "$1" "${HERRAMIENTAS[@]}" && [ ${#apps[@]} -eq 0 ]; }
 
 # Se copia sobre "<carpeta>.copiando", que el Actualizador no mira, y recien al final toma su
 # nombre: si se corta (la laptop se duerme, se saca el pendrive) no queda una app a medias con
@@ -110,7 +118,7 @@ de_un_build() {
 }
 
 # ---------------------------------------------------------------- qué se copia y adónde
-pendrive=""; emergencia=""; expulsar=1; apps=(); guardar=0; build_dir=""; desde=""
+pendrive=""; emergencia=""; expulsar=1; apps=(); guardar=0; build_dir=""; desde=""; sin_herramienta=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --pendrive)    [ $# -ge 2 ] || frenar "falta la carpeta despues de --pendrive"; pendrive="$2"; shift 2 ;;
@@ -193,19 +201,26 @@ fi
 # lo vuelve a poner en el pendrive y el Actualizador lo reinstala. Lo guardado no se pisa nunca:
 # un segundo --guardar, con el pendrive ya actualizado, se llevaria la vuelta atras.
 # Si una app no se puede leer (el 4/12/2026, de un pendrive danado no salieron la Caja, el Panel,
-# el servicio ni el Actualizador), se guarda el resto y queda anotado que falta; despues, --guardar --desde con esas
-# apps sacadas de la PC del local le agrega SOLO lo que le falta. --build no usa una incompleta:
-# el Actualizador necesita la Caja, el Panel y el servicio juntos. La excepcion es el propio
-# Actualizador, que es la herramienta que instala y no algo que se instala: ese dia tampoco se
-# pudo leer, y en el local no queda ninguno. Sin el, la vuelta atras sirve igual con el que ya
-# tiene el pendrive (el del build nuevo), que vuelve a instalar las de antes.
+# el servicio ni el Actualizador, y el USB de Mantenimiento salio a medias), se guarda el resto y
+# queda anotado que falta; despues, --guardar --desde con esas apps sacadas de la PC del local le
+# agrega SOLO lo que le falta. --build no usa una incompleta: el Actualizador necesita la Caja, el
+# Panel y el servicio juntos. Las herramientas son la excepcion: no se instalan, y en el local no
+# hay ninguna para sacar. Sin el Actualizador de antes, la vuelta atras usa el del pendrive (el del
+# build nuevo), que instala las de antes igual. Sin el USB de Mantenimiento de antes, --build saca
+# del pendrive el del build nuevo: repara copiando los programas que lleva adentro, y con la version
+# de antes en el local le pondria los de la nueva.
 if [ "$guardar" = 1 ]; then
     destino="$CACHE/guardado"
     mkdir -p "$CACHE"
     pedidas=()
     if [ -e "$destino" ]; then
         [ -d "$destino" ] || frenar "$destino no es una carpeta"
-        for app in "${a_copiar[@]}"; do leible "$destino" "$app" || pedidas+=("$app"); done
+        for app in "${a_copiar[@]}"; do
+            leible "$destino" "$app" && continue
+            # A una vuelta atras ya guardada no se le agregan herramientas (salvo nombradas): las del
+            # pendrive pueden ser de otro build, y en el local no hay.
+            herramienta_opcional "$app" || pedidas+=("$app")
+        done
         [ ${#pedidas[@]} -gt 0 ] || frenar "ya hay un build guardado en $destino (es la vuelta atras): no lo piso. Si de verdad hay que reemplazarlo, borralo antes con  rm -r $destino"
         echo "Ya hay una vuelta atras guardada: solo se le agrega lo que le falta (${pedidas[*]}); lo que tiene no se toca."
         lugar="$destino"
@@ -269,18 +284,22 @@ if [ "$guardar" = 1 ]; then
     if [ ${#no_se_pudo[@]} -gt 0 ]; then
         rojo "No se pudieron copiar (se leen mal en $origen): ${no_se_pudo[*]}"
     fi
-    faltan=""; sin_actualizador=0
-    while read -r app; do
-        if [ "$app" = OtterActualizador ]; then sin_actualizador=1; else faltan="$faltan $app"; fi
-    done < <(sed -n 's/^FALTA //p' "$destino/GUARDADO.txt")
+    faltan=""
+    for app in "${APPS_ACTUALIZADOR[@]}"; do
+        leible "$destino" "$app" && continue
+        if esta_en "$app" "${HERRAMIENTAS[@]}"; then sin_herramienta+=("$app"); else faltan="$faltan $app"; fi
+    done
     faltan="${faltan# }"
     if [ -n "$faltan" ]; then
         rojo "La vuelta atras quedo INCOMPLETA: falta $faltan. Hasta completarla, --build no la usa."
         echo "Se completa con esas apps sacadas de la PC del local (paso 7 de la guia de los depositos):"
         echo "    scripts/pasar_build_al_pendrive.sh --guardar --desde <carpeta con esas apps>"
     else
-        if [ "$sin_actualizador" = 1 ]; then
+        if esta_en OtterActualizador "${sin_herramienta[@]}"; then
             echo "No tiene el Actualizador: al volver atras queda el del pendrive (el del build nuevo), que instala estas igual."
+        fi
+        if esta_en USB_Mantenimiento "${sin_herramienta[@]}"; then
+            echo "No tiene el USB de Mantenimiento: al volver atras se saca del pendrive el del build nuevo (repararia el local con la version nueva)."
         fi
         echo "Para volver a esto:  scripts/pasar_build_al_pendrive.sh --build $destino"
     fi
@@ -310,25 +329,34 @@ else
         || frenar "no pude consultar GitHub (¿hay internet?)"
 
     mkdir -p "$CACHE"
-    elegido=""; sin_build=""; sin_build_estado=""; sin_build_conclusion=""
+    # Sirve un build que compilo el mismo codigo que hay hoy en main. Puede haber varios (los que solo
+    # difieren en este script): si uno ya esta bajado, ese, aunque haya otro mas nuevo; si no, el mas
+    # nuevo que se pueda bajar.
+    elegido=""; iguales=()
     while IFS=$'\t' read -r sha estado conclusion; do
         [ -n "$sha" ] || continue
         git cat-file -e "$sha^{commit}" 2>/dev/null || continue
-        # Sirve un build que compilo exactamente el mismo codigo que hay hoy en main.
         git diff --quiet "$sha" "$main" -- "${RUTAS_BUILD[@]}" || continue
         if [ -f "$CACHE/$sha/BUILD.txt" ]; then elegido="$sha"; break; fi
-        hay="$(gh api "repos/$REPO_GH/actions/artifacts?name=otter-windows-$sha" \
-                 --jq '[.artifacts[] | select(.expired | not)] | length' 2>/dev/null || echo 0)"
-        if [ "$hay" -gt 0 ] 2>/dev/null; then
-            echo "Bajando el build ${sha:0:7} (unos 750 MB; queda en la laptop para el proximo pendrive)..."
-            rm -rf "$CACHE/$sha.bajando"; mkdir -p "$CACHE/$sha.bajando"
-            gh run download -R "$REPO_GH" -n "otter-windows-$sha" -D "$CACHE/$sha.bajando" >/dev/null \
-                || { rm -rf "$CACHE/$sha.bajando"; frenar "no pude bajar el build ${sha:0:7} (¿se corto internet?): volve a correrlo"; }
-            rm -rf "$CACHE/$sha"; mv "$CACHE/$sha.bajando" "$CACHE/$sha"
-            elegido="$sha"; break
-        fi
-        if [ -z "$sin_build" ]; then sin_build="$sha"; sin_build_estado="$estado"; sin_build_conclusion="$conclusion"; fi
+        iguales+=("$sha"$'\t'"$estado"$'\t'"$conclusion")
     done <<< "$corridas"
+    sin_build=""; sin_build_estado=""; sin_build_conclusion=""
+    if [ -z "$elegido" ]; then
+        for fila in "${iguales[@]}"; do
+            IFS=$'\t' read -r sha estado conclusion <<< "$fila"
+            hay="$(gh api "repos/$REPO_GH/actions/artifacts?name=otter-windows-$sha" \
+                     --jq '[.artifacts[] | select(.expired | not)] | length' 2>/dev/null || echo 0)"
+            if [ "$hay" -gt 0 ] 2>/dev/null; then
+                echo "Bajando el build ${sha:0:7} (unos 750 MB; queda en la laptop para el proximo pendrive)..."
+                rm -rf "$CACHE/$sha.bajando"; mkdir -p "$CACHE/$sha.bajando"
+                gh run download -R "$REPO_GH" -n "otter-windows-$sha" -D "$CACHE/$sha.bajando" >/dev/null \
+                    || { rm -rf "$CACHE/$sha.bajando"; frenar "no pude bajar el build ${sha:0:7} (¿se corto internet?): volve a correrlo"; }
+                rm -rf "$CACHE/$sha"; mv "$CACHE/$sha.bajando" "$CACHE/$sha"
+                elegido="$sha"; break
+            fi
+            if [ -z "$sin_build" ]; then sin_build="$sha"; sin_build_estado="$estado"; sin_build_conclusion="$conclusion"; fi
+        done
+    fi
 
     if [ -z "$elegido" ]; then
         if [ -n "$sin_build" ] && [ "$sin_build_estado" != "completed" ]; then
@@ -356,25 +384,28 @@ else
     descripcion="Build ${elegido:0:7}, compilado ${fecha_build:-?} (hora UTC)"
 fi
 
-if [ -n "$build_dir" ] && [ -f "$build/GUARDADO.txt" ]; then
-    faltan=""; sin_actualizador=0
-    while read -r app; do
-        esta_en "$app" "${a_copiar[@]}" || continue
-        # Sin el Actualizador guardado queda el del pendrive (ver --guardar), salvo que se haya
-        # pedido justo ese.
-        if [ "$app" = OtterActualizador ] && [ ${#apps[@]} -eq 0 ]; then sin_actualizador=1
-        else faltan="$faltan $app"; fi
-    done < <(sed -n 's/^FALTA //p' "$build/GUARDADO.txt")
+if [ -n "$build_dir" ]; then
+    # Lo que hay de verdad, no lo que dice GUARDADO.txt: a mano se le puede haber sacado algo (el
+    # 4/12/2026, el USB de Mantenimiento que salio danado). Sin una herramienta sirve igual (ver
+    # --guardar), salvo que se la haya pedido por nombre.
+    faltan=""
+    for app in "${a_copiar[@]}"; do
+        leible "$build" "$app" && continue
+        if herramienta_opcional "$app"; then sin_herramienta+=("$app"); else faltan="$faltan $app"; fi
+    done
     faltan="${faltan# }"
-    [ -z "$faltan" ] || frenar "la vuelta atras guardada esta incompleta: falta $faltan. Se completa con  scripts/pasar_build_al_pendrive.sh --guardar --desde <carpeta con esas apps>  (paso 7 de la guia de los depositos)"
-    if [ "$sin_actualizador" = 1 ]; then
+    if [ -n "$faltan" ]; then
+        [ ! -f "$build/GUARDADO.txt" ] || frenar "la vuelta atras guardada esta incompleta: falta $faltan. Se completa con  scripts/pasar_build_al_pendrive.sh --guardar --desde <carpeta con esas apps>  (paso 7 de la guia de los depositos)"
+        frenar "en $build no esta $faltan"
+    fi
+    if esta_en OtterActualizador "${sin_herramienta[@]}"; then
         leible "$pendrive" OtterActualizador \
             || frenar "la vuelta atras no tiene el Actualizador y en el pendrive tampoco hay uno: primero copiale el build nuevo (scripts/pasar_build_al_pendrive.sh) y despues esto"
-        sin=()
-        for app in "${a_copiar[@]}"; do [ "$app" = OtterActualizador ] || sin+=("$app"); done
-        a_copiar=("${sin[@]}")
         echo "La vuelta atras no tiene el Actualizador: queda el que ya tiene el pendrive."
     fi
+    sin=()
+    for app in "${a_copiar[@]}"; do esta_en "$app" "${sin_herramienta[@]}" || sin+=("$app"); done
+    a_copiar=("${sin[@]}")
 fi
 for app in "${a_copiar[@]}"; do
     [ -f "$build/$app/$app.exe" ] || frenar "en el build no esta $app/$app.exe"
@@ -420,6 +451,13 @@ else
         igual "$build/$app" "$pendrive/$app" || fallo_copiando "$app (faltan archivos)"
         verde "OK: $app"
     done
+    # El USB de Mantenimiento repara el local copiando los programas que lleva adentro: el del build
+    # nuevo, con la version de antes en el local, le pondria los de la nueva. Mejor ninguno.
+    if esta_en USB_Mantenimiento "${sin_herramienta[@]}" \
+            && { [ -e "$pendrive/USB_Mantenimiento" ] || [ -e "$pendrive/USB_Mantenimiento.copiando" ]; }; then
+        rm -rf "$pendrive/USB_Mantenimiento" "$pendrive/USB_Mantenimiento.copiando" || fallo_copiando "USB_Mantenimiento (no lo pude sacar)"
+        echo "Saque del pendrive el USB de Mantenimiento: era el del build nuevo, y con la version de antes en el local repararia con la nueva. Vuelve con el proximo build."
+    fi
 fi
 
 echo "Terminando de escribir en el pendrive (puede tardar un par de minutos)..."

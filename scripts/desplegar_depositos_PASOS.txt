@@ -110,12 +110,14 @@ PASO 3 - Copiar al pendrive
   pendrive ya tiene un build de GitHub y no sirve para volver
   atras: frena y avisale a Claude.
   Si alguna no se puede leer (pendrive danado: el 4/12, de
-  MANT001 solo salieron DuenoRemoto, ApiCelular, OtterBlindaje
-  y USB_Mantenimiento), guarda las demas y dice "La vuelta
-  atras quedo INCOMPLETA: falta ...". La Caja, el Panel y el
+  MANT001 salieron enteras solo DuenoRemoto, ApiCelular y
+  OtterBlindaje), guarda las demas y dice "La vuelta atras
+  quedo INCOMPLETA: falta ...". La Caja, el Panel y el
   servicio se sacan de la PC del local antes de actualizarla
-  (paso 7). El Actualizador no hace falta: al volver atras
-  queda el del build nuevo, que instala las de antes igual.
+  (paso 7). Las herramientas no hacen falta: al volver atras
+  queda el Actualizador del build nuevo, que instala las de
+  antes igual, y se saca del pendrive el USB de Mantenimiento
+  del build nuevo (repararia el local con la version nueva).
   A un pendrive danado no se le copia nada: el build nuevo va
   a OTRO pendrive sano (4 GB o mas), enchufado solo.
   Si lo que tiene el pendrive es el build nuevo, frena: eso no
@@ -291,8 +293,8 @@ PASO 7 - Actualizar la PC del local
       cd ~/SistemaDual-src; scripts/pasar_build_al_pendrive.sh --guardar --desde /run/media/$USER/*/vuelta_atras
 
     Tiene que terminar con "Para volver a esto" (justo antes
-    dice "No tiene el Actualizador": esta bien) y expulsa el
-    pendrive solo. Si dice INCOMPLETA o FRENADO, no actualices:
+    dice "No tiene el Actualizador" y "No tiene el USB de
+    Mantenimiento": esta bien) y expulsa el pendrive solo. Si dice INCOMPLETA o FRENADO, no actualices:
     avisale a Claude. Volve a esta PC.
   - Abri D:\OtterActualizador\OtterActualizador.exe con boton
     derecho -> "Ejecutar como administrador".
@@ -328,7 +330,10 @@ PASO 7 - Actualizar la PC del local
       cd ~/SistemaDual-src; scripts/pasar_build_al_pendrive.sh --build ~/otter_builds/guardado
 
     y en el local, el Actualizador otra vez: instala las de
-    antes, que ahora tiene el pendrive.
+    antes, que ahora tiene el pendrive. Si dice "Saque del
+    pendrive el USB de Mantenimiento", esta bien: el del build
+    nuevo le pondria al local la version nueva. Hasta el
+    proximo build, ese pendrive no tiene USB de Mantenimiento.
     Lo que el build nuevo agrego a la base (las tablas de los
     depositos) queda ahi sin molestar al programa de antes. Si
     la laptop de Leo ya estaba actualizada (paso 13), vuelve

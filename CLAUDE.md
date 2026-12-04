@@ -1458,19 +1458,26 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       seguramente se sacó sin expulsar, o se cortó una copia entre el 1 y el 3/12. Se salvó con
       `rsync -rt` a `~/pendrive_MANT001` (ahí está también `respaldos_para_analizar`, del 8/10:
       pueden ser las copias del 5 y 6/10 del pendiente del ApiDueno), y **tampoco salieron
-      `MaestroCaja` ni `OtterActualizador`**: la vuelta atrás quedó con 4 de 8 (`DuenoRemoto`,
-      `ApiCelular`, `OtterBlindaje` y `USB_Mantenimiento`, del 28/11). **A MANT001 no se le copia
-      nada ni se formatea** hasta saber si es el sistema de archivos o el pendrive que se muere: el
-      build nuevo va a otro pendrive sano. En la visita, antes del Actualizador, la Caja, el Panel y
-      el servicio se sacan de `C:\SistemaDual` y `--guardar --desde` los agrega (paso 7 de la guía de
-      los depósitos). **El Actualizador viejo no hace falta**: es la herramienta que instala y en el
-      local no queda ninguno; sin él, `--build` deja el del pendrive (el del build nuevo), que vuelve
-      a instalar las de antes (lo único nuevo que hace con ellas son los accesos directos del PIN del
-      depósito, que con el ApiCelular viejo no andan). **Sin confirmar**: que en el rescate no se
-      haya perdido algún archivo suelto de esas 4 (un `.exe` que se leyó no dice que todo
-      `_internal` se haya leído); se le pidió un `rsync -n --size-only` contra MANT001. En Linux las
-      horas de los `.exe` de un pendrive FAT se ven 3 horas antes que en Windows (FAT guarda la hora
-      local): las fechas cerca de medianoche pueden verse del día antes.
+      `MaestroCaja` ni `OtterActualizador`**. **Verificado leyendo el log del rescate** (409 errores
+      de lectura): `DuenoRemoto`, `ApiCelular` y `OtterBlindaje` salieron enteros (ni un error
+      adentro); el `USB_Mantenimiento` salió a medias (a su `_internal` le faltan 4 carpetas de
+      `tzdata` y el módulo `http` de Tcl, y a su `espejo_apps` cientos de archivos y carpetas) y se le
+      pidió a Matías sacarlo de la vuelta atrás. Quedan 3 de 8. **MANT001 no se usa más para Otter**
+      (errores en carpetas de fechas distintas): lo útil está en `~/pendrive_MANT001`. El build nuevo
+      va a otro pendrive sano. En la visita, antes del Actualizador, la Caja, el Panel y el servicio
+      se sacan de `C:\SistemaDual` y `--guardar --desde` los agrega (paso 7 de la guía de los
+      depósitos). **Las herramientas viejas no hacen falta** (en el local no hay ninguna): sin el
+      Actualizador, `--build` deja el del pendrive (el del build nuevo), que vuelve a instalar las de
+      antes (lo único nuevo que hace con ellas son los accesos directos del PIN del depósito, que con
+      el ApiCelular viejo no andan); sin el USB de Mantenimiento, saca el del pendrive, porque repara
+      copiando los programas de su `espejo_apps` (`reparar_archivos_app` pisa todo lo que tenga otro
+      tamaño) y con la versión de antes en el local le pondría la nueva. **Lección: un rescate en dos
+      pasos (`rsync` a una carpeta y después `--guardar --desde`) esconde lo que no se pudo leer**:
+      `--desde` compara contra la carpeta, no contra el pendrive. Y un `rsync -n` contra el pendrive
+      tampoco lo ve todo (dio 45 faltantes): de una carpeta que no se puede listar no ve nada adentro.
+      Lo que vale es el log del rescate, carpeta por carpeta. En Linux las horas de los `.exe` de un
+      pendrive FAT se ven 3 horas antes que en Windows (FAT guarda la hora local): las fechas cerca
+      de medianoche pueden verse del día antes.
 - [ ] **La contraseña de `otter_soporte` (el SSH del local): Matías no la recuerda** (4/12/2026,
       probando el SSH desde la laptop nueva). Sin ella no hay soporte remoto. Se cambia en la PC del
       local con `net user otter_soporte *` (quedó en el paso 7 de la guía de los depósitos): correr
@@ -1857,14 +1864,21 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   `BUILD.txt`, copia cada carpeta a `<app>.copiando` y la renombra al final (una copia cortada no
   deja una app a medias con su nombre de siempre), y expulsa el pendrive. Sus rutas del build son
   las del `paths` del workflow (`!scripts/**.txt` allá es `:(exclude)scripts/*.txt` acá): si cambia
-  una, cambiar la otra. **La vuelta atrás, sin otra computadora** (el Actualizador borra
+  una, cambiar la otra. La única diferencia: el script saltea también a sí mismo, su prueba y
+  `tests/README.md`, que no cambian ningún `.exe` (el workflow sí corre con ellos, para probarlos).
+  Así, un arreglo del script no obliga a bajar otros 750 MB: si hay varios builds del mismo código,
+  usa el ya bajado. **La vuelta atrás, sin otra computadora** (el Actualizador borra
   `<app>.anterior` cuando termina bien, así que en el local no queda nada): `--guardar` copia a
   `~/otter_builds/guardado` las 8 apps del pendrive sin tocarlo (con `GUARDADO.txt`: la fecha de cada
   `.exe`) y nunca pisa uno ya guardado; `--build <carpeta>` copia ese build en vez del de GitHub.
   Si una app no se puede leer, `--guardar` guarda el resto y anota lo que falta, y `--guardar
   --desde <carpeta>` le agrega solo eso (nunca el `config.ini` ni la base); `--build` no usa una
   vuelta atrás incompleta, porque el Actualizador necesita la Caja, el Panel y el servicio juntos.
-  La excepción es el propio Actualizador: si es lo único que falta, `--build` deja el del pendrive.
+  La excepción son las herramientas, que no se instalan en el local: sin el Actualizador, `--build`
+  deja el del pendrive; sin el USB de Mantenimiento, saca el del pendrive (el del build nuevo
+  repararía el local con la versión nueva). `--build` mira las carpetas que hay, no `GUARDADO.txt`
+  (a mano se le puede sacar algo), y a una vuelta atrás ya guardada `--guardar` no le agrega
+  herramientas salvo nombradas (las del pendrive pueden ser de otro build).
   Y un `.exe` idéntico al de un build bajado de GitHub no entra nunca en la vuelta atrás (es el
   build nuevo: `--guardar` sobre el pendrive ya actualizado, o las apps sacadas del local después
   del Actualizador).

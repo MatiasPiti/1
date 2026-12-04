@@ -123,9 +123,12 @@ PASO 5 - La vuelta atras (lo hace el paso 3 de la guia de los depositos)
   y avisa que la vuelta atras quedo INCOMPLETA: las que faltan
   se sacan de la PC del local antes de actualizarla (paso 7 de
   la guia de los depositos, con --guardar --desde). Mientras
-  este incompleta, --build no la usa. El Actualizador no
-  cuenta: si es lo unico que falta, al volver atras queda el
-  del pendrive. Y si lo que hay es el build nuevo (el
+  este incompleta, --build no la usa. Las herramientas (el
+  Actualizador y el USB de Mantenimiento) no cuentan: no se
+  instalan en el local. Sin el Actualizador, al volver atras
+  queda el del pendrive; sin el USB de Mantenimiento, se saca
+  el del pendrive (el del build nuevo repararia el local con
+  la version nueva). Y si lo que hay es el build nuevo (el
   pendrive ya actualizado), frena: no es la vuelta atras.
   Si el build nuevo fallara en el local, con el mismo pendrive:
 
@@ -221,5 +224,5 @@ emergencia): eso, en la PC del local.
 Si GitHub no compila (esta caido, o el build sale en rojo), el
 script frena sin tocar el pendrive y el local sigue con lo que
 tiene: se espera, o se le avisa a Claude si el build fallo.
-Cambiar una guia .txt no hace esperar otro build: sirve el del
-ultimo codigo.
+Cambiar una guia .txt, o un arreglo de este script, no hace
+esperar ni bajar otro build: sirve el ya bajado.
