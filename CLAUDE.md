@@ -1808,7 +1808,10 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   La guía de la laptop clona con `-b main`. Matías aceptó pasar la rama por defecto a `main`, pero
   **desde la sesión de Claude no se puede** (el proxy contesta "Repository settings writes are not
   permitted", aunque el token diga admin): lo hace él, en GitHub → Settings → General → Default
-  branch. Se le dieron los pasos el 4/12; confirmar con `gh api repos/MatiasPiti/1 --jq
+  branch. Se le dieron los pasos el 4/12 y la web contestó **"Could not change default branch"**,
+  sin que haya nada visible que lo trabe (sin rulesets, ninguna rama protegida, sin Pages, `main`
+  existe, el repo es personal). Se le dijo que probara una vez más y, si no, dejarlo: con el clon en
+  `main` y la guía con `-b main` no hace falta. Confirmar con `gh api repos/MatiasPiti/1 --jq
   .default_branch`.
 - Commits y explicaciones **en español**, describiendo el problema real del negocio, no la
   mecánica del código ("quitar un artículo suelto borraba todos los artículos sueltos", no
