@@ -7,8 +7,9 @@
 #   1. busca el build de main que corresponde al codigo de hoy (un commit que solo cambia
 #      documentos o las guias .txt no genera build: sirve el del ultimo que cambio algo de lo
 #      que se compila),
-#   2. lo baja con gh (queda en ~/otter_builds para el proximo pendrive) y verifica que su
-#      BUILD.txt diga ese commit y que esten los .exe,
+#   2. lo baja (queda en ~/otter_builds para el proximo pendrive; si se corta, sigue desde donde
+#      quedo) y verifica que sea igual al de GitHub, que su BUILD.txt diga ese commit y que esten
+#      los .exe,
 #   3. copia carpeta por carpeta: lo que sobra adentro de ESA carpeta se borra (el /MIR de
 #      robocopy); la raiz del pendrive no se toca nunca,
 #   4. termina de escribir y expulsa el pendrive: en Linux, sacarlo sin expulsar puede dejar la
@@ -57,6 +58,9 @@ HERRAMIENTAS=(OtterActualizador USB_Mantenimiento)
 TODAS=(MaestroCaja MaestroDueno USB_Caja USB_Dueno USB_Mantenimiento DuenoRemoto OtterInstalador OtterActualizador OtterBlindaje StockService ApiCelular)
 CACHE="${OTTER_BUILDS:-$HOME/otter_builds}"
 MEDIA="${OTTER_DIR_MEDIA:-/run/media/${USER:-$(id -un)}}"
+API_GH="${OTTER_API_GITHUB:-https://api.github.com}"
+# El orden de las preguntas de gh auth login es el que se vio en la laptop el 4/12/2026.
+SIN_PERMISO="GitHub no deja bajar el build con la sesion de gh de esta laptop: le falta permiso, y volver a correrlo no cambia nada. Se arregla una vez con  gh auth login  -> GitHub.com -> Login with a web browser -> HTTPS -> Yes (paso 2 de scripts/laptop_nueva_PASOS.txt), y despues esto de nuevo"
 
 rojo()  { printf '\033[31m%s\033[0m\n' "$*"; }
 verde() { printf '\033[32m%s\033[0m\n' "$*"; }
@@ -116,6 +120,113 @@ de_un_build() {
     done
     return 1
 }
+tamano() { stat -c %s "$1" 2>/dev/null || echo 0; }
+mb() { echo $(( $1 / 1048576 )); }
+
+# El build que GitHub tiene de ese commit, si no vencio: "<id> <bytes> <sha256:huella>", o nada.
+artefacto_de() {
+    gh api "repos/$REPO_GH/actions/artifacts?name=otter-windows-$1" \
+        --jq '[.artifacts[] | select(.expired | not)][0] // empty | "\(.id) \(.size_in_bytes) \(.digest // "")"' 2>/dev/null || true
+}
+# El link para bajarlo: GitHub lo da firmado recien cuando se lo pide, y vence enseguida (sirve para
+# EMPEZAR a bajar, no para terminar), asi que se pide uno en cada intento. El token va por la entrada
+# de curl y no en la linea de comandos, donde lo ve cualquier programa de la laptop.
+# Sale con 2 si GitHub dice que falta permiso, y con 3 si el build ya no esta.
+link_artefacto() {
+    local token respuesta codigo link
+    token="$(gh auth token 2>/dev/null || true)"
+    respuesta="$(printf 'url = "%s"\nheader = "Authorization: Bearer %s"\nheader = "Accept: application/vnd.github+json"\n' \
+                     "$API_GH/repos/$REPO_GH/actions/artifacts/$1/zip" "$token" \
+                 | curl -s -K - -o /dev/null --connect-timeout 30 --max-time 120 -w '%{http_code} %{redirect_url}' || true)"
+    codigo="${respuesta%% *}"; link="${respuesta#* }"
+    case "$codigo" in
+        301|302|303|307|308) [ -n "$link" ] || return 1; printf '%s\n' "$link" ;;
+        401|403) return 2 ;;
+        404|410) return 3 ;;
+        *)       return 1 ;;
+    esac
+}
+# Baja el build y lo deja descomprimido en $CACHE/<commit>. Lo que se va bajando queda en
+# $CACHE/<commit>-<id>.zip: si se corta, sigue desde ahi, en la misma vuelta o la proxima vez que se
+# corra esto. El 4/12/2026 se corto a los 6 minutos ("connection reset by peer"), y gh run download,
+# que es lo que se usaba, no puede seguir: empezaba los 750 MB de cero. Al final se compara con la
+# huella que da GitHub: lo bajado de a pedazos tiene que ser el build, byte por byte.
+bajar_build() {
+    local sha="$1" id="$2" tam="$3" huella="$4"
+    local zip="$CACHE/$sha-$id.zip" f tiene antes link rc sin_avanzar=0 sano=0 error_zip
+    [[ "$id" =~ ^[0-9]+$ && "$tam" =~ ^[0-9]+$ ]] \
+        || frenar "GitHub contesto algo que no entiendo sobre el build ${sha:0:7} ($id $tam): avisale a Claude"
+    # Lo bajado a medias de otro build ya no se va a usar (se eligio este) y ocupa cientos de MB.
+    for f in "$CACHE"/*.zip; do
+        [ "$f" != "$zip" ] && [[ "$(basename "$f")" =~ ^[0-9a-f]{40}-[0-9]+\.zip$ ]] && rm -f "$f"
+    done
+    tiene="$(tamano "$zip")"
+    [ "$tiene" -le "$tam" ] || { rm -f "$zip"; tiene=0; }
+    if [ "$tiene" -gt 0 ]; then
+        echo "Sigo bajando el build ${sha:0:7} desde donde se corto: van $(mb "$tiene") de $(mb "$tam") MB."
+    else
+        echo "Bajando el build ${sha:0:7} ($(mb "$tam") MB; queda en la laptop para el proximo pendrive)..."
+    fi
+    while [ "$tiene" -lt "$tam" ]; do
+        antes="$tiene"; rc=0
+        if link="$(link_artefacto "$id")"; then
+            printf 'url = "%s"\n' "$link" \
+                | curl -f -L -C - -K - -o "$zip" --connect-timeout 30 --speed-limit 1024 --speed-time 60 --progress-bar \
+                || rc=$?
+        else
+            rc=$?
+            [ "$rc" != 2 ] || frenar "$SIN_PERMISO"
+            if [ "$rc" = 3 ]; then
+                rm -f "$zip"
+                frenar "el build ${sha:0:7} ya no esta en GitHub (vencio, o se volvio a compilar): volve a correrlo"
+            fi
+        fi
+        if [ "$rc" = 33 ]; then
+            # El servidor no siguio desde la mitad (no deberia pasar): de cero.
+            rm -f "$zip"; echo "GitHub no dejo seguir desde la mitad: empiezo de nuevo."
+        fi
+        tiene="$(tamano "$zip")"
+        [ "$tiene" -le "$tam" ] || { rm -f "$zip"; tiene=0; }
+        [ "$tiene" -lt "$tam" ] || break
+        if [ "$tiene" -gt "$antes" ]; then sin_avanzar=0; else sin_avanzar=$(( sin_avanzar + 1 )); fi
+        [ "$sin_avanzar" -lt 5 ] \
+            || frenar "no pude seguir bajando el build ${sha:0:7} (¿se corto internet?): van $(mb "$tiene") de $(mb "$tam") MB. Volve a correrlo: sigue desde ahi"
+        [ "$rc" = 33 ] || echo "Se corto la bajada (van $(mb "$tiene") de $(mb "$tam") MB): sigo desde ahi..."
+        sleep $(( ${OTTER_ESPERA_REINTENTO:-5} * (sin_avanzar + 1) ))
+    done
+    case "$huella" in
+        sha256:*)
+            echo "Verificando lo bajado..."
+            if [ "sha256:$(sha256sum < "$zip" | cut -d' ' -f1)" != "$huella" ]; then
+                rm -f "$zip"
+                frenar "lo bajado no es igual al build de GitHub (se dano en el camino): lo borre, volve a correrlo"
+            fi
+            sano=1 ;;
+    esac
+    echo "Descomprimiendo..."
+    rm -rf "$CACHE/$sha.bajando"; mkdir -p "$CACHE/$sha.bajando"
+    # Cada archivo con la hora a la que lo compilo GitHub (sus Windows estan en UTC): la fecha de un
+    # .exe dice de que build es, y rsync ve distinto lo que cambio de un build a otro.
+    if ! error_zip="$(python3 -I - "$zip" "$CACHE/$sha.bajando" 2>&1 >/dev/null <<'PY'
+import calendar, os, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    for info in z.infolist():
+        ruta = z.extract(info, sys.argv[2])
+        if not info.is_dir():
+            hora = calendar.timegm(info.date_time)
+            os.utime(ruta, (hora, hora))
+PY
+)"; then
+        rm -rf "$CACHE/$sha.bajando"
+        [ -z "$error_zip" ] || printf '%s\n' "$error_zip" | tail -3 >&2
+        # Con la huella bien, lo bajado esta sano y el problema es de esta laptop (casi seguro, el
+        # disco lleno): se lo deja, para no bajarlo de nuevo.
+        [ "$sano" = 1 ] || rm -f "$zip"
+        frenar "no pude descomprimir el build ${sha:0:7} (¿falta lugar en el disco? hacen falta unos 2 GB libres): volve a correrlo"
+    fi
+    rm -f "$zip"
+    rm -rf "$CACHE/$sha"; mv "$CACHE/$sha.bajando" "$CACHE/$sha"
+}
 
 # ---------------------------------------------------------------- qué se copia y adónde
 pendrive=""; emergencia=""; expulsar=1; apps=(); guardar=0; build_dir=""; desde=""; sin_herramienta=()
@@ -151,9 +262,9 @@ if [ "$guardar" = 1 ] || [ -n "$build_dir" ]; then desde_github=0; fi
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$raiz"
 necesarios=(rsync)
-if [ "$desde_github" = 1 ]; then necesarios=(gh rsync git); fi
+if [ "$desde_github" = 1 ]; then necesarios=(gh rsync git curl python3); fi
 for prog in "${necesarios[@]}"; do
-    command -v "$prog" >/dev/null || frenar "falta $prog: sudo pacman -S --needed github-cli rsync git"
+    command -v "$prog" >/dev/null || frenar "falta $prog: sudo pacman -S --needed github-cli rsync git curl python"
 done
 if [ "$desde_github" = 1 ]; then
     git rev-parse --is-inside-work-tree >/dev/null 2>&1 || frenar "$raiz no es la carpeta del repo"
@@ -341,26 +452,27 @@ else
         iguales+=("$sha"$'\t'"$estado"$'\t'"$conclusion")
     done <<< "$corridas"
     sin_build=""; sin_build_estado=""; sin_build_conclusion=""
+    # Una bajada que se corto sigue con ESE build, aunque despues GitHub haya compilado otro del mismo
+    # codigo (pasa con cada arreglo de este script): si no, empezaria otros 750 MB de cero.
+    if [ -z "$elegido" ]; then
+        for fila in "${iguales[@]}"; do
+            sha="${fila%%$'\t'*}"
+            compgen -G "$CACHE/$sha-*.zip" >/dev/null || continue
+            datos="$(artefacto_de "$sha")"
+            [ -n "$datos" ] || continue
+            read -r art_id art_tam art_huella <<< "$datos"
+            [ -f "$CACHE/$sha-$art_id.zip" ] || continue
+            bajar_build "$sha" "$art_id" "$art_tam" "$art_huella"
+            elegido="$sha"; break
+        done
+    fi
     if [ -z "$elegido" ]; then
         for fila in "${iguales[@]}"; do
             IFS=$'\t' read -r sha estado conclusion <<< "$fila"
-            hay="$(gh api "repos/$REPO_GH/actions/artifacts?name=otter-windows-$sha" \
-                     --jq '[.artifacts[] | select(.expired | not)] | length' 2>/dev/null || echo 0)"
-            if [ "$hay" -gt 0 ] 2>/dev/null; then
-                echo "Bajando el build ${sha:0:7} (unos 750 MB; queda en la laptop para el proximo pendrive)..."
-                rm -rf "$CACHE/$sha.bajando"; mkdir -p "$CACHE/$sha.bajando"
-                if ! error_gh="$(gh run download -R "$REPO_GH" -n "otter-windows-$sha" -D "$CACHE/$sha.bajando" 2>&1 >/dev/null)"; then
-                    rm -rf "$CACHE/$sha.bajando"
-                    [ -z "$error_gh" ] || printf '%s\n' "$error_gh" >&2
-                    # Sin permiso, volver a correrlo no cambia nada (4/12/2026: un token pegado a mano
-                    # sin alcances; clonar y listar los builds andaban, bajarlos daba HTTP 403).
-                    case "$error_gh" in
-                        *scope*|*"HTTP 401"*|*"Bad credentials"*|*"not accessible"*)
-                            frenar "GitHub no deja bajar el build con la sesion de gh de esta laptop: le falta permiso, y volver a correrlo no cambia nada. Se arregla una vez con  gh auth login  -> GitHub.com -> HTTPS -> Yes -> Login with a web browser (paso 2 de scripts/laptop_nueva_PASOS.txt), y despues esto de nuevo" ;;
-                    esac
-                    frenar "no pude bajar el build ${sha:0:7} (¿se corto internet?): volve a correrlo"
-                fi
-                rm -rf "$CACHE/$sha"; mv "$CACHE/$sha.bajando" "$CACHE/$sha"
+            datos="$(artefacto_de "$sha")"
+            if [ -n "$datos" ]; then
+                read -r art_id art_tam art_huella <<< "$datos"
+                bajar_build "$sha" "$art_id" "$art_tam" "$art_huella"
                 elegido="$sha"; break
             fi
             if [ -z "$sin_build" ]; then sin_build="$sha"; sin_build_estado="$estado"; sin_build_conclusion="$conclusion"; fi
@@ -378,11 +490,12 @@ else
     fi
 
     build="$CACHE/$elegido"
-    # Cada build ocupa mas de 1 GB: queda solo el que se usa (los demas siguen en GitHub 14 dias).
-    # Solo se borran carpetas con nombre de commit: "guardado" (la vuelta atras) no se toca.
+    # Cada build ocupa mas de 1 GB: queda solo el que se usa (los demas siguen en GitHub 14 dias), y
+    # nada bajado a medias. Solo se borra lo que tiene nombre de commit: "guardado" (la vuelta atras)
+    # no se toca.
     for d in "$CACHE"/*; do
         [ "$d" = "$build" ] && continue
-        [[ "$(basename "$d")" =~ ^[0-9a-f]{40}(\.bajando)?$ ]] && rm -rf "$d"
+        [[ "$(basename "$d")" =~ ^[0-9a-f]{40}(\.bajando|-[0-9]+\.zip)?$ ]] && rm -rf "$d"
     done
     commit_build="$(tr -d '\r' < "$build/BUILD.txt" | sed -n 's/^commit: //p')"
     if [ "$commit_build" != "$elegido" ]; then

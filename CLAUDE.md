@@ -1486,7 +1486,20 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       laptop tenía un token clásico pegado a mano el 3/12 (el login por navegador no abrió) al que le
       faltaban permisos. `gh` lo aceptó sin quejarse, y con él andaban clonar, pull y listar los
       builds. Se arregla con `gh auth login` por navegador; el script decía "¿se cortó internet?" y
-      Matías lo corrió tres veces: ahora manda a `gh auth login`.
+      Matías lo corrió tres veces: ahora manda a `gh auth login`. (Las preguntas de `gh auth login`
+      salen en este orden: GitHub.com, Login with a web browser, HTTPS, Yes.) **Con el permiso
+      arreglado, la bajada se cortó a los 6 minutos** (`connection reset by peer` desde Azure), y
+      `gh run download` no puede seguir: empezaba los 750 MB de cero. El script ahora baja con
+      `curl` y sigue desde donde quedó (ver "Cómo trabajar en este repo").
+      **El CI está en rojo desde el 4/12 (`fb5ad0c`), y no es por el script:** `fastapi==0.142.2`
+      trae `opentelemetry-api>=1.44` sin techo, el 4/12 salió la 1.46.0, que cambió
+      `_logs.get_logger`, y **toda la API del celular contesta 500** (6 pruebas en rojo en Linux y
+      Windows). El build `3a93e40`, el que se está llevando al local, se compiló con la 1.45.3 y anda.
+      El arreglo es fijar `opentelemetry-api==1.45.3` en `requirements.txt` (probado acá: con 1.46.0
+      falla `test_api_celular_contrato.py`, con 1.45.3 pasa). **No se subió todavía a propósito:**
+      `requirements.txt` es parte del build, así que con eso en `main` el script deja de aceptar el
+      build `3a93e40` y espera uno nuevo (otros 750 MB). Se sube cuando el pendrive `OTTER` tenga el
+      build copiado. Mientras tanto no compila nada (el job de los `.exe` va después de las pruebas).
 - [ ] **La contraseña de `otter_soporte` (el SSH del local): Matías no la recuerda** (4/12/2026,
       probando el SSH desde la laptop nueva). Sin ella no hay soporte remoto. Se cambia en la PC del
       local con `net user otter_soporte *` (quedó en el paso 7 de la guía de los depósitos): correr
@@ -1869,7 +1882,7 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   **`scripts/pasar_build_al_pendrive.sh`** (las 8 carpetas del Actualizador; una app suelta por
   nombre; `--emergencia USB_Caja|USB_Dueno` para un pendrive de emergencia): elige el build cuyo
   código es el de `main` hoy (un commit que solo toca documentos o guías `.txt` de `scripts/` usa el
-  anterior: no disparan build), lo baja con `gh` a `~/otter_builds`, verifica el commit de
+  anterior: no disparan build), lo baja a `~/otter_builds`, verifica el commit de
   `BUILD.txt`, copia cada carpeta a `<app>.copiando` y la renombra al final (una copia cortada no
   deja una app a medias con su nombre de siempre), y expulsa el pendrive. Sus rutas del build son
   las del `paths` del workflow (`!scripts/**.txt` allá es `:(exclude)scripts/*.txt` acá): si cambia
@@ -1894,7 +1907,12 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   Lo guardado se renueva a mano (`rm -r` + `--guardar`) cuando un build ya anduvo en el local, antes
   de copiar el siguiente. Si GitHub no deja bajar el build por permisos (un `gh` con un token pegado
   a mano: lista los builds pero no los baja), frena y manda a `gh auth login` por navegador en vez
-  de a reintentar. Lo cuida `tests/test_build_al_pendrive.py`. **Desde la sesión de Claude no
+  de a reintentar. **La bajada sigue desde donde quedó** (4/12/2026: se cortó a los 6 minutos y
+  `gh run download` empezaba de cero): pide a la API el link firmado del zip (vence enseguida: uno
+  por intento), lo baja con `curl -C -` a `~/otter_builds/<commit>-<id>.zip`, reintenta mientras
+  avance, y si no avanza frena dejando lo bajado: la vez siguiente sigue con ese mismo build aunque
+  GitHub haya compilado otro del mismo código. Al final compara el zip con la huella sha256 que da
+  GitHub (`digest`) y lo descomprime con Python, con la hora del build en cada archivo. Lo cuida `tests/test_build_al_pendrive.py`. **Desde la sesión de Claude no
   se puede bajar el artefacto** (el proxy no deja salir a `*.blob.core.windows.net`): el script se
   probó contra pendrives simulados, y contra el artefacto real la primera vez es la de Matías.
   Guía de la laptop, con las equivalencias de los

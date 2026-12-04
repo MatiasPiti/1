@@ -3,8 +3,8 @@
 Desde el 3/12/2026 la laptop de Matías es Linux (CachyOS): los .exe los compila GitHub (job
 exe-windows de .github/workflows/panel-dueno.yml) y scripts/pasar_build_al_pendrive.sh los baja y
 los copia al pendrive que va al local. Una equivocación acá es un programa roto instalado en la
-caja, o la base de un pendrive de emergencia borrada. Se prueba de verdad, con git, rsync y un
-gh de mentira:
+caja, o la base de un pendrive de emergencia borrada. Se prueba de verdad, con git, rsync, curl y
+un gh y un GitHub de mentira:
 
 - toma el build del código de hoy aunque después haya commits de solo documentos o guías .txt, y
   frena si el código cambió y su build todavía no está, falló o venció;
@@ -14,6 +14,9 @@ gh de mentira:
 - el pendrive de emergencia: solo el .exe y _internal; la base, el config.ini y lo exportado
   quedan como estaban;
 - reusa lo ya bajado y borra los builds viejos;
+- si la bajada se corta, sigue desde donde quedó, en la misma vuelta o la siguiente y con ese mismo
+  build aunque haya otro del mismo código; lo bajado tiene que ser igual a la huella de GitHub, y
+  sin permiso manda a gh auth login;
 - la vuelta atrás sin otra computadora: --guardar copia a la laptop lo que tiene el pendrive (sin
   tocarlo, y sin pisar nunca uno ya guardado) y --build lo vuelve a poner, sin preguntarle a GitHub;
   si algo no se puede leer, guarda el resto y --guardar --desde lo completa (sin datos del cliente),
@@ -27,6 +30,7 @@ gh de mentira:
 
 El script es para la laptop Linux: en Windows se revisa solo lo estático.
 """
+import http.server
 import os
 import re
 import shlex
@@ -34,6 +38,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -190,15 +195,21 @@ def commit(archivos, mensaje):
     return git("rev-parse", "HEAD")
 
 
-# gh de mentira: contesta lo que el script le pregunta, con lo que haya en BASE/gh.
+# gh de mentira: contesta lo que el script le pregunta, con lo que haya en BASE/gh. Para la lista de
+# artefactos contesta lo que daría el --jq del script ("<id> <bytes> sha256:<huella>"), y arma el zip
+# que después sirve el GitHub de mentira (más abajo). El id sale del contenido: un build distinto del
+# mismo commit es otro artefacto, como en GitHub.
 FAKE_GH = os.path.join(BASE, "fake_gh.py")
 escribir(FAKE_GH, r'''
-import os, shutil, sys
+import hashlib, os, sys, time, zipfile
 ctl = os.environ["FAKE_GH"]
 args = sys.argv[1:]
 with open(os.path.join(ctl, "llamadas.log"), "a") as f:
     f.write(" ".join(args) + "\n")
 if args[:2] == ["auth", "status"]:
+    sys.exit(0)
+if args[:2] == ["auth", "token"]:
+    print("token-de-prueba")
     sys.exit(0)
 if args[:2] == ["run", "list"]:
     with open(os.path.join(ctl, "runs.tsv")) as f:
@@ -206,32 +217,151 @@ if args[:2] == ["run", "list"]:
     sys.exit(0)
 if args[0] == "api":
     nombre = args[1].split("name=")[1]
-    print(1 if os.path.isdir(os.path.join(ctl, "artefactos", nombre)) else 0)
-    sys.exit(0)
-if args[:2] == ["run", "download"]:
-    nombre = args[args.index("-n") + 1]
-    destino = args[args.index("-D") + 1]
-    falla = os.path.join(ctl, "falla_descarga")
-    if os.path.exists(falla):   # deja algo a medias, como una descarga cortada, y dice por qué
-        os.makedirs(destino, exist_ok=True)
-        with open(os.path.join(destino, "a_medias.bin"), "w") as f:
-            f.write("x")
-        with open(falla) as f:
-            print(f.read(), file=sys.stderr)
-        sys.exit(1)
     origen = os.path.join(ctl, "artefactos", nombre)
     if not os.path.isdir(origen):
-        print("no valid artifacts found to download", file=sys.stderr)
-        sys.exit(1)
-    shutil.copytree(origen, destino, dirs_exist_ok=True)
-    with open(os.path.join(ctl, "descargas.log"), "a") as f:
-        f.write(nombre + "\n")
+        sys.exit(0)
+    archivos = sorted(os.path.relpath(os.path.join(d, n), origen)
+                      for d, _, ns in os.walk(origen) for n in ns)
+    h = hashlib.sha256()
+    for r in archivos:
+        h.update(r.encode())
+        with open(os.path.join(origen, r), "rb") as f:
+            h.update(f.read())
+    ident = int(h.hexdigest()[:12], 16)
+    zips = os.path.join(ctl, "zips")
+    os.makedirs(zips, exist_ok=True)
+    ruta_zip = os.path.join(zips, f"{ident}.zip")
+    if not os.path.exists(ruta_zip):
+        with zipfile.ZipFile(ruta_zip + ".tmp", "w", zipfile.ZIP_DEFLATED) as z:
+            for r in archivos:
+                p = os.path.join(origen, r)
+                # Con la hora del archivo (en UTC, como los Windows de GitHub).
+                info = zipfile.ZipInfo(r.replace(os.sep, "/"), time.gmtime(os.path.getmtime(p))[:6])
+                info.compress_type = zipfile.ZIP_DEFLATED
+                with open(p, "rb") as f:
+                    z.writestr(info, f.read())
+        os.replace(ruta_zip + ".tmp", ruta_zip)
+        with open(os.path.join(zips, f"{ident}.nombre"), "w") as f:
+            f.write(nombre)
+    with open(ruta_zip, "rb") as f:
+        datos = f.read()
+    huella = "sha256:" + hashlib.sha256(datos).hexdigest()
+    if os.path.exists(os.path.join(ctl, "huella_mala")):
+        huella = "sha256:" + "0" * 64
+    print(f"{ident} {len(datos)} {huella}")
     sys.exit(0)
 print("gh de mentira: no se hacer " + " ".join(args), file=sys.stderr)
 sys.exit(2)
 ''')
 escribir(os.path.join(BIN, "gh"), f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_GH}" "$@"\n')
 os.chmod(os.path.join(BIN, "gh"), 0o755)
+
+
+class GitHubDeMentira(http.server.BaseHTTPRequestHandler):
+    """La API que da el link firmado (un 302) y el lugar de donde se baja el zip, que sigue desde la
+    mitad (Range) como el de GitHub. Con lo que haya en BASE/gh:
+    - api_estado: el código con el que contesta la API (403, 401, 410...) en vez del link;
+    - cortes: "0.3 0 ..." -> el primer pedido manda el 30 % del build y corta la conexión, el
+      segundo no manda nada y corta, etc. (cada pedido se lleva el primero de la lista);
+    - sin_rangos: contesta el build entero aunque le pidan desde la mitad.
+    Anota en rangos.log desde qué byte le pidieron cada vez, y en descargas.log cada build que llegó
+    entero."""
+
+    def log_message(self, *args):
+        pass
+
+    def contestar(self, estado, cuerpo=b""):
+        self.send_response(estado)
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
+    def do_GET(self):
+        ruta = self.path.split("?")[0]
+        m = re.fullmatch(r"/repos/MatiasPiti/1/actions/artifacts/(\d+)/zip", ruta)
+        if m:
+            if self.headers.get("Authorization") != "Bearer token-de-prueba":
+                return self.contestar(401, b'{"message": "Bad credentials"}')
+            estado = os.path.join(GH, "api_estado")
+            if os.path.exists(estado):
+                return self.contestar(int(leer(estado)), b'{"message": "You must have the actions scope"}')
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{PUERTO}/blob/{m.group(1)}?firma=de-prueba")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        m = re.fullmatch(r"/blob/(\d+)", ruta)
+        if not m or "firma=de-prueba" not in self.path:
+            return self.contestar(404)
+        with open(os.path.join(GH, "zips", m.group(1) + ".zip"), "rb") as f:
+            datos = f.read()
+        rango = re.fullmatch(r"bytes=(\d+)-", self.headers.get("Range", ""))
+        desde = int(rango.group(1)) if rango else 0
+        with open(os.path.join(GH, "rangos.log"), "a") as f:
+            f.write(f"{desde}\n")
+        # Sin rangos, a un pedido desde la mitad le manda el build entero: curl no lo acepta (no es lo
+        # que pidió), así que eso no cuenta como un build que llegó.
+        no_cuenta = bool(desde) and os.path.exists(os.path.join(GH, "sin_rangos"))
+        if no_cuenta:
+            desde = 0
+        cuerpo = datos[desde:]
+        cortar = None
+        ruta_cortes = os.path.join(GH, "cortes")
+        if os.path.exists(ruta_cortes):
+            cortes = leer(ruta_cortes).split()
+            if cortes:
+                cortar = min(int(len(datos) * float(cortes[0])), len(cuerpo) - 1)
+                escribir(ruta_cortes, " ".join(cortes[1:]))
+        try:
+            if desde:
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {desde}-{len(datos) - 1}/{len(datos)}")
+            else:
+                self.send_response(200)
+            self.send_header("Content-Length", str(len(cuerpo)))
+            self.end_headers()
+            if cortar is not None:   # se corta la conexión a mitad de camino
+                self.wfile.write(cuerpo[:cortar])
+                self.wfile.flush()
+                self.close_connection = True
+                return
+            self.wfile.write(cuerpo)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        if no_cuenta:
+            return
+        with open(os.path.join(GH, "zips", m.group(1) + ".nombre")) as f:
+            nombre = f.read()
+        with open(os.path.join(GH, "descargas.log"), "a") as f:
+            f.write(nombre + "\n")
+
+
+SERVIDOR = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHubDeMentira)
+PUERTO = SERVIDOR.server_address[1]
+threading.Thread(target=SERVIDOR.serve_forever, daemon=True).start()
+
+
+def rangos():
+    """Desde qué byte se pidió el build cada vez, y lo borra para la próxima."""
+    ruta = os.path.join(GH, "rangos.log")
+    if not os.path.exists(ruta):
+        return []
+    valores = [int(x) for x in leer(ruta).split()]
+    os.remove(ruta)
+    return valores
+
+
+def datos_del_artefacto(sha):
+    """Lo que GitHub dice del build de ese commit (y deja armado su zip): id, bytes y el zip."""
+    p = subprocess.run([os.path.join(BIN, "gh"), "api", f"repos/x/actions/artifacts?name=otter-windows-{sha}"],
+                       env=dict(os.environ, FAKE_GH=GH), capture_output=True, text=True, check=True)
+    ident, tam, _ = p.stdout.split()
+    return ident, int(tam), os.path.join(GH, "zips", f"{ident}.zip")
+
+
+def a_medias():
+    """Lo que quedó en la carpeta de builds de una bajada sin terminar."""
+    return sorted(n for n in os.listdir(CACHE) if re.fullmatch(r"[0-9a-f]{40}(\.bajando|-\d+\.zip)", n))
 
 
 def corridas(*filas):
@@ -267,7 +397,10 @@ def foto(carpeta):
 
 def correr(*args, prueba=True, media=None, path_extra=None):
     env = dict(ENV_GIT, PATH=os.pathsep.join(filter(None, [path_extra, BIN, os.environ["PATH"]])),
-               FAKE_GH=GH, OTTER_BUILDS=CACHE, USER="prueba")
+               FAKE_GH=GH, OTTER_BUILDS=CACHE, USER="prueba",
+               OTTER_API_GITHUB=f"http://127.0.0.1:{PUERTO}", OTTER_ESPERA_REINTENTO="0")
+    for var in ("NO_PROXY", "no_proxy"):   # el GitHub de mentira está acá mismo
+        env[var] = ",".join(filter(None, ["127.0.0.1", env.get(var)]))
     env.pop("OTTER_PRUEBA", None)
     if prueba:
         env["OTTER_PRUEBA"] = "1"
@@ -306,8 +439,9 @@ c2 = commit({"CLAUDE.md": "memoria 2", "scripts/desplegar_PASOS.txt": "guia 2"},
 corridas((c1, "completed", "success"))
 artefacto(c1)
 
-# Un build viejo que tiene que borrarse, y algo que no es un build y no se toca.
+# Un build viejo y uno bajado a medias que tienen que borrarse, y algo que no es un build y no se toca.
 escribir(os.path.join(CACHE, "a" * 40, "BUILD.txt"), "commit: viejo")
+escribir(os.path.join(CACHE, "b" * 40 + "-123.zip"), "medio build viejo")
 escribir(os.path.join(CACHE, "notas", "mias.txt"), "no es un build")
 
 # ---------------------------------------------------------------- las 8 del Actualizador
@@ -342,6 +476,7 @@ if esperar(codigo == 0, f"el caso normal no terminó bien ({codigo}):\n{salida}"
     esperar(descargas() == [f"otter-windows-{c1}"],
             f"tenía que bajar el build de {c1[:7]} (el de main tiene solo documentos): bajó {descargas()}")
     esperar(not os.path.exists(os.path.join(CACHE, "a" * 40)), "no borró el build viejo de la carpeta de builds")
+    esperar(not a_medias(), f"quedó algo bajado a medias en la carpeta de builds: {a_medias()}")
     esperar(os.path.exists(os.path.join(CACHE, "notas", "mias.txt")), "borró algo de la carpeta de builds que no era un build")
     esperar("Todo copiado" in salida and "OK: MaestroCaja" in salida, f"no dijo qué copió:\n{salida}")
     esperar(c1[:7] in salida and "2026-12-03 17:30" in salida, "no dijo de qué commit y de cuándo es el build")
@@ -382,8 +517,10 @@ def dejar_bajado_solo(sha):
     """La carpeta de builds con ese solo, como si fuera el último bajado (lo que siguen esperando las
     pruebas de abajo, aunque una de arriba haya fallado)."""
     for nombre in os.listdir(CACHE):
-        if re.fullmatch(r"[0-9a-f]{40}", nombre) and nombre != sha:
+        if re.fullmatch(r"[0-9a-f]{40}(\.bajando)?", nombre) and nombre != sha:
             shutil.rmtree(os.path.join(CACHE, nombre))
+        elif re.fullmatch(r"[0-9a-f]{40}-\d+\.zip", nombre):
+            os.remove(os.path.join(CACHE, nombre))
     if not os.path.isdir(os.path.join(CACHE, sha)):
         shutil.copytree(os.path.join(GH, "artefactos", f"otter-windows-{sha}"), os.path.join(CACHE, sha))
 
@@ -407,34 +544,121 @@ if not fallos:
     ok("un arreglo de solo este script usa el build ya bajado (aunque haya otro, o se esté compilando); "
        "sin nada bajado, el más nuevo que sirve; otra prueba nueva sí espera su build")
 
-# Si GitHub no deja bajar el build por permisos (4/12/2026: un token pegado a mano en gh, sin
-# alcances), volver a correrlo no sirve: tiene que decir que se arregla con gh auth login, no
-# "¿se cortó internet?" (se corrió tres veces). Un corte de verdad sigue diciendo eso.
-shutil.rmtree(os.path.join(CACHE, c1))
-PEN_SIN_PERMISO = pendrive("pen_sin_permiso", {"MaestroCaja/MaestroCaja.exe": "caja vieja"})
-antes_sp = foto(PEN_SIN_PERMISO)
-casos_descarga = [
-    ("error downloading otter-windows-x: HTTP 403: You must have the actions scope to download "
-     "artifacts. (https://api.github.com/repos/x/y/actions/artifacts/1/zip)", True),
-    ("error downloading otter-windows-x: HTTP 401: Bad credentials (https://api.github.com/x)", True),
-    ("error downloading otter-windows-x: read tcp 10.0.0.2:5555: connection reset by peer", False),
-]
-for mensaje_gh, es_permiso in casos_descarga:
-    escribir(os.path.join(GH, "falla_descarga"), mensaje_gh)
-    codigo, salida = correr("--pendrive", PEN_SIN_PERMISO, "--no-expulsar")
-    a_medias = [n for n in os.listdir(CACHE) if re.fullmatch(r"[0-9a-f]{40}(\.bajando)?", n)]
-    esperar(codigo != 0 and foto(PEN_SIN_PERMISO) == antes_sp and not a_medias
-            and mensaje_gh.split(":")[1].strip() in salida
-            and ("gh auth login" in salida) == es_permiso
-            and ("se corto internet" in salida) != es_permiso,
-            f"una descarga que falla ({mensaje_gh[:45]}...) tenía que frenar sin tocar el pendrive ni "
-            f"dejar nada a medias, mostrar lo que dijo GitHub y "
-            f"{'mandar a gh auth login' if es_permiso else 'decir que se reintente'} ({codigo}, {a_medias}):\n{salida}")
-os.remove(os.path.join(GH, "falla_descarga"))
+# ---------------------------------------------------------------- bajar el build
+def vaciar_builds():
+    """Nada bajado: ni builds enteros ni a medias."""
+    for nombre in os.listdir(CACHE):
+        if re.fullmatch(r"[0-9a-f]{40}(\.bajando)?", nombre):
+            shutil.rmtree(os.path.join(CACHE, nombre))
+        elif re.fullmatch(r"[0-9a-f]{40}-\d+\.zip", nombre):
+            os.remove(os.path.join(CACHE, nombre))
+
+
+# Si GitHub no deja bajarlo por permisos (4/12/2026: un token pegado a mano en gh, sin alcances),
+# volver a correrlo no sirve: tiene que decir que se arregla con gh auth login, no "¿se cortó
+# internet?" (se corrió tres veces). Si el build ya no está, lo dice.
+vaciar_builds()
+PEN_BAJADA = pendrive("pen_bajada", {"MaestroCaja/MaestroCaja.exe": "caja vieja"})
+antes_b = foto(PEN_BAJADA)
+for estado, texto in (("403", "gh auth login"), ("401", "gh auth login"), ("410", "ya no esta en GitHub")):
+    escribir(os.path.join(GH, "api_estado"), estado)
+    codigo, salida = correr("MaestroCaja", "--pendrive", PEN_BAJADA, "--no-expulsar")
+    esperar(codigo != 0 and texto in salida and "se corto" not in salida.lower()
+            and foto(PEN_BAJADA) == antes_b and not a_medias(),
+            f"con GitHub contestando {estado} tenía que frenar diciendo {texto!r}, sin tocar el pendrive ni "
+            f"dejar nada a medias ({codigo}, {a_medias()}):\n{salida}")
+os.remove(os.path.join(GH, "api_estado"))
+rangos()
+if not fallos:
+    ok("si GitHub no deja bajar el build por permisos, dice que se arregla con gh auth login; si ya no "
+       "está, lo dice; en los dos casos no toca el pendrive ni deja nada a medias")
+
+# Se corta (4/12/2026: "connection reset by peer" a los 6 minutos, y gh run download empezaba los
+# 750 MB de cero): sigue desde donde quedó, en la misma vuelta... Sin nada bajado, el build que se
+# baja es el más nuevo de los que sirven: el de c_script.
+NUEVO = c_script
+BUILD_NUEVO = os.path.join(GH, "artefactos", f"otter-windows-{NUEVO}")
+id_nuevo, tam_nuevo, _ = datos_del_artefacto(NUEVO)
+escribir(os.path.join(GH, "cortes"), "0.3 0.3")
+codigo, salida = correr("MaestroCaja", "--pendrive", PEN_BAJADA, "--no-expulsar")
+pedidos, tercio = rangos(), int(tam_nuevo * 0.3)
+exe_bajado = os.path.join(CACHE, NUEVO, "MaestroCaja", "MaestroCaja.exe")
+esperar(codigo == 0 and pedidos == [0, tercio, 2 * tercio] and "sigo desde ahi" in salida
+        and descargas()[-1:] == [f"otter-windows-{NUEVO}"] and not a_medias()
+        and foto(PEN_BAJADA).get("MaestroCaja/MaestroCaja.exe") == f"MaestroCaja del build {NUEVO[:7]}".encode(),
+        f"cortada dos veces, tenía que seguir cada vez desde donde quedó y terminar ({codigo}, pidió desde "
+        f"{pedidos}, cada corte {tercio}):\n{salida}")
+esperar(os.path.isdir(os.path.join(CACHE, NUEVO)) and foto(os.path.join(CACHE, NUEVO)) == foto(BUILD_NUEVO),
+        "lo bajado de a pedazos no quedó igual al build")
+esperar(os.path.exists(exe_bajado)
+        and abs(os.path.getmtime(exe_bajado) - os.path.getmtime(os.path.join(BUILD_NUEVO, "MaestroCaja", "MaestroCaja.exe"))) <= 2,
+        "los archivos bajados no tienen la hora del build (rsync no vería qué cambió de un build a otro)")
+
+# ... o la vez siguiente: si no avanza, frena sin tocar el pendrive, deja lo bajado, y la próxima
+# vez sigue desde ahí.
+vaciar_builds()
+escribir(os.path.join(GH, "cortes"), "0.4 0 0 0 0 0")
+antes_b = foto(PEN_BAJADA)
+codigo, salida = correr("MaestroCaja", "--pendrive", PEN_BAJADA, "--no-expulsar")
+pedidos, cuarenta = rangos(), int(tam_nuevo * 0.4)
+parcial = os.path.join(CACHE, f"{NUEVO}-{id_nuevo}.zip")
+esperar(codigo != 0 and "sigue desde ahi" in salida and foto(PEN_BAJADA) == antes_b
+        and pedidos == [0] + [cuarenta] * 5 and a_medias() == [os.path.basename(parcial)]
+        and os.path.getsize(parcial) == cuarenta,
+        f"si la bajada no avanza tenía que frenar sin tocar el pendrive y dejar lo bajado ({codigo}, pidió "
+        f"desde {pedidos}, quedó {a_medias()}):\n{salida}")
+codigo, salida = correr("MaestroCaja", "--pendrive", PEN_BAJADA, "--no-expulsar")
+pedidos = rangos()
+esperar(codigo == 0 and pedidos == [cuarenta] and "Sigo bajando el build" in salida and not a_medias()
+        and foto(os.path.join(CACHE, NUEVO)) == foto(BUILD_NUEVO),
+        f"la vez siguiente tenía que seguir desde lo ya bajado ({codigo}, pidió desde {pedidos}):\n{salida}")
+
+# Lo bajado no es igual al build de GitHub: no se usa, y no queda nada.
+vaciar_builds()
+escribir(os.path.join(GH, "huella_mala"), "")
+antes_b = foto(PEN_BAJADA)
+codigo, salida = correr("MaestroCaja", "--pendrive", PEN_BAJADA, "--no-expulsar")
+esperar(codigo != 0 and "se dano en el camino" in salida and foto(PEN_BAJADA) == antes_b and not a_medias()
+        and not os.path.exists(os.path.join(CACHE, NUEVO)),
+        f"con la huella distinta tenía que frenar sin usar lo bajado ({codigo}, {a_medias()}):\n{salida}")
+os.remove(os.path.join(GH, "huella_mala"))
+rangos()
+
+# Si el servidor no sigue desde la mitad, empieza de cero (y no junta dos pedazos que no van).
+escribir(os.path.join(GH, "cortes"), "0.5")
+escribir(os.path.join(GH, "sin_rangos"), "")
+codigo, salida = correr("MaestroCaja", "--pendrive", PEN_BAJADA, "--no-expulsar")
+pedidos, mitad = rangos(), int(tam_nuevo * 0.5)
+esperar(codigo == 0 and pedidos == [0, mitad, 0] and "empiezo de nuevo" in salida and not a_medias()
+        and foto(os.path.join(CACHE, NUEVO)) == foto(BUILD_NUEVO),
+        f"sin poder seguir desde la mitad tenía que empezar de cero ({codigo}, pidió desde {pedidos}):\n{salida}")
+os.remove(os.path.join(GH, "sin_rangos"))
+
+# Una bajada cortada sigue con ESE build aunque GitHub haya compilado otro del mismo código después
+# (pasa con cada arreglo de este script): si no, empezaría otros 750 MB de cero.
+vaciar_builds()
+id_c1, tam_c1, zip_c1 = datos_del_artefacto(c1)
+with open(zip_c1, "rb") as f:
+    escribir(os.path.join(CACHE, f"{c1}-{id_c1}.zip"), f.read()[: tam_c1 // 2])
+codigo, salida = correr("MaestroCaja", "--pendrive", PEN_BAJADA, "--no-expulsar")
+pedidos = rangos()
+esperar(codigo == 0 and pedidos == [tam_c1 // 2] and descargas()[-1:] == [f"otter-windows-{c1}"]
+        and c1[:7] in salida and not a_medias()
+        and foto(os.path.join(CACHE, c1)) == foto(os.path.join(GH, "artefactos", f"otter-windows-{c1}")),
+        f"con media bajada del build de {c1[:7]} tenía que seguir esa, no bajar el de {NUEVO[:7]} de cero "
+        f"({codigo}, pidió desde {pedidos}, {descargas()[-1:]}):\n{salida}")
+# Lo bajado a medias de un build que ya no está (se volvió a compilar) se borra: no sirve.
+vaciar_builds()
+escribir(os.path.join(CACHE, f"{c1}-999.zip"), "de un build que ya no está")
+codigo, salida = correr("MaestroCaja", "--pendrive", PEN_BAJADA, "--no-expulsar")
+pedidos = rangos()
+esperar(codigo == 0 and pedidos == [0] and descargas()[-1:] == [f"otter-windows-{NUEVO}"] and not a_medias(),
+        f"lo bajado de un build que ya no está tenía que borrarse, y bajar el más nuevo ({codigo}, pidió "
+        f"desde {pedidos}, {a_medias()}):\n{salida}")
 dejar_bajado_solo(c1)
 if not fallos:
-    ok("si GitHub no deja bajar el build por permisos, dice que se arregla con gh auth login (un corte "
-       "de internet sigue diciendo que se reintente); en los dos casos no toca el pendrive ni deja nada a medias")
+    ok("si se corta, sigue desde donde quedó (en la misma vuelta o la siguiente, con ese mismo build "
+       "aunque haya otro); lo bajado tiene que ser igual al build de GitHub; sin poder seguir, de cero")
 
 # Solo una app: las demás no se tocan.
 PEN_UNA = pendrive("pen_una", {"MaestroDueno/MaestroDueno.exe": "dueño viejo"})
