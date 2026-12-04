@@ -55,7 +55,12 @@ PASO 2 - GitHub y el codigo
 
     gh auth setup-git
 
-    git clone https://github.com/MatiasPiti/1.git ~/SistemaDual-src
+    git clone -b main https://github.com/MatiasPiti/1.git ~/SistemaDual-src
+
+  Con -b main: sin eso el clon cae en una rama vieja (paso el
+  4/12/2026). Si ya clonaste y la consola dice
+  claude/dual-pos-portable-emergency-dvt5ym en vez de main:
+  cd ~/SistemaDual-src; git switch main
 
     git config --global pull.ff only
 

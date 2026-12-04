@@ -1800,6 +1800,13 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
 - **El repo es PÚBLICO** (`MatiasPiti/1`, verificado el 29/11/2026). Nada real del cliente entra
   nunca: ni token, ni IP de Tailscale, ni PIN, ni la clave de firma de los APK (se crea fuera de
   la carpeta del repo). Por lo mismo, un Release se baja desde cualquier celular sin iniciar sesión.
+- **La rama por defecto del repo en GitHub es la vieja (`claude/dual-pos-portable-emergency-dvt5ym`),
+  no `main`** (visto el 4/12/2026). Un `git clone` sin `-b main` cae ahí: le pasó a la laptop nueva
+  (`git pull origin main` frenó gracias a `pull.ff only`, que evitó un merge, y el script del
+  pendrive no existía). Además Actions muestra el workflow con el nombre que tiene en esa rama
+  ("Panel Dueño", no "Otter (pruebas + app del celular)") y "Run workflow" ofrece esa rama primero.
+  La guía de la laptop clona con `-b main`. Se le preguntó a Matías si pasar la rama por defecto a
+  `main` (el token de la sesión tiene permiso de admin para hacerlo).
 - Commits y explicaciones **en español**, describiendo el problema real del negocio, no la
   mecánica del código ("quitar un artículo suelto borraba todos los artículos sueltos", no
   "refactor de la lista del carrito").
