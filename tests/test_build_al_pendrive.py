@@ -211,6 +211,14 @@ if args[0] == "api":
 if args[:2] == ["run", "download"]:
     nombre = args[args.index("-n") + 1]
     destino = args[args.index("-D") + 1]
+    falla = os.path.join(ctl, "falla_descarga")
+    if os.path.exists(falla):   # deja algo a medias, como una descarga cortada, y dice por qué
+        os.makedirs(destino, exist_ok=True)
+        with open(os.path.join(destino, "a_medias.bin"), "w") as f:
+            f.write("x")
+        with open(falla) as f:
+            print(f.read(), file=sys.stderr)
+        sys.exit(1)
     origen = os.path.join(ctl, "artefactos", nombre)
     if not os.path.isdir(origen):
         print("no valid artifacts found to download", file=sys.stderr)
@@ -398,6 +406,35 @@ corridas((c_script, "completed", "success"), (c1, "completed", "success"))
 if not fallos:
     ok("un arreglo de solo este script usa el build ya bajado (aunque haya otro, o se esté compilando); "
        "sin nada bajado, el más nuevo que sirve; otra prueba nueva sí espera su build")
+
+# Si GitHub no deja bajar el build por permisos (4/12/2026: un token pegado a mano en gh, sin
+# alcances), volver a correrlo no sirve: tiene que decir que se arregla con gh auth login, no
+# "¿se cortó internet?" (se corrió tres veces). Un corte de verdad sigue diciendo eso.
+shutil.rmtree(os.path.join(CACHE, c1))
+PEN_SIN_PERMISO = pendrive("pen_sin_permiso", {"MaestroCaja/MaestroCaja.exe": "caja vieja"})
+antes_sp = foto(PEN_SIN_PERMISO)
+casos_descarga = [
+    ("error downloading otter-windows-x: HTTP 403: You must have the actions scope to download "
+     "artifacts. (https://api.github.com/repos/x/y/actions/artifacts/1/zip)", True),
+    ("error downloading otter-windows-x: HTTP 401: Bad credentials (https://api.github.com/x)", True),
+    ("error downloading otter-windows-x: read tcp 10.0.0.2:5555: connection reset by peer", False),
+]
+for mensaje_gh, es_permiso in casos_descarga:
+    escribir(os.path.join(GH, "falla_descarga"), mensaje_gh)
+    codigo, salida = correr("--pendrive", PEN_SIN_PERMISO, "--no-expulsar")
+    a_medias = [n for n in os.listdir(CACHE) if re.fullmatch(r"[0-9a-f]{40}(\.bajando)?", n)]
+    esperar(codigo != 0 and foto(PEN_SIN_PERMISO) == antes_sp and not a_medias
+            and mensaje_gh.split(":")[1].strip() in salida
+            and ("gh auth login" in salida) == es_permiso
+            and ("se corto internet" in salida) != es_permiso,
+            f"una descarga que falla ({mensaje_gh[:45]}...) tenía que frenar sin tocar el pendrive ni "
+            f"dejar nada a medias, mostrar lo que dijo GitHub y "
+            f"{'mandar a gh auth login' if es_permiso else 'decir que se reintente'} ({codigo}, {a_medias}):\n{salida}")
+os.remove(os.path.join(GH, "falla_descarga"))
+dejar_bajado_solo(c1)
+if not fallos:
+    ok("si GitHub no deja bajar el build por permisos, dice que se arregla con gh auth login (un corte "
+       "de internet sigue diciendo que se reintente); en los dos casos no toca el pendrive ni deja nada a medias")
 
 # Solo una app: las demás no se tocan.
 PEN_UNA = pendrive("pen_una", {"MaestroDueno/MaestroDueno.exe": "dueño viejo"})

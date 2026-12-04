@@ -349,8 +349,17 @@ else
             if [ "$hay" -gt 0 ] 2>/dev/null; then
                 echo "Bajando el build ${sha:0:7} (unos 750 MB; queda en la laptop para el proximo pendrive)..."
                 rm -rf "$CACHE/$sha.bajando"; mkdir -p "$CACHE/$sha.bajando"
-                gh run download -R "$REPO_GH" -n "otter-windows-$sha" -D "$CACHE/$sha.bajando" >/dev/null \
-                    || { rm -rf "$CACHE/$sha.bajando"; frenar "no pude bajar el build ${sha:0:7} (¿se corto internet?): volve a correrlo"; }
+                if ! error_gh="$(gh run download -R "$REPO_GH" -n "otter-windows-$sha" -D "$CACHE/$sha.bajando" 2>&1 >/dev/null)"; then
+                    rm -rf "$CACHE/$sha.bajando"
+                    [ -z "$error_gh" ] || printf '%s\n' "$error_gh" >&2
+                    # Sin permiso, volver a correrlo no cambia nada (4/12/2026: un token pegado a mano
+                    # sin alcances; clonar y listar los builds andaban, bajarlos daba HTTP 403).
+                    case "$error_gh" in
+                        *scope*|*"HTTP 401"*|*"Bad credentials"*|*"not accessible"*)
+                            frenar "GitHub no deja bajar el build con la sesion de gh de esta laptop: le falta permiso, y volver a correrlo no cambia nada. Se arregla una vez con  gh auth login  -> GitHub.com -> HTTPS -> Yes -> Login with a web browser (paso 2 de scripts/laptop_nueva_PASOS.txt), y despues esto de nuevo" ;;
+                    esac
+                    frenar "no pude bajar el build ${sha:0:7} (¿se corto internet?): volve a correrlo"
+                fi
                 rm -rf "$CACHE/$sha"; mv "$CACHE/$sha.bajando" "$CACHE/$sha"
                 elegido="$sha"; break
             fi

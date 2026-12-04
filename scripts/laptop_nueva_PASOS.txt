@@ -50,8 +50,14 @@ PASO 2 - GitHub y el codigo
     gh auth login
 
   Elegi GitHub.com -> HTTPS -> Yes (autenticar git) -> Login
-  with a web browser. Copia el codigo que muestra, Enter, y en
-  el navegador entra con tu cuenta y pegalo. Despues, de a uno:
+  with a web browser. El codigo que muestra ya queda copiado:
+  Enter, y en el navegador entra con tu cuenta y pegalo. Si no
+  se abre ningun navegador, abri vos github.com/login/device y
+  pegalo ahi. No elijas "Paste an authentication token": un
+  token pegado a mano sin los permisos justos deja clonar y
+  hacer pull, pero bajar el build da HTTP 403 (paso el
+  4/12/2026). Si ya te paso: gh auth login otra vez, con el
+  navegador. Despues, de a uno:
 
     gh auth setup-git
 

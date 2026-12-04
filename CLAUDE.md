@@ -1478,6 +1478,15 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       Lo que vale es el log del rescate, carpeta por carpeta. En Linux las horas de los `.exe` de un
       pendrive FAT se ven 3 horas antes que en Windows (FAT guarda la hora local): las fechas cerca
       de medianoche pueden verse del día antes.
+      **El pendrive nuevo del Actualizador (4/12): `OTTER`, exFAT, 29,3 GB.** Era el instalador de
+      CachyOS (etiqueta `COS_202611`): Matías lo formateó sabiendo que la laptop queda sin pendrive
+      de rescate. En la laptop: `sfdisk` (MBR, una partición tipo 7) y `mkfs.exfat -L OTTER`; exFAT y
+      no FAT para que las horas se vean bien en Linux y en Windows. **El primer intento de bajarle el
+      build dio `HTTP 403: You must have the actions scope to download artifacts`**: el `gh` de la
+      laptop tenía un token clásico pegado a mano el 3/12 (el login por navegador no abrió) al que le
+      faltaban permisos. `gh` lo aceptó sin quejarse, y con él andaban clonar, pull y listar los
+      builds. Se arregla con `gh auth login` por navegador; el script decía "¿se cortó internet?" y
+      Matías lo corrió tres veces: ahora manda a `gh auth login`.
 - [ ] **La contraseña de `otter_soporte` (el SSH del local): Matías no la recuerda** (4/12/2026,
       probando el SSH desde la laptop nueva). Sin ella no hay soporte remoto. Se cambia en la PC del
       local con `net user otter_soporte *` (quedó en el paso 7 de la guía de los depósitos): correr
@@ -1883,7 +1892,9 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   build nuevo: `--guardar` sobre el pendrive ya actualizado, o las apps sacadas del local después
   del Actualizador).
   Lo guardado se renueva a mano (`rm -r` + `--guardar`) cuando un build ya anduvo en el local, antes
-  de copiar el siguiente. Lo cuida `tests/test_build_al_pendrive.py`. **Desde la sesión de Claude no
+  de copiar el siguiente. Si GitHub no deja bajar el build por permisos (un `gh` con un token pegado
+  a mano: lista los builds pero no los baja), frena y manda a `gh auth login` por navegador en vez
+  de a reintentar. Lo cuida `tests/test_build_al_pendrive.py`. **Desde la sesión de Claude no
   se puede bajar el artefacto** (el proxy no deja salir a `*.blob.core.windows.net`): el script se
   probó contra pendrives simulados, y contra el artefacto real la primera vez es la de Matías.
   Guía de la laptop, con las equivalencias de los
