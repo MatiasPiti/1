@@ -277,6 +277,18 @@ PASO 7 - Actualizar la PC del local
     frena y mandala.
   - Abri la Caja: arriba del carrito tiene que decir "Venta 1"
     y "+ Nueva venta (F6)".
+  - Si no tenes la contrasena del soporte remoto (el 4/12 no
+    la tenias), cambiala antes de irte. En PowerShell como
+    administrador:
+
+      net user otter_soporte *
+
+    Escribi la nueva dos veces (no se ve; si pregunta por los
+    14 caracteres, S). Sin caracteres confundibles (nada de
+    l I 1 O 0): por ahi la tipeas en el celular. Guardala
+    fuera del repo y de los chats. Proba desde tu laptop ahi
+    mismo (paso 3 de laptop_nueva_PASOS.txt): si entra, exit.
+    Correr el blindaje otra vez no la cambia.
   - No cierres el Actualizador: se usa en el paso 9.
   - SI ALGO NO ANDA (la Caja no abre, una fila en NO que no se
     arregla) y el negocio tiene que abrir: volve a lo de antes.

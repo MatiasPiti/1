@@ -84,8 +84,16 @@ PASO 3 - Tailscale y el soporte remoto
 
     ssh otter_soporte@<IP de la PC del local>
 
-  La primera vez pregunta si confias en la huella: yes.
-  Despues pide la contrasena de otter_soporte. Si entra, exit.
+  La primera vez pregunta si confias en la huella: yes, sin
+  tardar (a los 2 minutos la PC del local corta: dice
+  "Connection reset" y hay que correrlo de nuevo). Despues
+  pide la contrasena de otter_soporte. Si entra, exit.
+
+  Si no te acordas la contrasena, desde aca no hay forma de
+  entrar ni de recuperarla: se cambia en la PC del local
+  (paso 7 de desplegar_depositos_PASOS.txt). Correr el
+  blindaje otra vez no la cambia: el usuario ya existe y lo
+  deja como esta.
 
 
 PASO 4 - El Python de la lista de precios (una vez)

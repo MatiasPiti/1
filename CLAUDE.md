@@ -1453,6 +1453,13 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       738 MB). La vuelta atrás: `--guardar` ANTES de copiarlo (el pendrive del 1/12 tiene lo que anda
       en el local: la Caja del 1/12, el resto del 28/11) y, si falla, `--build
       ~/otter_builds/guardado` + el Actualizador otra vez (pasos 3 y 7 de la guía de los depósitos).
+- [ ] **La contraseña de `otter_soporte` (el SSH del local): Matías no la recuerda** (4/12/2026,
+      probando el SSH desde la laptop nueva). Sin ella no hay soporte remoto. Se cambia en la PC del
+      local con `net user otter_soporte *` (quedó en el paso 7 de la guía de los depósitos): correr
+      el blindaje o `soporte_remoto.ps1` otra vez **no la cambia** (el usuario ya existe y se deja
+      como está). Lo que sí se vio: el `sshd` del local contesta por Tailscale (dio su huella). El
+      primer intento dio `Connection reset` después del `yes`, probablemente por tardar: la PC corta
+      a los 2 minutos sin loguearse (`LoginGraceTime`), y el `yes` llegó después de consultarlo acá.
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos
