@@ -1805,8 +1805,11 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   (`git pull origin main` frenó gracias a `pull.ff only`, que evitó un merge, y el script del
   pendrive no existía). Además Actions muestra el workflow con el nombre que tiene en esa rama
   ("Panel Dueño", no "Otter (pruebas + app del celular)") y "Run workflow" ofrece esa rama primero.
-  La guía de la laptop clona con `-b main`. Se le preguntó a Matías si pasar la rama por defecto a
-  `main` (el token de la sesión tiene permiso de admin para hacerlo).
+  La guía de la laptop clona con `-b main`. Matías aceptó pasar la rama por defecto a `main`, pero
+  **desde la sesión de Claude no se puede** (el proxy contesta "Repository settings writes are not
+  permitted", aunque el token diga admin): lo hace él, en GitHub → Settings → General → Default
+  branch. Se le dieron los pasos el 4/12; confirmar con `gh api repos/MatiasPiti/1 --jq
+  .default_branch`.
 - Commits y explicaciones **en español**, describiendo el problema real del negocio, no la
   mecánica del código ("quitar un artículo suelto borraba todos los artículos sueltos", no
   "refactor de la lista del carrito").
