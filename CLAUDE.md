@@ -1453,6 +1453,17 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       738 MB). La vuelta atrás: `--guardar` ANTES de copiarlo (el pendrive del 1/12 tiene lo que anda
       en el local: la Caja del 1/12, el resto del 28/11) y, si falla, `--build
       ~/otter_builds/guardado` + el Actualizador otra vez (pasos 3 y 7 de la guía de los depósitos).
+      **4/12: el pendrive del Actualizador (`MANT001`) tiene el sistema de archivos dañado.**
+      `MaestroDueno` y `StockService` no se pueden leer (Linux las muestra sin fecha y de `root`):
+      seguramente se sacó sin expulsar, o se cortó una copia entre el 1 y el 3/12. Lo demás se lee
+      (las del 28/11 y la Caja del 1/12). Se le pidió salvar todo con `rsync` a `~/pendrive_MANT001`
+      (ahí está también `respaldos_para_analizar`, del 8/10: pueden ser las copias del 5 y 6/10 del
+      pendiente del ApiDueno) y reparar el pendrive antes de copiarle nada. El script ahora guarda
+      lo que se puede leer (la vuelta atrás queda con 6 de 8, anotado en `GUARDADO.txt`), y
+      `--guardar --desde` la completa con el Panel y el servicio sacados de `C:\SistemaDual` en la
+      visita, antes del Actualizador (paso 7 de la guía de los depósitos); `--build` no usa una
+      incompleta. En Linux las horas de los `.exe` de un pendrive FAT se ven 3 horas antes que en
+      Windows (FAT guarda la hora local): las fechas cerca de medianoche pueden verse del día antes.
 - [ ] **La contraseña de `otter_soporte` (el SSH del local): Matías no la recuerda** (4/12/2026,
       probando el SSH desde la laptop nueva). Sin ella no hay soporte remoto. Se cambia en la PC del
       local con `net user otter_soporte *` (quedó en el paso 7 de la guía de los depósitos): correr
@@ -1843,6 +1854,9 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   `<app>.anterior` cuando termina bien, así que en el local no queda nada): `--guardar` copia a
   `~/otter_builds/guardado` las 8 apps del pendrive sin tocarlo (con `GUARDADO.txt`: la fecha de cada
   `.exe`) y nunca pisa uno ya guardado; `--build <carpeta>` copia ese build en vez del de GitHub.
+  Si una app no se puede leer, `--guardar` guarda el resto y anota lo que falta, y `--guardar
+  --desde <carpeta>` le agrega solo eso (nunca el `config.ini` ni la base); `--build` no usa una
+  vuelta atrás incompleta, porque el Actualizador necesita la Caja, el Panel y el servicio juntos.
   Lo guardado se renueva a mano (`rm -r` + `--guardar`) cuando un build ya anduvo en el local, antes
   de copiar el siguiente. Lo cuida `tests/test_build_al_pendrive.py`. **Desde la sesión de Claude no
   se puede bajar el artefacto** (el proxy no deja salir a `*.blob.core.windows.net`): el script se

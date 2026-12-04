@@ -22,7 +22,15 @@
 #                                                             base, su config.ini ni lo exportado
 #   scripts/pasar_build_al_pendrive.sh --guardar              guarda en ~/otter_builds/guardado lo
 #                                                             que hoy tiene el pendrive (lo que
-#                                                             anda en el local), sin tocarlo
+#                                                             anda en el local), sin tocarlo; si
+#                                                             algo no se puede leer, guarda el
+#                                                             resto y dice que falta
+#   scripts/pasar_build_al_pendrive.sh --guardar --desde <carpeta>
+#                                                             lo mismo desde una carpeta (lo que
+#                                                             se salvo de un pendrive, o las apps
+#                                                             sacadas de la PC del local); a una
+#                                                             vuelta atras incompleta solo le
+#                                                             agrega lo que le falta
 #   scripts/pasar_build_al_pendrive.sh --build ~/otter_builds/guardado
 #                                                             copia ESE build en vez del de
 #                                                             GitHub: la vuelta atras
@@ -65,18 +73,37 @@ copiar_carpeta() {
 igual() {
     [ "$(find "$1" -type f | wc -l)" = "$(find "$2" -type f | wc -l)" ]
 }
+# Los datos del cliente que pueden estar adentro de la carpeta de un programa (los mismos que
+# saltea el Actualizador): la vuelta atras guarda el programa, nunca un config.ini con el token.
+DATOS_CLIENTE=(config.ini database logs tickets backups SYNC_DATA sync_data sincronizacion_exitosa.txt api_celular)
+contar_programa() {
+    local args=() x
+    for x in "${DATOS_CLIENTE[@]}"; do args+=(-path "$1/$x" -prune -o); done
+    find "$1" "${args[@]}" -type f -print | wc -l
+}
+leible() { [ -f "$1/$2/$2.exe" ]; }
+expulsar_pendrive() {
+    local dispositivo
+    dispositivo="$(findmnt -n -o SOURCE --target "$1" 2>/dev/null || true)"
+    if [ -n "$dispositivo" ] && command -v udisksctl >/dev/null && udisksctl unmount -b "$dispositivo" >/dev/null 2>&1; then
+        verde "Pendrive expulsado: ya lo podes sacar."
+    else
+        rojo "No lo pude expulsar: expulsalo desde el administrador de archivos ANTES de sacarlo."
+    fi
+}
 # Mismo contenido, solo con coreutils: cmp viene en diffutils, que CachyOS no siempre trae.
 mismo_contenido() {
     [ -f "$1" ] && [ -f "$2" ] && [ "$(sha256sum < "$1")" = "$(sha256sum < "$2")" ]
 }
 
 # ---------------------------------------------------------------- qué se copia y adónde
-pendrive=""; emergencia=""; expulsar=1; apps=(); guardar=0; build_dir=""
+pendrive=""; emergencia=""; expulsar=1; apps=(); guardar=0; build_dir=""; desde=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --pendrive)    [ $# -ge 2 ] || frenar "falta la carpeta despues de --pendrive"; pendrive="$2"; shift 2 ;;
         --emergencia)  [ $# -ge 2 ] || frenar "falta USB_Caja o USB_Dueno despues de --emergencia"; emergencia="$2"; shift 2 ;;
         --guardar)     guardar=1; shift ;;
+        --desde)       [ $# -ge 2 ] || frenar "falta la carpeta despues de --desde"; desde="$2"; shift 2 ;;
         --build)       [ $# -ge 2 ] || frenar "falta la carpeta despues de --build"; build_dir="$2"; shift 2 ;;
         --no-expulsar) expulsar=0; shift ;;
         -h|--help)     awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; exit 0 ;;
@@ -86,6 +113,8 @@ while [ $# -gt 0 ]; do
 done
 [ "$guardar" = 0 ] || [ -z "$build_dir" ] || frenar "--guardar y --build no van juntos"
 [ "$guardar" = 0 ] || [ -z "$emergencia" ] || frenar "--guardar es para el pendrive del Actualizador, no para uno de emergencia"
+[ -z "$desde" ] || [ "$guardar" = 1 ] || frenar "--desde va con --guardar"
+[ -z "$desde" ] || [ -z "$pendrive" ] || frenar "--desde y --pendrive no van juntos: con --desde el origen es esa carpeta"
 if [ -n "$emergencia" ]; then
     esta_en "$emergencia" USB_Caja USB_Dueno || frenar "--emergencia es USB_Caja o USB_Dueno, no $emergencia"
     [ ${#apps[@]} -eq 0 ] || frenar "con --emergencia va una sola app: la de ese pendrive"
@@ -110,59 +139,126 @@ if [ "$desde_github" = 1 ]; then
     gh auth status >/dev/null 2>&1 || frenar "gh no tiene sesion de GitHub: corre  gh auth login  (una sola vez)"
 fi
 
-if [ -z "$pendrive" ]; then
-    candidatos=()
-    if [ -d "$MEDIA" ]; then
-        for d in "$MEDIA"/*/; do [ -d "$d" ] && candidatos+=("${d%/}"); done
+if [ -n "$desde" ]; then
+    # --guardar --desde: el origen es esa carpeta, este o no en un pendrive.
+    [ -d "$desde" ] || frenar "$desde no es una carpeta"
+    origen="$(cd "$desde" && pwd -P)"
+    cache_real="$(mkdir -p "$CACHE" && cd "$CACHE" && pwd -P)"
+    case "$origen/" in "$cache_real"/*) frenar "--desde no puede ser una carpeta de $CACHE (ahi esta lo ya guardado)" ;; esac
+else
+    if [ -z "$pendrive" ]; then
+        candidatos=()
+        if [ -d "$MEDIA" ]; then
+            for d in "$MEDIA"/*/; do [ -d "$d" ] && candidatos+=("${d%/}"); done
+        fi
+        if [ ${#candidatos[@]} -eq 0 ]; then
+            frenar "no encuentro ningun pendrive en $MEDIA: enchufalo y abrilo una vez en el administrador de archivos (asi se monta)"
+        elif [ ${#candidatos[@]} -gt 1 ]; then
+            rojo "Hay mas de un pendrive enchufado:"; printf '    %s\n' "${candidatos[@]}"
+            frenar "deci cual con  --pendrive <carpeta>"
+        fi
+        pendrive="${candidatos[0]}"
     fi
-    if [ ${#candidatos[@]} -eq 0 ]; then
-        frenar "no encuentro ningun pendrive en $MEDIA: enchufalo y abrilo una vez en el administrador de archivos (asi se monta)"
-    elif [ ${#candidatos[@]} -gt 1 ]; then
-        rojo "Hay mas de un pendrive enchufado:"; printf '    %s\n' "${candidatos[@]}"
-        frenar "deci cual con  --pendrive <carpeta>"
+    [ -d "$pendrive" ] || frenar "$pendrive no es una carpeta"
+    pendrive="$(cd "$pendrive" && pwd -P)"
+    origen="$pendrive"
+    if [ "${OTTER_PRUEBA:-}" != "1" ]; then
+        # La raiz de un pendrive y no cualquier carpeta: el Actualizador busca las apps al lado
+        # suyo, y una carpeta de la laptop no viaja al local.
+        case "$pendrive" in
+            /|/home|/home/*|/root|/root/*|/usr|/usr/*|/etc|/etc/*|/var|/var/*|/boot|/boot/*)
+                frenar "$pendrive no es un pendrive" ;;
+        esac
+        montaje="$(findmnt -n -o TARGET --target "$pendrive" 2>/dev/null || true)"
+        [ "$montaje" = "$pendrive" ] || frenar "$pendrive no es la raiz de un pendrive (esta adentro de ${montaje:-?})"
     fi
-    pendrive="${candidatos[0]}"
-fi
-[ -d "$pendrive" ] || frenar "$pendrive no es una carpeta"
-pendrive="$(cd "$pendrive" && pwd -P)"
-if [ "${OTTER_PRUEBA:-}" != "1" ]; then
-    # La raiz de un pendrive y no cualquier carpeta: el Actualizador busca las apps al lado suyo,
-    # y una carpeta de la laptop no viaja al local.
-    case "$pendrive" in
-        /|/home|/home/*|/root|/root/*|/usr|/usr/*|/etc|/etc/*|/var|/var/*|/boot|/boot/*)
-            frenar "$pendrive no es un pendrive" ;;
-    esac
-    montaje="$(findmnt -n -o TARGET --target "$pendrive" 2>/dev/null || true)"
-    [ "$montaje" = "$pendrive" ] || frenar "$pendrive no es la raiz de un pendrive (esta adentro de ${montaje:-?})"
 fi
 
 # ---------------------------------------------------------------- --guardar: del pendrive a la laptop
 # La vuelta atras sin depender de otra computadora: antes de llevar un build nuevo, se guarda en
 # la laptop el que tiene el pendrive (el que anda en el local). Si el nuevo fallara alla, --build
-# lo vuelve a poner en el pendrive y el Actualizador lo reinstala. No se pisa nunca uno guardado:
+# lo vuelve a poner en el pendrive y el Actualizador lo reinstala. Lo guardado no se pisa nunca:
 # un segundo --guardar, con el pendrive ya actualizado, se llevaria la vuelta atras.
+# Si una app no se puede leer (el 4/12/2026 el pendrive tenia MaestroDueno y StockService
+# danados), se guarda el resto y queda anotado que falta; despues, --guardar --desde con esas
+# apps sacadas de la PC del local le agrega SOLO lo que le falta. --build no usa una incompleta:
+# el Actualizador necesita la Caja, el Panel y el servicio juntos.
 if [ "$guardar" = 1 ]; then
     destino="$CACHE/guardado"
-    [ ! -e "$destino" ] || frenar "ya hay un build guardado en $destino (es la vuelta atras): no lo piso. Si de verdad hay que reemplazarlo, borralo antes con  rm -r $destino"
-    for app in "${a_copiar[@]}"; do
-        [ -f "$pendrive/$app/$app.exe" ] || frenar "en el pendrive no esta $app/$app.exe: no hay nada para guardar de esa app"
+    mkdir -p "$CACHE"
+    pedidas=()
+    if [ -e "$destino" ]; then
+        [ -d "$destino" ] || frenar "$destino no es una carpeta"
+        for app in "${a_copiar[@]}"; do leible "$destino" "$app" || pedidas+=("$app"); done
+        [ ${#pedidas[@]} -gt 0 ] || frenar "ya hay un build guardado en $destino (es la vuelta atras): no lo piso. Si de verdad hay que reemplazarlo, borralo antes con  rm -r $destino"
+        echo "Ya hay una vuelta atras guardada: solo se le agrega lo que le falta (${pedidas[*]}); lo que tiene no se toca."
+        lugar="$destino"
+    else
+        pedidas=("${a_copiar[@]}")
+        rm -rf "$destino.copiando"; mkdir -p "$destino.copiando"
+        lugar="$destino.copiando"
+    fi
+    hay=(); no_hay=()
+    for app in "${pedidas[@]}"; do
+        if leible "$origen" "$app"; then hay+=("$app"); else no_hay+=("$app"); fi
     done
-    echo "Guardando en $destino lo que tiene el pendrive (el pendrive no se toca)..."
-    mkdir -p "$CACHE"; rm -rf "$destino.copiando"; mkdir -p "$destino.copiando"
-    for app in "${a_copiar[@]}"; do
-        if ! rsync -rt "$pendrive/$app" "$destino.copiando/" || ! igual "$pendrive/$app" "$destino.copiando/$app"; then
-            rm -rf "$destino.copiando"
-            frenar "no pude copiar $app del pendrive a la laptop (no quedo nada guardado)"
+    if [ ${#hay[@]} -eq 0 ]; then
+        [ "$lugar" = "$destino" ] || rm -rf "$destino.copiando"
+        frenar "en $origen no esta ninguna de las que hay que guardar (${pedidas[*]}): no hay nada para guardar"
+    fi
+    echo "Guardando en $destino lo que hay en $origen (el origen no se toca)..."
+    excluir=()
+    for x in "${DATOS_CLIENTE[@]}"; do excluir+=("--exclude=/$x"); done
+    guardadas=(); no_se_pudo=()
+    for app in "${hay[@]}"; do
+        tmp="$lugar/$app.copiando"
+        rm -rf "$tmp"
+        if rsync -rt "${excluir[@]}" "$origen/$app/" "$tmp/" \
+                && [ "$(contar_programa "$origen/$app")" = "$(contar_programa "$tmp")" ] \
+                && mismo_contenido "$origen/$app/$app.exe" "$tmp/$app.exe" \
+                && mv "$tmp" "$lugar/$app"; then
+            guardadas+=("$app")
+        else
+            rm -rf "$tmp"; no_se_pudo+=("$app")
         fi
     done
+    if [ ${#guardadas[@]} -eq 0 ]; then
+        [ "$lugar" = "$destino" ] || rm -rf "$destino.copiando"
+        frenar "no pude copiar ${no_se_pudo[*]} de $origen (se leen mal ahi): no se guardo nada"
+    fi
+    # GUARDADO.txt: de donde salio cada tanda y, por cada app, de que dia es o si falta.
     {
-        echo "Guardado del pendrive $pendrive el $(date '+%Y-%m-%d %H:%M') (hora de aca)"
-        for app in "${a_copiar[@]}"; do echo "$app.exe del $(date -r "$pendrive/$app/$app.exe" '+%Y-%m-%d %H:%M')"; done
-    } > "$destino.copiando/GUARDADO.txt"
-    mv "$destino.copiando" "$destino"
+        if [ -f "$lugar/GUARDADO.txt" ]; then grep -E '^(Guardado|Completado) ' "$lugar/GUARDADO.txt" || true; fi
+        if [ "$lugar" = "$destino" ]; then verbo="Completado"; else verbo="Guardado"; fi
+        echo "$verbo desde $origen el $(date '+%Y-%m-%d %H:%M') (hora de aca): ${guardadas[*]}"
+        for app in "${APPS_ACTUALIZADOR[@]}"; do
+            if leible "$lugar" "$app"; then echo "$app.exe del $(date -r "$lugar/$app/$app.exe" '+%Y-%m-%d %H:%M')"
+            else echo "FALTA $app"; fi
+        done
+    } > "$lugar/GUARDADO.txt.nuevo"
+    mv -f "$lugar/GUARDADO.txt.nuevo" "$lugar/GUARDADO.txt"
+    [ "$lugar" = "$destino" ] || mv "$destino.copiando" "$destino"
+
     verde "Guardado en $destino:"
-    sed 1d "$destino/GUARDADO.txt" | sed 's/^/    /'
-    echo "Para volver a esto:  scripts/pasar_build_al_pendrive.sh --build $destino"
+    grep -v -E '^(Guardado|Completado) ' "$destino/GUARDADO.txt" | sed 's/^/    /'
+    if [ ${#no_se_pudo[@]} -gt 0 ]; then
+        rojo "No se pudieron copiar (se leen mal en $origen): ${no_se_pudo[*]}"
+    fi
+    faltan="$(sed -n 's/^FALTA //p' "$destino/GUARDADO.txt" | tr '\n' ' ' | sed 's/ $//')"
+    if [ -n "$faltan" ]; then
+        rojo "La vuelta atras quedo INCOMPLETA: falta $faltan. Hasta completarla, --build no la usa."
+        echo "Se completa con esas apps sacadas de la PC del local (paso 7 de la guia de los depositos):"
+        echo "    scripts/pasar_build_al_pendrive.sh --guardar --desde <carpeta con esas apps>"
+    else
+        echo "Para volver a esto:  scripts/pasar_build_al_pendrive.sh --build $destino"
+    fi
+    # Si el origen era una carpeta de un pendrive (las apps sacadas del local), ese pendrive
+    # vuelve a la PC del local: se expulsa. El pendrive de siempre (sin --desde) no, porque
+    # lo que sigue es copiarle el build nuevo.
+    if [ -n "$desde" ] && [ "$expulsar" = 1 ]; then
+        montaje_origen="$(findmnt -n -o TARGET --target "$origen" 2>/dev/null || true)"
+        case "$montaje_origen" in "$MEDIA"/?*) sync; expulsar_pendrive "$montaje_origen" ;; esac
+    fi
     exit 0
 fi
 
@@ -228,6 +324,14 @@ else
     descripcion="Build ${elegido:0:7}, compilado ${fecha_build:-?} (hora UTC)"
 fi
 
+if [ -n "$build_dir" ] && [ -f "$build/GUARDADO.txt" ]; then
+    faltan=""
+    while read -r app; do
+        if esta_en "$app" "${a_copiar[@]}"; then faltan="$faltan $app"; fi
+    done < <(sed -n 's/^FALTA //p' "$build/GUARDADO.txt")
+    faltan="${faltan# }"
+    [ -z "$faltan" ] || frenar "la vuelta atras guardada esta incompleta: falta $faltan. Se completa con  scripts/pasar_build_al_pendrive.sh --guardar --desde <carpeta con esas apps>  (paso 7 de la guia de los depositos)"
+fi
 for app in "${a_copiar[@]}"; do
     [ -f "$build/$app/$app.exe" ] || frenar "en el build no esta $app/$app.exe"
 done
@@ -277,11 +381,4 @@ fi
 echo "Terminando de escribir en el pendrive (puede tardar un par de minutos)..."
 sync
 verde "Todo copiado: $descripcion."
-if [ "$expulsar" = 1 ]; then
-    dispositivo="$(findmnt -n -o SOURCE --target "$pendrive" 2>/dev/null || true)"
-    if [ -n "$dispositivo" ] && command -v udisksctl >/dev/null && udisksctl unmount -b "$dispositivo" >/dev/null 2>&1; then
-        verde "Pendrive expulsado: ya lo podes sacar."
-    else
-        rojo "No lo pude expulsar: expulsalo desde el administrador de archivos ANTES de sacarlo."
-    fi
-fi
+if [ "$expulsar" = 1 ]; then expulsar_pendrive "$pendrive"; fi

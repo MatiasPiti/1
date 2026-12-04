@@ -109,6 +109,12 @@ PASO 3 - Copiar al pendrive
   2026-11-28. Si alguna es del 2026-12-03 o despues, ese
   pendrive ya tiene un build de GitHub y no sirve para volver
   atras: frena y avisale a Claude.
+  Si alguna no se puede leer (pendrive danado: el 4/12 le paso
+  a MANT001 con MaestroDueno y StockService), guarda las demas
+  y dice "La vuelta atras quedo INCOMPLETA: falta ...". Las
+  que faltan se sacan de la PC del local antes de actualizarla
+  (paso 7). Y a ese pendrive no se le copia nada hasta
+  repararlo: avisale a Claude.
 
   Despues, el build nuevo:
 
@@ -263,6 +269,26 @@ PASO 7 - Actualizar la PC del local
   - Si no lo hiciste todavia, agrega C:\SistemaDual a las
     excepciones de Avast: Menu -> Configuracion -> General ->
     Excepciones -> Agregar excepcion.
+  - SOLO SI EN EL PASO 3 LA VUELTA ATRAS QUEDO INCOMPLETA:
+    antes de actualizar, sacale a esta PC las apps que
+    faltaban, que son justo las que andan hoy aca. En
+    PowerShell como administrador, con esas apps en la lista
+    (el 4/12 faltaban MaestroDueno y StockService):
+
+      $u = "D:"; foreach ($app in "MaestroDueno","StockService") { robocopy "C:\SistemaDual\$app" "$u\vuelta_atras\$app" /E /XD database logs tickets backups SYNC_DATA api_celular /XF config.ini /NFL /NDL /NJH /NP | Out-Null; if ($LASTEXITCODE -ge 8 -or -not (Test-Path "$u\vuelta_atras\$app\$app.exe")) { Write-Host "FALLO: $app" -ForegroundColor Red } else { Write-Host "OK: $app" -ForegroundColor Green } }
+
+    Tienen que salir todas en OK (sin el config.ini ni la
+    base: el token no viaja). Saca el pendrive con "Quitar
+    hardware de forma segura" (el icono del pendrive, abajo a
+    la derecha), enchufalo en tu laptop y:
+
+      cd ~/SistemaDual-src; scripts/pasar_build_al_pendrive.sh --guardar --desde /run/media/$USER/*/vuelta_atras
+
+    Tiene que terminar con "Para volver a esto" (ya no dice
+    INCOMPLETA) y expulsa el pendrive solo. Volve a esta PC.
+    OtterActualizador, DuenoRemoto y USB_Mantenimiento no
+    estan en esta PC: si faltaba alguna de esas, avisale a
+    Claude antes de actualizar.
   - Abri D:\OtterActualizador\OtterActualizador.exe con boton
     derecho -> "Ejecutar como administrador".
   - Tiene que decir "Se encontro una instalacion de la PC del

@@ -119,6 +119,11 @@ PASO 5 - La vuelta atras (lo hace el paso 3 de la guia de los depositos)
     cd ~/SistemaDual-src; scripts/pasar_build_al_pendrive.sh --guardar
 
   Queda en ~/otter_builds/guardado, con la fecha de cada .exe.
+  Si alguna app del pendrive no se puede leer, guarda las demas
+  y avisa que la vuelta atras quedo INCOMPLETA: las que faltan
+  se sacan de la PC del local antes de actualizarla (paso 7 de
+  la guia de los depositos, con --guardar --desde). Mientras
+  este incompleta, --build no la usa.
   Si el build nuevo fallara en el local, con el mismo pendrive:
 
     scripts/pasar_build_al_pendrive.sh --build ~/otter_builds/guardado
@@ -186,6 +191,8 @@ Lo que en una guia es "en tu laptop":
   Volver a la version de antes (en Windows no habia; paso 5)
       Antes de copiar un build nuevo:
       scripts/pasar_build_al_pendrive.sh --guardar
+      Si quedo incompleta, se completa con:
+      scripts/pasar_build_al_pendrive.sh --guardar --desde CARPETA
       Si el build nuevo falla en el local:
       scripts/pasar_build_al_pendrive.sh --build ~/otter_builds/guardado
 

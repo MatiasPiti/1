@@ -16,6 +16,8 @@ gh de mentira:
 - reusa lo ya bajado y borra los builds viejos;
 - la vuelta atrás sin otra computadora: --guardar copia a la laptop lo que tiene el pendrive (sin
   tocarlo, y sin pisar nunca uno ya guardado) y --build lo vuelve a poner, sin preguntarle a GitHub;
+  si algo no se puede leer, guarda el resto y --guardar --desde lo completa (sin datos del cliente),
+  y --build no usa una vuelta atrás incompleta;
 - solo la raíz de un pendrive (no cualquier carpeta) y, si hay uno solo enchufado, lo encuentra;
 - la lista de lo que entra en el build es la misma en el script y en el workflow, y el job compila
   las 11 apps, solo de main y después de las pruebas.
@@ -432,12 +434,67 @@ def llamadas_gh():
     return leer(ruta) if os.path.exists(ruta) else ""
 
 
-# Si al pendrive le falta una app, no se guarda nada (la vuelta atrás tiene que estar entera).
+# Al pendrive le falta una app (o no se puede leer: el 4/12/2026 el pendrive tenía MaestroDueno y
+# StockService dañados): se guarda el resto, dice qué falta, y --build no usa una incompleta.
 PEN_FALTA = pendrive("pen_falta", {r: v for r, v in VIEJO.items() if not r.startswith("ApiCelular/")})
+antes = foto(PEN_FALTA)
 codigo, salida = correr("--guardar", "--pendrive", PEN_FALTA)
-esperar(codigo != 0 and "ApiCelular" in salida and not os.path.exists(GUARDADO)
-        and not os.path.exists(GUARDADO + ".copiando"),
-        f"--guardar con una app que falta tenía que frenar sin guardar nada ({codigo}):\n{salida}")
+parcial = foto(GUARDADO) if os.path.isdir(GUARDADO) else {}
+if esperar(codigo == 0 and "INCOMPLETA" in salida and "ApiCelular" in salida,
+           f"--guardar con una app que falta tenía que guardar el resto y decir qué falta ({codigo}):\n{salida}"):
+    esperar(foto(PEN_FALTA) == antes, "--guardar tocó el pendrive")
+    esperar(parcial.get("MaestroCaja/MaestroCaja.exe") == VIEJO["MaestroCaja/MaestroCaja.exe"].encode(),
+            "--guardar no guardó lo que sí estaba")
+    esperar(not [r for r in parcial if r.startswith("ApiCelular")], "--guardar inventó la app que faltaba")
+    esperar("FALTA ApiCelular" in parcial.get("GUARDADO.txt", b"").decode(), "GUARDADO.txt no dice qué falta")
+    esperar(not os.path.exists(GUARDADO + ".copiando"), "quedó la carpeta .copiando")
+PEN_X = pendrive("pen_x", {"MaestroCaja/MaestroCaja.exe": "caja del build nuevo"})
+antes = foto(PEN_X)
+codigo, salida = correr("--build", GUARDADO, "--pendrive", PEN_X, "--no-expulsar")
+esperar(codigo != 0 and "incompleta" in salida and "ApiCelular" in salida and foto(PEN_X) == antes,
+        f"--build con la vuelta atrás incompleta tenía que frenar sin tocar el pendrive ({codigo}):\n{salida}")
+
+# Se completa desde una carpeta cualquiera (las apps sacadas de la PC del local): solo lo que falta,
+# sin el config.ini ni la base, y sin pisar lo que ya estaba guardado.
+DEL_LOCAL = pendrive("del_local", {
+    "ApiCelular/ApiCelular.exe": "ApiCelular sacada del local",
+    "ApiCelular/_internal/base_library.zip": "base del local",
+    "ApiCelular/config.ini": "[api_celular]\ntoken = secreto\n",
+    "ApiCelular/database/stock.db": "BASE REAL",
+    "MaestroCaja/MaestroCaja.exe": "otra caja: no tiene que pisar la guardada",
+})
+antes = foto(DEL_LOCAL)
+codigo, salida = correr("--guardar", "--desde", DEL_LOCAL, prueba=False)
+completo = foto(GUARDADO)
+if esperar(codigo == 0 and "INCOMPLETA" not in salida and "--build" in salida,
+           f"--guardar --desde no completó la vuelta atrás ({codigo}):\n{salida}"):
+    esperar(completo.get("ApiCelular/ApiCelular.exe") == b"ApiCelular sacada del local"
+            and completo.get("ApiCelular/_internal/base_library.zip") == b"base del local",
+            "no agregó la app que faltaba")
+    esperar(not [r for r in completo if r.startswith(("ApiCelular/config.ini", "ApiCelular/database"))],
+            "se llevó el config.ini o la base: la vuelta atrás guarda el programa, nunca los datos")
+    esperar(all(completo.get(r) == v for r, v in parcial.items() if r != "GUARDADO.txt"),
+            "pisó algo que ya estaba guardado")
+    texto = completo.get("GUARDADO.txt", b"").decode()
+    esperar("FALTA" not in texto and "Completado desde" in texto and "Guardado desde" in texto,
+            f"GUARDADO.txt no cuenta de dónde salió cada parte:\n{texto}")
+    esperar(foto(DEL_LOCAL) == antes, "--guardar --desde tocó el origen")
+codigo, salida = correr("--guardar", "--desde", DEL_LOCAL)
+esperar(codigo != 0 and "ya hay un build guardado" in salida and foto(GUARDADO) == completo,
+        f"con la vuelta atrás completa, otro --guardar tenía que frenar sin tocarla ({codigo}):\n{salida}")
+codigo, salida = correr("--desde", DEL_LOCAL, "--no-expulsar")
+esperar(codigo != 0 and "--desde va con --guardar" in salida, f"--desde sin --guardar tenía que frenar:\n{salida}")
+codigo, salida = correr("--guardar", "--desde", GUARDADO)
+esperar(codigo != 0 and foto(GUARDADO) == completo, f"--desde lo ya guardado tenía que frenar:\n{salida}")
+shutil.rmtree(GUARDADO)
+# Un pendrive sin ninguna de las apps: frena sin crear nada.
+VACIO = pendrive("pen_vacio", {"otra_cosa.txt": "nada"})
+codigo, salida = correr("--guardar", "--pendrive", VACIO)
+esperar(codigo != 0 and not os.path.exists(GUARDADO) and not os.path.exists(GUARDADO + ".copiando"),
+        f"sin nada para guardar tenía que frenar sin crear la vuelta atrás ({codigo}):\n{salida}")
+if not fallos:
+    ok("--guardar con algo que no se lee: guarda el resto y dice qué falta; --build no la usa; "
+       "--guardar --desde la completa sin pisar nada ni llevarse los datos del cliente")
 
 PEN_G = pendrive("pen_guardar", dict(VIEJO, **{"database/stock.db": "BASE REAL", "config.ini": "[remoto]\n"}))
 antes = foto(PEN_G)
