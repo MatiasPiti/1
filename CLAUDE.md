@@ -1460,6 +1460,8 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       como está). Lo que sí se vio: el `sshd` del local contesta por Tailscale (dio su huella). El
       primer intento dio `Connection reset` después del `yes`, probablemente por tardar: la PC corta
       a los 2 minutos sin loguearse (`LoginGraceTime`), y el `yes` llegó después de consultarlo acá.
+      **Matías lo salteó por ahora** ("salteemos el paso del soporte remoto", 4/12): siguió con la
+      guía de la laptop sin probar el SSH, y en el paso 7 quedó como opcional. No insistir.
 - [ ] **Desplegar la revisión de precios del 1/12/2026** (ver la sección de arriba). Va en el mismo
       build que los depósitos: el Actualizador en el local (el Dueño Remoto calcula en el
       StockService; el celular en ApiCelular) y después la laptop de Leo (la vista previa con avisos

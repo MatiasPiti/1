@@ -277,9 +277,9 @@ PASO 7 - Actualizar la PC del local
     frena y mandala.
   - Abri la Caja: arriba del carrito tiene que decir "Venta 1"
     y "+ Nueva venta (F6)".
-  - Si no tenes la contrasena del soporte remoto (el 4/12 no
-    la tenias), cambiala antes de irte. En PowerShell como
-    administrador:
+  - Opcional (el 4/12 lo dejaste para despues): si no tenes
+    la contrasena del soporte remoto, cambiala antes de irte.
+    En PowerShell como administrador:
 
       net user otter_soporte *
 
