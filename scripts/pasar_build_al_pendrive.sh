@@ -33,7 +33,9 @@
 #                                                             agrega lo que le falta
 #   scripts/pasar_build_al_pendrive.sh --build ~/otter_builds/guardado
 #                                                             copia ESE build en vez del de
-#                                                             GitHub: la vuelta atras
+#                                                             GitHub: la vuelta atras (si no
+#                                                             tiene el Actualizador, deja el
+#                                                             del pendrive)
 #   --pendrive /run/media/<usuario>/<NOMBRE>   si hay mas de un pendrive enchufado
 #   --no-expulsar                              no expulsarlo al terminar
 set -euo pipefail
@@ -94,6 +96,17 @@ expulsar_pendrive() {
 # Mismo contenido, solo con coreutils: cmp viene en diffutils, que CachyOS no siempre trae.
 mismo_contenido() {
     [ -f "$1" ] && [ -f "$2" ] && [ "$(sha256sum < "$1")" = "$(sha256sum < "$2")" ]
+}
+# Si el .exe de una app es identico al de un build bajado de GitHub, dice de que commit: es el
+# build NUEVO, no lo que anda en el local.
+de_un_build() {
+    local d
+    for d in "$CACHE"/*/; do
+        d="${d%/}"
+        [[ "$(basename "$d")" =~ ^[0-9a-f]{40}$ ]] || continue
+        if mismo_contenido "$1" "$d/$2/$2.exe"; then basename "$d"; return 0; fi
+    done
+    return 1
 }
 
 # ---------------------------------------------------------------- qué se copia y adónde
@@ -179,10 +192,13 @@ fi
 # la laptop el que tiene el pendrive (el que anda en el local). Si el nuevo fallara alla, --build
 # lo vuelve a poner en el pendrive y el Actualizador lo reinstala. Lo guardado no se pisa nunca:
 # un segundo --guardar, con el pendrive ya actualizado, se llevaria la vuelta atras.
-# Si una app no se puede leer (el 4/12/2026 el pendrive tenia MaestroDueno y StockService
-# danados), se guarda el resto y queda anotado que falta; despues, --guardar --desde con esas
+# Si una app no se puede leer (el 4/12/2026, de un pendrive danado no salieron la Caja, el Panel,
+# el servicio ni el Actualizador), se guarda el resto y queda anotado que falta; despues, --guardar --desde con esas
 # apps sacadas de la PC del local le agrega SOLO lo que le falta. --build no usa una incompleta:
-# el Actualizador necesita la Caja, el Panel y el servicio juntos.
+# el Actualizador necesita la Caja, el Panel y el servicio juntos. La excepcion es el propio
+# Actualizador, que es la herramienta que instala y no algo que se instala: ese dia tampoco se
+# pudo leer, y en el local no queda ninguno. Sin el, la vuelta atras sirve igual con el que ya
+# tiene el pendrive (el del build nuevo), que vuelve a instalar las de antes.
 if [ "$guardar" = 1 ]; then
     destino="$CACHE/guardado"
     mkdir -p "$CACHE"
@@ -206,6 +222,15 @@ if [ "$guardar" = 1 ]; then
         [ "$lugar" = "$destino" ] || rm -rf "$destino.copiando"
         frenar "en $origen no esta ninguna de las que hay que guardar (${pedidas[*]}): no hay nada para guardar"
     fi
+    # Guardar el build nuevo como vuelta atras es quedarse sin ella. Pasa con --guardar sobre el
+    # pendrive ya actualizado (con la vuelta atras incompleta no frena por "ya hay uno guardado"),
+    # o con las apps sacadas del local DESPUES del Actualizador.
+    for app in "${hay[@]}"; do
+        if commit_nuevo="$(de_un_build "$origen/$app/$app.exe" "$app")"; then
+            [ "$lugar" = "$destino" ] || rm -rf "$destino.copiando"
+            frenar "en $origen, $app es la del build de GitHub ${commit_nuevo:0:7} (la nueva), no la que anda en el local: no la guardo como vuelta atras"
+        fi
+    done
     echo "Guardando en $destino lo que hay en $origen (el origen no se toca)..."
     excluir=()
     for x in "${DATOS_CLIENTE[@]}"; do excluir+=("--exclude=/$x"); done
@@ -244,12 +269,19 @@ if [ "$guardar" = 1 ]; then
     if [ ${#no_se_pudo[@]} -gt 0 ]; then
         rojo "No se pudieron copiar (se leen mal en $origen): ${no_se_pudo[*]}"
     fi
-    faltan="$(sed -n 's/^FALTA //p' "$destino/GUARDADO.txt" | tr '\n' ' ' | sed 's/ $//')"
+    faltan=""; sin_actualizador=0
+    while read -r app; do
+        if [ "$app" = OtterActualizador ]; then sin_actualizador=1; else faltan="$faltan $app"; fi
+    done < <(sed -n 's/^FALTA //p' "$destino/GUARDADO.txt")
+    faltan="${faltan# }"
     if [ -n "$faltan" ]; then
         rojo "La vuelta atras quedo INCOMPLETA: falta $faltan. Hasta completarla, --build no la usa."
         echo "Se completa con esas apps sacadas de la PC del local (paso 7 de la guia de los depositos):"
         echo "    scripts/pasar_build_al_pendrive.sh --guardar --desde <carpeta con esas apps>"
     else
+        if [ "$sin_actualizador" = 1 ]; then
+            echo "No tiene el Actualizador: al volver atras queda el del pendrive (el del build nuevo), que instala estas igual."
+        fi
         echo "Para volver a esto:  scripts/pasar_build_al_pendrive.sh --build $destino"
     fi
     # Si el origen era una carpeta de un pendrive (las apps sacadas del local), ese pendrive
@@ -325,12 +357,24 @@ else
 fi
 
 if [ -n "$build_dir" ] && [ -f "$build/GUARDADO.txt" ]; then
-    faltan=""
+    faltan=""; sin_actualizador=0
     while read -r app; do
-        if esta_en "$app" "${a_copiar[@]}"; then faltan="$faltan $app"; fi
+        esta_en "$app" "${a_copiar[@]}" || continue
+        # Sin el Actualizador guardado queda el del pendrive (ver --guardar), salvo que se haya
+        # pedido justo ese.
+        if [ "$app" = OtterActualizador ] && [ ${#apps[@]} -eq 0 ]; then sin_actualizador=1
+        else faltan="$faltan $app"; fi
     done < <(sed -n 's/^FALTA //p' "$build/GUARDADO.txt")
     faltan="${faltan# }"
     [ -z "$faltan" ] || frenar "la vuelta atras guardada esta incompleta: falta $faltan. Se completa con  scripts/pasar_build_al_pendrive.sh --guardar --desde <carpeta con esas apps>  (paso 7 de la guia de los depositos)"
+    if [ "$sin_actualizador" = 1 ]; then
+        leible "$pendrive" OtterActualizador \
+            || frenar "la vuelta atras no tiene el Actualizador y en el pendrive tampoco hay uno: primero copiale el build nuevo (scripts/pasar_build_al_pendrive.sh) y despues esto"
+        sin=()
+        for app in "${a_copiar[@]}"; do [ "$app" = OtterActualizador ] || sin+=("$app"); done
+        a_copiar=("${sin[@]}")
+        echo "La vuelta atras no tiene el Actualizador: queda el que ya tiene el pendrive."
+    fi
 fi
 for app in "${a_copiar[@]}"; do
     [ -f "$build/$app/$app.exe" ] || frenar "en el build no esta $app/$app.exe"

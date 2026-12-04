@@ -123,7 +123,10 @@ PASO 5 - La vuelta atras (lo hace el paso 3 de la guia de los depositos)
   y avisa que la vuelta atras quedo INCOMPLETA: las que faltan
   se sacan de la PC del local antes de actualizarla (paso 7 de
   la guia de los depositos, con --guardar --desde). Mientras
-  este incompleta, --build no la usa.
+  este incompleta, --build no la usa. El Actualizador no
+  cuenta: si es lo unico que falta, al volver atras queda el
+  del pendrive. Y si lo que hay es el build nuevo (el
+  pendrive ya actualizado), frena: no es la vuelta atras.
   Si el build nuevo fallara en el local, con el mismo pendrive:
 
     scripts/pasar_build_al_pendrive.sh --build ~/otter_builds/guardado

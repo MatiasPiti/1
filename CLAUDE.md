@@ -1455,15 +1455,22 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       ~/otter_builds/guardado` + el Actualizador otra vez (pasos 3 y 7 de la guía de los depósitos).
       **4/12: el pendrive del Actualizador (`MANT001`) tiene el sistema de archivos dañado.**
       `MaestroDueno` y `StockService` no se pueden leer (Linux las muestra sin fecha y de `root`):
-      seguramente se sacó sin expulsar, o se cortó una copia entre el 1 y el 3/12. Lo demás se lee
-      (las del 28/11 y la Caja del 1/12). Se le pidió salvar todo con `rsync` a `~/pendrive_MANT001`
-      (ahí está también `respaldos_para_analizar`, del 8/10: pueden ser las copias del 5 y 6/10 del
-      pendiente del ApiDueno) y reparar el pendrive antes de copiarle nada. El script ahora guarda
-      lo que se puede leer (la vuelta atrás queda con 6 de 8, anotado en `GUARDADO.txt`), y
-      `--guardar --desde` la completa con el Panel y el servicio sacados de `C:\SistemaDual` en la
-      visita, antes del Actualizador (paso 7 de la guía de los depósitos); `--build` no usa una
-      incompleta. En Linux las horas de los `.exe` de un pendrive FAT se ven 3 horas antes que en
-      Windows (FAT guarda la hora local): las fechas cerca de medianoche pueden verse del día antes.
+      seguramente se sacó sin expulsar, o se cortó una copia entre el 1 y el 3/12. Se salvó con
+      `rsync -rt` a `~/pendrive_MANT001` (ahí está también `respaldos_para_analizar`, del 8/10:
+      pueden ser las copias del 5 y 6/10 del pendiente del ApiDueno), y **tampoco salieron
+      `MaestroCaja` ni `OtterActualizador`**: la vuelta atrás quedó con 4 de 8 (`DuenoRemoto`,
+      `ApiCelular`, `OtterBlindaje` y `USB_Mantenimiento`, del 28/11). **A MANT001 no se le copia
+      nada ni se formatea** hasta saber si es el sistema de archivos o el pendrive que se muere: el
+      build nuevo va a otro pendrive sano. En la visita, antes del Actualizador, la Caja, el Panel y
+      el servicio se sacan de `C:\SistemaDual` y `--guardar --desde` los agrega (paso 7 de la guía de
+      los depósitos). **El Actualizador viejo no hace falta**: es la herramienta que instala y en el
+      local no queda ninguno; sin él, `--build` deja el del pendrive (el del build nuevo), que vuelve
+      a instalar las de antes (lo único nuevo que hace con ellas son los accesos directos del PIN del
+      depósito, que con el ApiCelular viejo no andan). **Sin confirmar**: que en el rescate no se
+      haya perdido algún archivo suelto de esas 4 (un `.exe` que se leyó no dice que todo
+      `_internal` se haya leído); se le pidió un `rsync -n --size-only` contra MANT001. En Linux las
+      horas de los `.exe` de un pendrive FAT se ven 3 horas antes que en Windows (FAT guarda la hora
+      local): las fechas cerca de medianoche pueden verse del día antes.
 - [ ] **La contraseña de `otter_soporte` (el SSH del local): Matías no la recuerda** (4/12/2026,
       probando el SSH desde la laptop nueva). Sin ella no hay soporte remoto. Se cambia en la PC del
       local con `net user otter_soporte *` (quedó en el paso 7 de la guía de los depósitos): correr
@@ -1857,6 +1864,10 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   Si una app no se puede leer, `--guardar` guarda el resto y anota lo que falta, y `--guardar
   --desde <carpeta>` le agrega solo eso (nunca el `config.ini` ni la base); `--build` no usa una
   vuelta atrás incompleta, porque el Actualizador necesita la Caja, el Panel y el servicio juntos.
+  La excepción es el propio Actualizador: si es lo único que falta, `--build` deja el del pendrive.
+  Y un `.exe` idéntico al de un build bajado de GitHub no entra nunca en la vuelta atrás (es el
+  build nuevo: `--guardar` sobre el pendrive ya actualizado, o las apps sacadas del local después
+  del Actualizador).
   Lo guardado se renueva a mano (`rm -r` + `--guardar`) cuando un build ya anduvo en el local, antes
   de copiar el siguiente. Lo cuida `tests/test_build_al_pendrive.py`. **Desde la sesión de Claude no
   se puede bajar el artefacto** (el proxy no deja salir a `*.blob.core.windows.net`): el script se
