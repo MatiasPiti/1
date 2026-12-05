@@ -84,6 +84,26 @@ quedó vieja (tiene solo dos subidas manuales de archivos por la web): **el trab
 Ver "API del celular (octubre 2026)" más abajo: sobre esa rama vieja se armó un `ApiDueno` que se
 corrió contra la base real y está descartado.
 
+### EN CURSO (5/12/2026): el build de GitHub al local y a la laptop — leer esto primero
+
+| Dónde | Qué tiene hoy |
+|---|---|
+| PC del local | `MaestroCaja` del 1/12 (pestañas de venta y el cartel que entra en pantalla, por el atajo); todo lo demás, el build del 28/11 (con "¿costo o ganancia?", sin depósitos) |
+| Laptop de Leo | `DuenoRemoto` del 28/11 |
+| Pendrives `USB_Caja` y `USB_Dueno` | anteriores a la auditoría del 13/11 |
+
+- **Lo que va:** el build de GitHub `3a93e40` (el código de `main` de hoy: depósitos, revisión de
+  precios del 1/12 y la Caja nueva), al pendrive `OTTER` con `scripts/pasar_build_al_pendrive.sh`.
+  Su artefacto vence el **18/12** (lo ya bajado queda en `~/otter_builds`; si no llegó a bajarse,
+  "Run workflow" arma otro). Ningún build de GitHub anduvo todavía en el local.
+- **Sin reportar:** si el pendrive `OTTER` quedó con las 8 en OK. La vuelta atrás tiene 3 de 8: la
+  Caja, el Panel y el servicio se sacan del local en el paso 7, antes del Actualizador.
+- **Lo que sigue:** pasos 7, 13 y 14 de `scripts/desplegar_depositos_PASOS.txt`. **Primero el
+  local, después la laptop**: el Dueño Remoto nuevo contra el servicio del 28/11 rompe la edición
+  masiva.
+- El detalle (MANT001 dañado, el 403 de `gh`, la bajada cortada, el CI en rojo por una librería):
+  primer pendiente de "Lo que falta hacer".
+
 ### AUDITORÍA DE TODO EL SISTEMA (13 y 14/11/2026) — leer esto primero
 
 Matías pidió buscar fallas en todo el sistema y arreglarlas. El 13/11 se leyó el núcleo, las cajas,
@@ -1491,15 +1511,21 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
       arreglado, la bajada se cortó a los 6 minutos** (`connection reset by peer` desde Azure), y
       `gh run download` no puede seguir: empezaba los 750 MB de cero. El script ahora baja con
       `curl` y sigue desde donde quedó (ver "Cómo trabajar en este repo").
-      **El CI está en rojo desde el 4/12 (`fb5ad0c`), y no es por el script:** `fastapi==0.142.2`
-      trae `opentelemetry-api>=1.44` sin techo, el 4/12 salió la 1.46.0, que cambió
-      `_logs.get_logger`, y **toda la API del celular contesta 500** (6 pruebas en rojo en Linux y
-      Windows). El build `3a93e40`, el que se está llevando al local, se compiló con la 1.45.3 y anda.
-      El arreglo es fijar `opentelemetry-api==1.45.3` en `requirements.txt` (probado acá: con 1.46.0
-      falla `test_api_celular_contrato.py`, con 1.45.3 pasa). **No se subió todavía a propósito:**
-      `requirements.txt` es parte del build, así que con eso en `main` el script deja de aceptar el
-      build `3a93e40` y espera uno nuevo (otros 750 MB). Se sube cuando el pendrive `OTTER` tenga el
-      build copiado. Mientras tanto no compila nada (el job de los `.exe` va después de las pruebas).
+      **El CI quedó en rojo el 4/12 (`fb5ad0c` y `42066bc`), y no era por el script:**
+      `fastapi==0.142.2` trae `opentelemetry-api>=1.44` sin techo, la 1.46.0 (4/12, 17:20 UTC)
+      cambió `_logs.get_logger` y **toda la API del celular contestaba 500** (6 pruebas en rojo en
+      Linux y Windows). **La 1.46.1 (4/12, 21:25 UTC, después de esas corridas) lo arregló**:
+      probado acá el 5/12, `test_api_celular_contrato.py` falla con 1.46.0 y pasa con 1.46.1 y con
+      1.45.3. Ese rojo es viejo: una corrida nueva sale verde. **No se relanzó a propósito:** el job
+      de los `.exe` armaría otro build del mismo código (con la 1.46.1 adentro) y, si la laptop no
+      tiene el `3a93e40` bajado (ni a medias), el script se llevaría ese otro. El `3a93e40`, el que
+      va al local, se compiló con la 1.45.3. **Sigue pendiente fijar `opentelemetry-api==1.45.3` en
+      `requirements.txt`**, para que otra versión rota de una librería que nadie eligió no vuelva a
+      frenar un build (el job de los `.exe` va después de las pruebas). Ya sin apuro, y no antes de
+      que el pendrive `OTTER` tenga el build: `requirements.txt` es parte del build, así que con eso
+      en `main` el script deja de aceptar el `3a93e40` y espera uno nuevo (otros 750 MB).
+      **5/12:** falta que Matías diga si el script nuevo dejó el pendrive `OTTER` con las 8 en OK y
+      "Pendrive expulsado" (ver "En curso", arriba).
 - [ ] **La contraseña de `otter_soporte` (el SSH del local): Matías no la recuerda** (4/12/2026,
       probando el SSH desde la laptop nueva). Sin ella no hay soporte remoto. Se cambia en la PC del
       local con `net user otter_soporte *` (quedó en el paso 7 de la guía de los depósitos): correr
