@@ -96,11 +96,18 @@ corrió contra la base real y está descartado.
   precios del 1/12 y la Caja nueva), al pendrive `OTTER` con `scripts/pasar_build_al_pendrive.sh`.
   Su artefacto vence el **18/12** (lo ya bajado queda en `~/otter_builds`; si no llegó a bajarse,
   "Run workflow" arma otro). Ningún build de GitHub anduvo todavía en el local.
-- **Sin reportar:** si el pendrive `OTTER` quedó con las 8 en OK. La vuelta atrás tiene 3 de 8: la
-  Caja, el Panel y el servicio se sacan del local en el paso 7, antes del Actualizador.
-- **Lo que sigue:** pasos 7, 13 y 14 de `scripts/desplegar_depositos_PASOS.txt`. **Primero el
-  local, después la laptop**: el Dueño Remoto nuevo contra el servicio del 28/11 rompe la edición
-  masiva.
+- **El pendrive `OTTER`:** Matías dijo (5/12) que el script ya lo había corrido y siguió; no mandó
+  el `ls` de las 8 carpetas. La vuelta atrás tiene 3 de 8: la Caja, el Panel y el servicio se sacan
+  del local en el paso 7, antes del Actualizador.
+- **Hecho en casa el 5/12 (pasos 4, 5 y 6 de la guía de los depósitos):** los 4 secrets de firma
+  (la clave en `~/firma-otter/panel-dueno.jks` de la laptop; **la primera contraseña la pegó en el
+  chat y se rehízo todo con otra antes de firmar nada**); los Releases `deposito-v1.0.0` y
+  `movil-v2.2.0` sobre `2e67c88`, firmados (sin "Sin secrets de firma" en el CI); y las ACLs de
+  Tailscale guardadas con `tag:galpon-celular` y `tag:galpon-deposito` (los tests pasaron).
+- **Lo que sigue:** Matías eligió sumar al empleado en la misma visita: pasos 7 a 12 en el local
+  (con el empleado y su celular) y 13 y 14 en la laptop de Leo, de
+  `scripts/desplegar_depositos_PASOS.txt`. **Primero el local, después la laptop**: el Dueño Remoto
+  nuevo contra el servicio del 28/11 rompe la edición masiva.
 - El detalle (MANT001 dañado, el 403 de `gh`, la bajada cortada, el CI en rojo por una librería):
   primer pendiente de "Lo que falta hacer".
 - **La laptop nueva, controlada el 5/12:** programas (con `keytool` para la firma de los APK),
@@ -113,7 +120,6 @@ corrió contra la base real y está descartado.
   `desktop-1l87k2k` (Windows) **era la laptop vieja**: Matías no la usa más y la sacó de Tailscale.
   (El código del login por navegador lo muestra la consola, no el navegador: "First copy your
   one-time code".)
-  GitHub todavía no tiene los secrets de firma (paso 4 de la guía de los depósitos).
 
 ### AUDITORÍA DE TODO EL SISTEMA (13 y 14/11/2026) — leer esto primero
 
@@ -1573,17 +1579,19 @@ en 0 dice "Sin precio" (no "$ 0"). Sigue sin ver costos ni ganancia. La versión
       tag `deposito-v1.0.0` para el Release); (5) la prueba de la sección 5 de la guía, **con datos
       móviles**; (6) la laptop de Leo con el Actualizador (pestaña Depósitos) y el APK 2.2.0 de su
       app. **Ninguna de las dos apps se probó todavía en un celular real.**
-      - **Los APK salen con una clave de prueba** (verificado en el CI el 29/11: "Sin secrets de
-        firma"; el repo no tiene ninguno). Se instalan, pero la versión siguiente no va encima:
-        hay que desinstalar y volver a cargar IP y PIN. Como ningún celular tiene las apps todavía,
-        el paso 4 de la guía carga la clave ANTES (sección 10 de la guía de la app de Leo).
+      - **Los APK salen firmados con la clave propia desde el 5/12/2026** (los 4 secrets
+        `ANDROID_*`; la clave vive en `~/firma-otter` de la laptop de Matías, fuera del repo). Antes
+        salían con una clave de prueba distinta en cada corrida, y la versión siguiente no se
+        instalaba encima. Si la clave se pierde, pasa lo mismo: hay que desinstalar en cada celular.
       - **El empleado NO se invita como usuario de Tailscale**: un usuario es `autogroup:member` y
         la primera regla le da todo. Entra solo con la clave de un solo uso con su tag. (La guía
         de la app decía "o invitalo y etiquetalo": se corrigió el 29/11.) **El camino exacto de
         "Use an auth key" en la app de Android no se pudo confirmar en la documentación oficial**
         (tailscale.com no responde desde acá); la guía dice frenar si no aparece.
-      - **Al día de hoy no hay ningún tag ni Release en el repo** (ni `movil-v…`): el Release lo
-        crea el paso 5 de la guía. **Los tags los sube Matías desde su laptop**: desde la sesión de
+      - **Releases publicados el 5/12/2026:** `deposito-v1.0.0` (`otter-deposito.apk`, ya con
+        "Consultar precios") y `movil-v2.2.0` (`panel-dueno.apk`), los dos sobre `2e67c88`. Una
+        versión nueva lleva otro número en su `pubspec.yaml` y otro tag. **Los tags los sube Matías
+        desde su laptop**: desde la sesión de
         Claude el push de un tag se corta (el proxy de git solo deja subir a `main`; probado el
         1/12/2026 con `deposito-v1.0.0` y `movil-v2.2.0`, no quedó ninguno).
       - **El `.zip` de los Artifacts "pide contraseña"** en el descompresor de Windows o del
