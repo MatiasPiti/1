@@ -6,7 +6,8 @@ los copia al pendrive que va al local. Una equivocación acá es un programa rot
 caja, o la base de un pendrive de emergencia borrada. Se prueba de verdad, con git, rsync, curl y
 un gh y un GitHub de mentira:
 
-- toma el build del código de hoy aunque después haya commits de solo documentos o guías .txt, y
+- toma el build del código de hoy aunque después haya commits de solo documentos, guías .txt o las
+  apps del celular (los APK), y
   frena si el código cambió y su build todavía no está, falló o venció;
 - frena SIN TOCAR el pendrive si el BUILD.txt no es de ese commit o si falta un .exe;
 - espeja cada carpeta (lo viejo de adentro se borra) y no toca nada más de la raíz;
@@ -91,11 +92,13 @@ def como_pathspec(ruta):
 rutas_workflow = sorted(como_pathspec(r) for r in rutas_workflow)
 m = re.search(r"^RUTAS_BUILD=\((.*)\)\s*$", script, re.MULTILINE)
 rutas_script = sorted(shlex.split(m.group(1))) if m else []
-# Lo único que el script saltea de más: el propio script, su prueba y el README de las pruebas. No
-# cambian ningún .exe, y el workflow sí corre con ellos (para probarlos): así un arreglo del script
-# no obliga a esperar ni a bajar otro build.
+# Lo único que el script saltea de más: el propio script, su prueba, el README de las pruebas y las
+# apps del celular. No cambian ningún .exe, y el workflow sí corre con ellos (para probarlos, y para
+# armar los APK): así un arreglo del script o un cambio de la app del depósito no obliga a esperar
+# ni a bajar otro build.
 SOLO_EN_EL_SCRIPT = [":(exclude)scripts/pasar_build_al_pendrive.sh",
-                     ":(exclude)tests/test_build_al_pendrive.py", ":(exclude)tests/README.md"]
+                     ":(exclude)tests/test_build_al_pendrive.py", ":(exclude)tests/README.md",
+                     ":(exclude)apps/movil_*"]
 esperar(rutas_workflow and sorted(rutas_workflow + SOLO_EN_EL_SCRIPT) == rutas_script,
         f"el script decide qué entra en el build con {rutas_script} y el workflow se dispara con "
         f"{rutas_workflow}: tienen que ser lo mismo (salvo {SOLO_EN_EL_SCRIPT}), o el script toma un "
@@ -539,10 +542,25 @@ esperar(codigo != 0 and "todavia esta compilando" in salida,
         f"con una prueba nueva compilándose tenía que esperar su build ({codigo}):\n{salida}")
 git("reset", "-q", "--hard", c_script)
 git("push", "-q", "-f", "origin", "HEAD:main")
+# Un cambio de las apps del celular (5/12/2026, el precio en la app del depósito) tampoco: son los APK
+# y ningún .exe las lleva. GitHub igual compila otro build (el workflow corre para armar los APK),
+# pero bajarlo serían otros 750 MB de programas iguales.
+c_movil = commit({"apps/movil_deposito/lib/pantallas/precios.dart": "precios 1",
+                  "apps/movil_comun/lib/formato.dart": "formato 2"}, "solo la app del depósito")
+corridas((c_movil, "completed", "success"), (c_script, "completed", "success"), (c1, "completed", "success"))
+artefacto(c_movil)
+bajados_antes = descargas()
+codigo, salida = correr("--pendrive", PEN, "--no-expulsar")
+esperar(codigo == 0 and descargas() == bajados_antes and c1[:7] in salida,
+        f"con un cambio de solo las apps del celular tenía que seguir con el build ya bajado ({codigo}, "
+        f"bajó {descargas()[len(bajados_antes):]}):\n{salida}")
+git("reset", "-q", "--hard", c_script)
+git("push", "-q", "-f", "origin", "HEAD:main")
 corridas((c_script, "completed", "success"), (c1, "completed", "success"))
 if not fallos:
-    ok("un arreglo de solo este script usa el build ya bajado (aunque haya otro, o se esté compilando); "
-       "sin nada bajado, el más nuevo que sirve; otra prueba nueva sí espera su build")
+    ok("un arreglo de solo este script, o de solo las apps del celular, usa el build ya bajado (aunque "
+       "haya otro, o se esté compilando); sin nada bajado, el más nuevo que sirve; otra prueba nueva sí "
+       "espera su build")
 
 # ---------------------------------------------------------------- bajar el build
 def vaciar_builds():

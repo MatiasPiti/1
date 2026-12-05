@@ -48,8 +48,10 @@ WORKFLOW="panel-dueno.yml"
 # cuentan (OtterBlindaje las lleva adentro, pero no las usa): cambiar una guia no obliga a esperar
 # otro build. Tampoco este script, su prueba ni el README de las pruebas, que no cambian ningun .exe
 # (el workflow si corre con ellos, para probarlos): un arreglo de este script no obliga a bajar otros
-# 750 MB. Si cambia uno, cambiar el otro (tests/test_build_al_pendrive.py los compara).
-RUTAS_BUILD=(apps pos_core services sql tests build scripts ':(exclude)scripts/*.txt' requirements.txt .github/workflows/panel-dueno.yml ':(exclude)scripts/pasar_build_al_pendrive.sh' ':(exclude)tests/test_build_al_pendrive.py' ':(exclude)tests/README.md')
+# 750 MB. Las apps del celular (apps/movil_*) tampoco: son los APK, ningun .exe las lleva, y sin esto
+# mostrar algo nuevo en el celular obligaba a bajar otro build igual al anterior (5/12/2026).
+# Si cambia uno, cambiar el otro (tests/test_build_al_pendrive.py los compara).
+RUTAS_BUILD=(apps ':(exclude)apps/movil_*' pos_core services sql tests build scripts ':(exclude)scripts/*.txt' requirements.txt .github/workflows/panel-dueno.yml ':(exclude)scripts/pasar_build_al_pendrive.sh' ':(exclude)tests/test_build_al_pendrive.py' ':(exclude)tests/README.md')
 # Las que el Actualizador busca al lado suyo (las 8 del paso 3 de la guia de despliegue).
 APPS_ACTUALIZADOR=(OtterActualizador MaestroCaja MaestroDueno StockService DuenoRemoto ApiCelular OtterBlindaje USB_Mantenimiento)
 # Las herramientas: van en el pendrive, pero no se instalan en el local (el Actualizador es el que

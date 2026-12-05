@@ -1912,10 +1912,12 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   `BUILD.txt`, copia cada carpeta a `<app>.copiando` y la renombra al final (una copia cortada no
   deja una app a medias con su nombre de siempre), y expulsa el pendrive. Sus rutas del build son
   las del `paths` del workflow (`!scripts/**.txt` allá es `:(exclude)scripts/*.txt` acá): si cambia
-  una, cambiar la otra. La única diferencia: el script saltea también a sí mismo, su prueba y
-  `tests/README.md`, que no cambian ningún `.exe` (el workflow sí corre con ellos, para probarlos).
-  Así, un arreglo del script no obliga a bajar otros 750 MB: si hay varios builds del mismo código,
-  usa el ya bajado. **La vuelta atrás, sin otra computadora** (el Actualizador borra
+  una, cambiar la otra. La única diferencia: el script saltea también a sí mismo, su prueba,
+  `tests/README.md` y **las apps del celular (`apps/movil_*`, desde el 5/12/2026)**, que no cambian
+  ningún `.exe` (el workflow sí corre con ellos, para probarlos y armar los APK). Así, un arreglo del
+  script o de una app del celular no obliga a bajar otros 750 MB: si hay varios builds del mismo
+  código, usa el ya bajado. **Ojo: lo que cuenta es el script de la laptop**: con uno anterior al
+  5/12, un cambio de la app del depósito en `main` le pide el build nuevo; `git pull` antes. **La vuelta atrás, sin otra computadora** (el Actualizador borra
   `<app>.anterior` cuando termina bien, así que en el local no queda nada): `--guardar` copia a
   `~/otter_builds/guardado` las 8 apps del pendrive sin tocarlo (con `GUARDADO.txt`: la fecha de cada
   `.exe`) y nunca pisa uno ya guardado; `--build <carpeta>` copia ese build en vez del de GitHub.
