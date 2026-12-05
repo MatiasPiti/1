@@ -106,11 +106,13 @@ corrió contra la base real y está descartado.
 - **La laptop nueva, controlada el 5/12:** programas (con `keytool` para la firma de los APK),
   Tailscale con la PC del local, el clon en `main`, `pull.ff only`, el build `3a93e40` bajado entero
   en `~/otter_builds` y la vuelta atrás con sus 3 de 8. Ese día se armó `~/otter-lista` (faltaba).
-  Se le dieron los pasos de dos cosas (sin reportar todavía): el `gh` usaba un token clásico pegado
-  a mano (`ghp_`) **con todos los permisos** (borrar repos incluido), guardado en
-  `~/.config/gh/hosts.yml`: `gh auth login` por navegador y recién después borrar ese token; y
-  `desktop-1l87k2k` (Windows) **es la laptop vieja**: Matías no la usa más y se saca de Tailscale.
-  Confirmar con `gh auth status` (`gho_`) y `tailscale status` (sin `desktop-1l87k2k`).
+  **Hecho el mismo 5/12:** el `gh` usaba un token clásico pegado a mano (`ghp_`) **con todos los
+  permisos** (borrar repos incluido): pasó a `gh auth login` por navegador (`gh auth status` dio
+  `gho_` con `repo` y `workflow`, lo que hace falta para bajar los builds) y Matías borró el
+  clásico; antes se revocaron en GitHub las sesiones de la laptop vieja ("Authorized OAuth Apps").
+  `desktop-1l87k2k` (Windows) **era la laptop vieja**: Matías no la usa más y la sacó de Tailscale.
+  (El código del login por navegador lo muestra la consola, no el navegador: "First copy your
+  one-time code".)
   GitHub todavía no tiene los secrets de firma (paso 4 de la guía de los depósitos).
 
 ### AUDITORÍA DE TODO EL SISTEMA (13 y 14/11/2026) — leer esto primero
