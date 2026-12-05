@@ -41,6 +41,8 @@ class ServidorFalso {
       'POST /api/deposito/depositos': (_) => respuesta(ejemplo('deposito_resumen')),
       'POST /api/deposito/depositos/1/movimiento': (_) => respuesta(ejemplo('resultado')),
       'POST /api/deposito/depositos/1/traspaso': (_) => respuesta(ejemplo('traspaso')),
+      'GET /api/deposito/productos': (_) => respuesta(ejemplo('catalogo')),
+      'GET /api/deposito/productos/7790001': (_) => respuesta(ejemplo('producto')),
       'GET /api/deposito/cambios-precio': (_) => respuesta(ejemplo('cambios')),
       'GET /api/deposito/cambios-precio/historial': (_) => respuesta(ejemplo('historial')),
     });

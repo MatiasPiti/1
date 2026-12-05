@@ -198,6 +198,8 @@ void main() {
       await esperarA(() => !c.ocupado);
       expect(nuevo.estado, EstadoLectura.noExiste);
       expect(operaciones.toSet().length, 3, reason: 'escanear dos veces el mismo producto SÍ son dos');
+      expect(nuevo.precio, isNull);
+      expect(c.lecturas.first.precio, 100.0, reason: 'lo cargado muestra su precio de venta');
     });
   });
 }

@@ -9,6 +9,7 @@ import '../estado.dart';
 import '../widgets/comunes.dart';
 import 'alta.dart';
 import 'escanear.dart';
+import 'precios.dart';
 
 /// Adentro de un depósito: lo que hay, y todo lo que se le puede hacer.
 class PantallaDeposito extends StatefulWidget {
@@ -226,26 +227,7 @@ class _PantallaDepositoState extends State<PantallaDeposito> {
       if (mounted) mostrarMensaje(context, e.mensaje, error: true);
       return;
     }
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(s.nombre),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Precio de venta: ${moneda(s.precioVenta)}'),
-            const Divider(),
-            _Fila('En el local', s.stockLocal),
-            for (final d in s.porDeposito) _Fila(d.nombre, d.cantidad),
-            const Divider(),
-            _Fila('Total en depósitos', s.totalDepositos, negrita: true),
-          ],
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cerrar'))],
-      ),
-    );
+    if (mounted) await mostrarProducto(context, s);
   }
 
   void _acciones(ProductoEnDeposito p) {
@@ -263,7 +245,9 @@ class _PantallaDepositoState extends State<PantallaDeposito> {
             children: [
               ListTile(
                 title: Text(p.nombre, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-                subtitle: Text('Hay ${numero(p.cantidad)} acá · ${numero(p.stockLocal)} en el local'),
+                subtitle: Text(
+                  '${textoPrecio(p.precioVenta)} · hay ${numero(p.cantidad)} acá · ${numero(p.stockLocal)} en el local',
+                ),
               ),
               const Divider(height: 1),
               if (p.activo)
@@ -297,7 +281,7 @@ class _PantallaDepositoState extends State<PantallaDeposito> {
               ],
               ListTile(
                 leading: const Icon(Icons.travel_explore),
-                title: const Text('Ver dónde hay'),
+                title: const Text('Precio y dónde hay'),
                 onTap: () => hacer(_dondeHay),
               ),
               if (p.cantidad == 0)
@@ -471,6 +455,15 @@ class _FilaProducto extends StatelessWidget {
                     Text(p.nombre, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 2),
                     Text(
+                      textoPrecio(p.precioVenta),
+                      key: ValueKey('precio_${p.codigo}'),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: p.precioVenta > 0 ? esquema.onSurface : esquema.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
                       'Código ${p.codigo} · en el local: ${numero(p.stockLocal)}',
                       style: TextStyle(fontSize: 13, color: esquema.onSurfaceVariant),
                     ),
@@ -492,27 +485,6 @@ class _FilaProducto extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _Fila extends StatelessWidget {
-  const _Fila(this.texto, this.cantidad, {this.negrita = false});
-  final String texto;
-  final int cantidad;
-  final bool negrita;
-
-  @override
-  Widget build(BuildContext context) {
-    final estilo = TextStyle(fontSize: 16, fontWeight: negrita ? FontWeight.w700 : FontWeight.w400);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          Expanded(child: Text(texto, style: estilo)),
-          Text(numero(cantidad), style: estilo),
-        ],
       ),
     );
   }
@@ -618,7 +590,7 @@ class _PantallaBuscarProductoState extends State<PantallaBuscarProducto> {
                   ListTile(
                     title: Text(p.nombre, style: const TextStyle(fontWeight: FontWeight.w600)),
                     subtitle: Text(
-                      'Código ${p.codigo} · ${moneda(p.precioVenta)} · local ${numero(p.stockLocal)} · '
+                      'Código ${p.codigo} · ${textoPrecio(p.precioVenta)} · local ${numero(p.stockLocal)} · '
                       'depósitos ${numero(p.enDepositos)}',
                     ),
                     onTap: () => _elegir(p),

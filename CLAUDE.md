@@ -1434,6 +1434,17 @@ esto está desplegado todavía** (ver "Lo que falta hacer"). Guía: `apps/movil_
 - `flutter analyze` sale con 1 también por un **info**: el CI del APK del depósito frenó por un
   `<nombre>` en un comentario de `apps/movil_comun`. Antes de subir, `analyze` en las TRES carpetas.
 
+**Precios para el empleado (5/12/2026).** Matías pidió que el empleado "pueda ver los precios de los
+productos". **Solo la app** (`apps/movil_deposito`): la API ya mandaba `precio_venta` en todo lo de
+productos, así que no cambió ni la API, ni el contrato, ni ningún `.exe` (anda con el `ApiCelular` del
+build `3a93e40`). Lo que se ve: botón **"Consultar precios"** en la pantalla de los depósitos
+(`pantallas/precios.dart`: escanear o buscar, el precio grande y dónde hay; **solo mira, no carga
+nada**, para que escanear "a ver cuánto sale" nunca sume a un depósito), el precio en cada renglón
+del depósito y en su menú ("Precio y dónde hay"), y en cada lectura del escáner de carga. Un precio
+en 0 dice "Sin precio" (no "$ 0"). Sigue sin ver costos ni ganancia. La versión del APK sigue en
+1.0.0+1: ningún celular la tiene todavía, así que el primer Release (`deposito-v1.0.0`, paso 5 de la
+guía) la lleva si el tag se pone después de que esto esté en `main`. Prueba en el paso 12 de `scripts/desplegar_depositos_PASOS.txt`.
+
 ## Lo que falta hacer
 
 **Pendiente:**

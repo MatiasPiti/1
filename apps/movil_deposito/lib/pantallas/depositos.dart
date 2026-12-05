@@ -8,6 +8,7 @@ import '../estado.dart';
 import '../widgets/comunes.dart';
 import 'cambios_precio.dart';
 import 'deposito.dart';
+import 'precios.dart';
 
 /// Lo primero que se ve al entrar: a qué depósito se va a trabajar.
 class PantallaDepositos extends StatefulWidget {
@@ -175,7 +176,24 @@ class _PantallaDepositosState extends State<PantallaDepositos> {
           ),
         ],
       ),
-      body: cuerpo,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // A la vista y no escondido en un menú: es lo que más se va a usar
+          // fuera de cargar mercadería ("¿a cuánto está esto?").
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: OutlinedButton.icon(
+              key: const Key('boton_precios'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PantallaPrecios())),
+              icon: const Icon(Icons.price_check),
+              label: const Text('Consultar precios', style: TextStyle(fontSize: 17)),
+            ),
+          ),
+          Expanded(child: cuerpo),
+        ],
+      ),
       floatingActionButton: (lista?.isNotEmpty ?? false)
           ? FloatingActionButton.extended(
               key: const Key('boton_nuevo_deposito'),

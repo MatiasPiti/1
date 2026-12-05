@@ -14,6 +14,7 @@ import '../api/modelos.dart';
 import '../estado.dart';
 import '../widgets/comunes.dart';
 import 'alta.dart';
+import 'precios.dart';
 
 const _nombreApp = 'Otter Depósito';
 
@@ -32,6 +33,9 @@ class Lectura {
   EstadoLectura estado = EstadoLectura.cargando;
   String texto = 'Cargando...';
   String? nombre;
+
+  /// El precio de venta, cuando la PC contestó.
+  double? precio;
 }
 
 /// Manda las lecturas a la PC de a una y en orden, reintentando sola lo que
@@ -101,6 +105,7 @@ class CargadorLecturas {
         final r = await enviar(l.codigo, l.cantidad, l.operacion);
         l.estado = EstadoLectura.ok;
         l.nombre = r.nombre;
+        l.precio = r.precioVenta;
         l.texto = r.repetida
             ? 'Ya estaba cargado: hay ${numero(r.cantidad)}'
             : '+${numero(l.cantidad)} → hay ${numero(r.cantidad)}';
@@ -213,6 +218,7 @@ class _PantallaEscanearState extends State<PantallaEscanear> {
       setState(() {
         l.estado = EstadoLectura.ok;
         l.nombre = r.nombre;
+        l.precio = r.precioVenta;
         l.texto = 'Dado de alta: hay ${numero(r.cantidad)}';
       });
     }
@@ -288,7 +294,11 @@ class _PantallaEscanearState extends State<PantallaEscanear> {
                       return ListTile(
                         leading: Icon(icono, color: color),
                         title: Text(l.nombre ?? l.codigo, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(l.nombre == null ? l.texto : '${l.codigo} · ${l.texto}'),
+                        subtitle: Text(switch ((l.nombre, l.precio)) {
+                          (null, _) => l.texto,
+                          (_, final double precio) => '${l.codigo} · ${textoPrecio(precio)} · ${l.texto}',
+                          _ => '${l.codigo} · ${l.texto}',
+                        }),
                         trailing: switch (l.estado) {
                           EstadoLectura.noExiste => TextButton(
                             onPressed: () => _darDeAlta(l),

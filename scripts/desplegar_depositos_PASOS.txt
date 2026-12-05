@@ -452,6 +452,9 @@ PASO 12 - La prueba (con el empleado; no queda nada cambiado)
      En menos de 20 segundos le aparece el aviso (el producto,
      de cuanto a cuanto, y que subio). Despues volve a ponerle
      el precio de antes: otro aviso (bajo).
+     Despues, atras hasta la lista de depositos -> "Consultar
+     precios" -> escanear ese producto: tiene que decir el
+     mismo precio que la Caja. Ahi no se carga nada.
   7. En el Panel, pestana Depositos: tiene que estar PRUEBA,
      con lo que hizo el empleado.
   8. Dejarlo como estaba: en PRUEBA, el producto del paso 2 ->

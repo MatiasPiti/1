@@ -3,8 +3,9 @@
 El empleado de Leo maneja los depósitos que el negocio tiene en la ciudad: entra con **su** PIN, elige
 a qué depósito va, carga lo que llega con el escáner y da de alta los productos nuevos. Lo que hace
 repercute en todo el sistema (un producto nuevo se cobra en la Caja al instante, y lo que pasa al
-local suma al stock de la Caja). Cuando Leo cambia un precio, al empleado le aparece un aviso **solo
-con la app abierta**.
+local suma al stock de la Caja). Ve el **precio de venta** de cualquier producto (botón **Consultar
+precios**, escaneando o buscando, sin cargar nada; y en cada renglón del depósito). Cuando Leo cambia
+un precio, al empleado le aparece un aviso **solo con la app abierta**.
 
 Habla con la **misma API del celular** que la app de Leo (`ApiCelular`, puerto 8766, solo por
 Tailscale), con un rol propio: el token del empleado no entra a nada de Leo (ventas, costos, precios,
@@ -128,6 +129,8 @@ verdad), y el precio que se cambia para ver el aviso **se vuelve a poner** despu
    abierta, en menos de 20 segundos aparece el aviso arriba (producto, precio de antes y nuevo, si
    subió o bajó).
 7. En el Panel, pestaña **Depósitos**: se ve lo que hizo el empleado.
+8. **Consultar precios** (en la pantalla de los depósitos) → escanear un producto → tiene que mostrar el
+   mismo precio que la Caja. No carga nada en ningún depósito.
 
 ## 6. Qué puede hacer el empleado (y qué no)
 
@@ -138,6 +141,7 @@ verdad), y el precio que se cambia para ver el aviso **se vuelve a poner** despu
 | Sacar mercadería (rotura, vencido), contar, sacar de la lista | Tocar Telegram, facturas, ARCA, ofertas o filtros |
 | Pasar al local o a otro depósito | Entrar a la app de Leo |
 | Dar de alta un producto nuevo, con su precio (mayor a 0) | Dar de baja productos del sistema |
+| Ver el precio de venta de cualquier producto (Consultar precios) | Ver el costo ni la ganancia de nada |
 
 **Si se corta la señal:** cada cosa que manda lleva su número de operación. El escáner reintenta
 solo y en lo demás la app pregunta "¿Reintentar?": es seguro, la PC no suma dos veces. La app

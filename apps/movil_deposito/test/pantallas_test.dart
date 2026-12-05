@@ -122,6 +122,72 @@ void main() {
     await desarmar(tester);
   });
 
+  testWidgets('adentro de un depósito cada producto muestra su precio de venta', (tester) async {
+    await armar(tester);
+    await tester.tap(find.text('Galpón Norte'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const ValueKey('precio_7790001'))).data, r'$ 3.500');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('precio_7790002'))).data, r'$ 4.300');
+    await tester.tap(find.text('Yerba Mate 1kg'));
+    await tester.pumpAndSettle();
+    expect(find.text(r'$ 3.500 · hay 10 acá · 48 en el local'), findsOneWidget);
+    await tester.tap(find.text('Precio y dónde hay'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('precio_producto'))).data, r'$ 3.500');
+    expect(find.text('Depósito Sur (ruta 33)'), findsOneWidget);
+    expect(find.text('Escanear otro'), findsNothing, reason: 'acá no se vino escaneando');
+    await desarmar(tester);
+  });
+
+  testWidgets('consultar precios: buscar muestra el precio, tocarlo lo abre grande, y no carga nada', (tester) async {
+    await armar(tester);
+    await tester.tap(find.byKey(const Key('boton_precios')));
+    await tester.pumpAndSettle();
+    expect(find.text('Escaneá o buscá un producto'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('campo_precio')), 'ga');
+    await tester.pumpAndSettle();
+    expect(pc.de('GET', '/api/deposito/productos').last.url.queryParameters['q'], 'ga');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('precio_7790004'))).data, r'$ 1.000');
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('precio_7790007'))).data,
+      'Sin precio',
+      reason: r'un precio en 0 no se muestra como "$ 0"',
+    );
+    await tester.scrollUntilVisible(
+      find.text('Yerba Mate 1kg'),
+      200,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yerba Mate 1kg'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('precio_producto'))).data, r'$ 3.500');
+    await tester.tap(find.text('Cerrar'));
+    await tester.pumpAndSettle();
+    expect([for (final p in pc.pedidos) if (p.method != 'GET') p], isEmpty, reason: 'consultar no escribe nada');
+    await desarmar(tester);
+  });
+
+  testWidgets('consultar precios: Enter con un código lo abre; uno que no está se avisa', (tester) async {
+    await armar(tester);
+    pc.rutas['GET /api/deposito/productos/999'] =
+        (_) => errorApi(404, 'no_existe', "Producto con código '999' no existe o está inactivo");
+    await tester.tap(find.byKey(const Key('boton_precios')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('campo_precio')), '7790001');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('precio_producto'))).data, r'$ 3.500');
+    await tester.tap(find.text('Cerrar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('campo_precio')), '999');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('El código 999 no está en el sistema.'), findsOneWidget);
+    expect(find.byKey(const Key('precio_producto')), findsNothing);
+    await desarmar(tester);
+  });
+
   testWidgets('si se corta la señal, Reintentar manda la MISMA operación (no suma dos veces)', (tester) async {
     await armar(tester);
     await tester.tap(find.text('Galpón Norte'));
