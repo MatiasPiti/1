@@ -106,10 +106,11 @@ corrió contra la base real y está descartado.
 - **La laptop nueva, controlada el 5/12:** programas (con `keytool` para la firma de los APK),
   Tailscale con la PC del local, el clon en `main`, `pull.ff only`, el build `3a93e40` bajado entero
   en `~/otter_builds` y la vuelta atrás con sus 3 de 8. Ese día se armó `~/otter-lista` (faltaba).
-  Quedan dos cosas, sin respuesta: el `gh` usa un token clásico pegado a mano (`ghp_`) **con todos
-  los permisos** (borrar repos incluido), guardado en `~/.config/gh/hosts.yml`, y se le recomendó
-  `gh auth login` por navegador y después borrar ese token; y en Tailscale sigue una Windows apagada,
-  `desktop-1l87k2k`, que puede ser la laptop vieja (paso 7 de la guía de la laptop la saca).
+  Se le dieron los pasos de dos cosas (sin reportar todavía): el `gh` usaba un token clásico pegado
+  a mano (`ghp_`) **con todos los permisos** (borrar repos incluido), guardado en
+  `~/.config/gh/hosts.yml`: `gh auth login` por navegador y recién después borrar ese token; y
+  `desktop-1l87k2k` (Windows) **es la laptop vieja**: Matías no la usa más y se saca de Tailscale.
+  Confirmar con `gh auth status` (`gho_`) y `tailscale status` (sin `desktop-1l87k2k`).
   GitHub todavía no tiene los secrets de firma (paso 4 de la guía de los depósitos).
 
 ### AUDITORÍA DE TODO EL SISTEMA (13 y 14/11/2026) — leer esto primero
@@ -1450,8 +1451,8 @@ build `3a93e40`). Lo que se ve: botón **"Consultar precios"** en la pantalla de
 nada**, para que escanear "a ver cuánto sale" nunca sume a un depósito), el precio en cada renglón
 del depósito y en su menú ("Precio y dónde hay"), y en cada lectura del escáner de carga. Un precio
 en 0 dice "Sin precio" (no "$ 0"). Sigue sin ver costos ni ganancia. La versión del APK sigue en
-1.0.0+1: ningún celular la tiene todavía, así que el primer Release (`deposito-v1.0.0`, paso 5 de la
-guía) la lleva si el tag se pone después de que esto esté en `main`. Prueba en el paso 12 de `scripts/desplegar_depositos_PASOS.txt`.
+1.0.0+1: ningún celular la tiene todavía, y está en `main` desde el 5/12, así que el primer Release
+(`deposito-v1.0.0`, paso 5 de la guía) ya la lleva. Prueba en el paso 12 de `scripts/desplegar_depositos_PASOS.txt`.
 
 ## Lo que falta hacer
 
