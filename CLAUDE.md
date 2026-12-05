@@ -1554,6 +1554,16 @@ en 0 dice "Sin precio" (no "$ 0"). Sigue sin ver costos ni ganancia. La versión
       en `main` el script deja de aceptar el `3a93e40` y espera uno nuevo (otros 750 MB).
       **5/12:** falta que Matías diga si el script nuevo dejó el pendrive `OTTER` con las 8 en OK y
       "Pendrive expulsado" (ver "En curso", arriba).
+- [ ] **Mantenimiento y actualizaciones desde casa** (pedido de Matías, 5/12/2026). La base es el
+      SSH de `otter_soporte` por Tailscale: si anda desde afuera, todo lo demás se arma sin viajar.
+      En la visita del paso 7: cambiar la contraseña, probar desde la laptop **con datos móviles**,
+      ver que la sesión sea de administrador (`whoami /groups` con `S-1-16-12288`) y que `scp`
+      deje pasar un archivo. **Lo que falta hacer en el código (después de la visita):** el
+      Actualizador no tiene modo sin ventana (`apps/actualizador/main.py` es solo Tk, y por SSH no
+      hay pantalla): hace falta uno que haga lo mismo que el botón e imprima la revisión final, y
+      un script de la laptop que mande el build por SSH a la PC y lo corra, de noche y con la Caja
+      cerrada. No hace falta que esté en el build de esta visita: cada build lleva su propio
+      Actualizador. Ver la pantalla (RustDesk por Tailscale) es aparte: necesita el OK de Leo.
 - [ ] **La contraseña de `otter_soporte` (el SSH del local): Matías no la recuerda** (4/12/2026,
       probando el SSH desde la laptop nueva). Sin ella no hay soporte remoto. Se cambia en la PC del
       local con `net user otter_soporte *` (quedó en el paso 7 de la guía de los depósitos): correr
