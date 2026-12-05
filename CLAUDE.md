@@ -103,6 +103,14 @@ corrió contra la base real y está descartado.
   masiva.
 - El detalle (MANT001 dañado, el 403 de `gh`, la bajada cortada, el CI en rojo por una librería):
   primer pendiente de "Lo que falta hacer".
+- **La laptop nueva, controlada el 5/12:** programas (con `keytool` para la firma de los APK),
+  Tailscale con la PC del local, el clon en `main`, `pull.ff only`, el build `3a93e40` bajado entero
+  en `~/otter_builds` y la vuelta atrás con sus 3 de 8. Ese día se armó `~/otter-lista` (faltaba).
+  Quedan dos cosas, sin respuesta: el `gh` usa un token clásico pegado a mano (`ghp_`) **con todos
+  los permisos** (borrar repos incluido), guardado en `~/.config/gh/hosts.yml`, y se le recomendó
+  `gh auth login` por navegador y después borrar ese token; y en Tailscale sigue una Windows apagada,
+  `desktop-1l87k2k`, que puede ser la laptop vieja (paso 7 de la guía de la laptop la saca).
+  GitHub todavía no tiene los secrets de firma (paso 4 de la guía de los depósitos).
 
 ### AUDITORÍA DE TODO EL SISTEMA (13 y 14/11/2026) — leer esto primero
 
