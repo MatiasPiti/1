@@ -88,7 +88,7 @@ corrió contra la base real y está descartado.
 
 | Dónde | Qué tiene hoy |
 |---|---|
-| PC del local | `MaestroCaja` del 1/12 (pestañas de venta y el cartel que entra en pantalla, por el atajo); todo lo demás, el build del 28/11 (con "¿costo o ganancia?", sin depósitos) |
+| PC del local | **El build de GitHub `3a93e40`, entero, desde el 5/12** (Actualizador: revisión final toda en SI, la Caja con "Venta 1", depósitos andando con el celular del empleado) |
 | Laptop de Leo | `DuenoRemoto` del 28/11 |
 | Pendrives `USB_Caja` y `USB_Dueno` | anteriores a la auditoría del 13/11 |
 
@@ -104,10 +104,29 @@ corrió contra la base real y está descartado.
   chat y se rehízo todo con otra antes de firmar nada**); los Releases `deposito-v1.0.0` y
   `movil-v2.2.0` sobre `2e67c88`, firmados (sin "Sin secrets de firma" en el CI); y las ACLs de
   Tailscale guardadas con `tag:galpon-celular` y `tag:galpon-deposito` (los tests pasaron).
-- **Lo que sigue:** Matías eligió sumar al empleado en la misma visita: pasos 7 a 12 en el local
-  (con el empleado y su celular) y 13 y 14 en la laptop de Leo, de
-  `scripts/desplegar_depositos_PASOS.txt`. **Primero el local, después la laptop**: el Dueño Remoto
-  nuevo contra el servicio del 28/11 rompe la edición masiva.
+- **Hecho en el local el 5/12 (pasos 7 a 12, con el empleado):** la vuelta atrás quedó completa
+  (`~/otter_builds/guardado`: la Caja del 1/12 y el resto del 28/11; sin Actualizador ni USB de
+  Mantenimiento, que no hacen falta); el Actualizador con el `3a93e40` (**el primer build de GitHub
+  que anda en el local**); el PIN del empleado; su celular en Tailscale (`deposito-celular`, con
+  `tag:galpon-deposito`, sin llegar al 8765); la app instalada; y la prueba del paso 12 entera en
+  bien (datos móviles y avisos de precio incluidos). Lo que costó, para la próxima:
+  - **El instalador de Samsung (Android 13) rechazó el APK: "parece que el paquete no es válido"**,
+    con el archivo completo (68,20 MB, igual al de GitHub). El APK se revisó acá a fondo y está
+    bien (firma v2 válida, alineado, minSdk 24, recursos sin codificaciones nuevas); **no se sabe
+    por qué**. Entró por cable con `adb install` desde la laptop (`android-tools`, Depuración USB
+    prendida y apagada al terminar). Si pasa con una actualización o con el celular de Leo, ir
+    directo a eso.
+  - **La IP de `galpon-pc` en las ACLs de Tailscale estaba mal** (se cargó el 5/12 en casa): los
+    tests de la política pasan igual, porque prueban el nombre y no la IP. Síntoma: la app dice "la
+    PC del local tardó demasiado" y en el celular el 8766 no carga. Se corrigió con la IP de
+    `tailscale ip -4 caja`. El celular de Leo depende del mismo dato.
+  - **El Tailscale de la laptop puede quedar en `network is down`** (lo dice al final de
+    `tailscale status`): no llega a nadie y parece que la PC está caída. Se arregla con `sudo
+    systemctl restart tailscaled`. Mirar eso antes de sacar conclusiones desde la laptop.
+  - **El PIN del empleado y la IP de la PC salieron en una foto mandada al chat** (el ojito del
+    campo del PIN estaba abierto): se le pidió cambiar el PIN en la PC.
+- **Lo que sigue:** el SSH de soporte (contraseña nueva de `otter_soporte` y la prueba con datos
+  móviles), y los pasos 13 y 14 en la laptop de Leo, de `scripts/desplegar_depositos_PASOS.txt`.
 - El detalle (MANT001 dañado, el 403 de `gh`, la bajada cortada, el CI en rojo por una librería):
   primer pendiente de "Lo que falta hacer".
 - **La laptop nueva, controlada el 5/12:** programas (con `keytool` para la firma de los APK),
