@@ -125,8 +125,18 @@ corrió contra la base real y está descartado.
     systemctl restart tailscaled`. Mirar eso antes de sacar conclusiones desde la laptop.
   - **El PIN del empleado y la IP de la PC salieron en una foto mandada al chat** (el ojito del
     campo del PIN estaba abierto): se le pidió cambiar el PIN en la PC.
-- **Lo que sigue:** el SSH de soporte (contraseña nueva de `otter_soporte` y la prueba con datos
-  móviles), y los pasos 13 y 14 en la laptop de Leo, de `scripts/desplegar_depositos_PASOS.txt`.
+- **El SSH de soporte anda desde afuera (5/12, laptop con datos móviles, por el relevo DERP de
+  Tailscale):** contraseña nueva de `otter_soporte`; un comando suelto (`ssh otter_soporte@(tailscale
+  ip -4 caja) whoami`) entra como administrador (`High Mandatory Level`); `scp` pasa archivos; y
+  `ssh -T` abre una consola **cmd** (no PowerShell: el `DefaultShell` no está o no es ese). **Lo que
+  NO anda es la consola con terminal** (`ssh` a secas): autentica y muere con `shell request failed
+  on channel 0`, aunque los comandos sueltos anden. No se miró por qué (falta el log
+  `OpenSSH/Operational`); para mantener y actualizar alcanza con comandos sueltos y `scp`, y se
+  puede investigar desde casa. **La PC del local es Windows 11 22H2 (10.0.22621)**, no Windows 10
+  como se venía diciendo. **La contraseña que puso primero la pegó en el chat**: se le pidió
+  cambiarla otra vez, una al azar y sin confundibles. Para las actualizaciones desde casa va con
+  llave (`administrators_authorized_keys`), no con contraseña.
+- **Lo que sigue:** los pasos 13 y 14 en la laptop de Leo, de `scripts/desplegar_depositos_PASOS.txt`.
 - El detalle (MANT001 dañado, el 403 de `gh`, la bajada cortada, el CI en rojo por una librería):
   primer pendiente de "Lo que falta hacer".
 - **La laptop nueva, controlada el 5/12:** programas (con `keytool` para la firma de los APK),
