@@ -21,7 +21,7 @@
        "codigo": "7790008",
        "despues": 3300.0,
        "diferencia": 300.0,
-       "fecha_hora": "2026-11-28T23:27:32.157",
+       "fecha_hora": "2026-12-12T18:17:41.359",
        "id": 1,
        "nombre": "Fideos Guisero 500g",
        "porcentaje": 10.0,
@@ -32,7 +32,7 @@
        "codigo": "7790004",
        "despues": 900.0,
        "diferencia": -100.0,
-       "fecha_hora": "2026-11-28T23:27:32.164",
+       "fecha_hora": "2026-12-12T18:17:41.373",
        "id": 2,
        "nombre": "Alfajor Triple",
        "porcentaje": -10.0,
@@ -129,13 +129,13 @@
    "respuestas": [
     {
      "activo": true,
-     "actualizado_en": "2026-11-28T23:27:31.941",
-     "creado_en": "2026-11-28T23:27:31.895",
+     "actualizado_en": "2026-12-12T18:17:41.112",
+     "creado_en": "2026-12-12T18:17:41.045",
      "id": 1,
      "lista": [
       {
        "activo": true,
-       "actualizado_en": "2026-11-28T23:27:31.919",
+       "actualizado_en": "2026-12-12T18:17:41.079",
        "cantidad": 6,
        "codigo": "7790002",
        "nombre": "Café Molido 500g",
@@ -144,7 +144,7 @@
       },
       {
        "activo": true,
-       "actualizado_en": "2026-11-28T23:27:31.941",
+       "actualizado_en": "2026-12-12T18:17:41.111",
        "cantidad": 10,
        "codigo": "7790001",
        "nombre": "Yerba Mate 1kg",
@@ -164,8 +164,8 @@
    "respuestas": [
     {
      "activo": true,
-     "actualizado_en": "2026-11-28T23:27:31.895",
-     "creado_en": "2026-11-28T23:27:31.895",
+     "actualizado_en": "2026-12-12T18:17:41.045",
+     "creado_en": "2026-12-12T18:17:41.045",
      "id": 1,
      "nombre": "Galpón Norte",
      "productos": 0,
@@ -175,8 +175,8 @@
     },
     {
      "activo": true,
-     "actualizado_en": "2026-11-28T23:27:31.900",
-     "creado_en": "2026-11-28T23:27:31.900",
+     "actualizado_en": "2026-12-12T18:17:41.055",
+     "creado_en": "2026-12-12T18:17:41.055",
      "id": 2,
      "nombre": "Depósito Sur",
      "productos": 0,
@@ -186,8 +186,8 @@
     },
     {
      "activo": true,
-     "actualizado_en": "2026-11-28T23:27:31.904",
-     "creado_en": "2026-11-28T23:27:31.900",
+     "actualizado_en": "2026-12-12T18:17:41.060",
+     "creado_en": "2026-12-12T18:17:41.055",
      "id": 2,
      "nombre": "Depósito Sur (ruta 33)",
      "productos": 0,
@@ -204,8 +204,8 @@
     [
      {
       "activo": true,
-      "actualizado_en": "2026-11-28T23:27:31.945",
-      "creado_en": "2026-11-28T23:27:31.900",
+      "actualizado_en": "2026-12-12T18:17:41.118",
+      "creado_en": "2026-12-12T18:17:41.055",
       "id": 2,
       "nombre": "Depósito Sur (ruta 33)",
       "productos": 2,
@@ -214,8 +214,8 @@
      },
      {
       "activo": true,
-      "actualizado_en": "2026-11-28T23:27:31.941",
-      "creado_en": "2026-11-28T23:27:31.895",
+      "actualizado_en": "2026-12-12T18:17:41.112",
+      "creado_en": "2026-12-12T18:17:41.045",
       "id": 1,
       "nombre": "Galpón Norte",
       "productos": 2,
@@ -294,6 +294,14 @@
      "unidades": 16
     },
     {
+     "codigo": "dato_invalido",
+     "detail": "La fecha 2026-02-30 no existe en el calendario."
+    },
+    {
+     "codigo": "vencimiento_no_existe",
+     "detail": "Esa fecha de vencimiento ya no está anotada: volvé a la lista."
+    },
+    {
      "codigo": "acceso_quitado",
      "detail": "A este celular le quitaron el acceso al depósito. Si es un error, hablá con Leo."
     }
@@ -328,7 +336,7 @@
       "codigo": "7790004",
       "despues": 900.0,
       "diferencia": -100.0,
-      "fecha_hora": "2026-11-28T23:27:32.164",
+      "fecha_hora": "2026-12-12T18:17:41.373",
       "id": 2,
       "nombre": "Alfajor Triple",
       "porcentaje": -10.0,
@@ -339,7 +347,7 @@
       "codigo": "7790008",
       "despues": 3300.0,
       "diferencia": 300.0,
-      "fecha_hora": "2026-11-28T23:27:32.157",
+      "fecha_hora": "2026-12-12T18:17:41.359",
       "id": 1,
       "nombre": "Fideos Guisero 500g",
       "porcentaje": 10.0,
@@ -352,9 +360,9 @@
   "login": {
    "respuestas": [
     {
-     "expira": 1798500451,
+     "expira": 1799691461,
      "nombre_local": "El Galpón Del Nono (prueba)",
-     "token": "v2.eyJ2IjoyLCJ1IjoiZGVwXHUwMGYzc2l0byIsInNpZCI6ImI2Yzk2N2U4IiwiaWF0IjoxNzk1OTA4NDUxLCJleHAiOjE3OTg1MDA0NTEsImgiOiJkODE1MzVjNDI4YTU4N2M4IiwiciI6ImRlcG9zaXRvIn0.rc7lx5tGNNEjXtG2L_m9XuSMrfZhDuwPugOwyYMwO4w",
+     "token": "v2.eyJ2IjoyLCJ1IjoiZGVwXHUwMGYzc2l0byIsInNpZCI6IjYxMzZjMzIyIiwiaWF0IjoxNzk3MDk5NDYxLCJleHAiOjE3OTk2OTE0NjEsImgiOiJmZDM0ZGI3Yzk5NmM0OTExIiwiciI6ImRlcG9zaXRvIn0.rhN005I_9Yp1KaBR-6Q1G-1cLuMGn1DC6KbBwVJhhME",
      "usuario": "depósito"
     }
    ],
@@ -371,7 +379,7 @@
       "deposito_id": 1,
       "destino": "Depósito Sur (ruta 33)",
       "detalle": null,
-      "fecha_hora": "2026-11-28T23:27:31.941",
+      "fecha_hora": "2026-12-12T18:17:41.112",
       "id": 7,
       "nombre": "Yerba Mate 1kg",
       "tipo": "TRASPASO_SALIDA",
@@ -385,7 +393,7 @@
       "deposito_id": 1,
       "destino": "local",
       "detalle": "el local quedó con 48",
-      "fecha_hora": "2026-11-28T23:27:31.936",
+      "fecha_hora": "2026-12-12T18:17:41.104",
       "id": 6,
       "nombre": "Yerba Mate 1kg",
       "tipo": "AL_LOCAL",
@@ -399,7 +407,7 @@
       "deposito_id": 1,
       "destino": null,
       "detalle": "agregado al depósito con 6",
-      "fecha_hora": "2026-11-28T23:27:31.920",
+      "fecha_hora": "2026-12-12T18:17:41.080",
       "id": 5,
       "nombre": "Café Molido 500g",
       "tipo": "CORRECCION",
@@ -413,7 +421,7 @@
       "deposito_id": 1,
       "destino": null,
       "detalle": null,
-      "fecha_hora": "2026-11-28T23:27:31.912",
+      "fecha_hora": "2026-12-12T18:17:41.070",
       "id": 4,
       "nombre": "Yerba Mate 1kg",
       "tipo": "ENTRADA",
@@ -427,7 +435,7 @@
       "deposito_id": 1,
       "destino": null,
       "detalle": "Galpón Norte",
-      "fecha_hora": "2026-11-28T23:27:31.895",
+      "fecha_hora": "2026-12-12T18:17:41.045",
       "id": 1,
       "nombre": null,
       "tipo": "CREAR",
@@ -542,15 +550,15 @@
      },
      "compilado": "desarrollo",
      "contrato": 3,
-     "estado_al": "2026-11-28T23:27:31",
-     "hora_servidor": "2026-11-28T23:27:31",
+     "estado_al": "2026-12-12T18:17:40",
+     "hora_servidor": "2026-12-12T18:17:40",
      "login_disponible": true,
      "motivo": null,
      "nombre_local": "El Galpón Del Nono (prueba)",
      "ok": true,
      "pin_configurado": true,
      "servicio": "otter-api-celular",
-     "version_api": "2.1.0"
+     "version_api": "2.3.0"
     }
    ],
    "status": 200
@@ -603,6 +611,290 @@
      "BEBIDAS",
      "KIOSCO"
     ]
+   ],
+   "status": 200
+  },
+  "vencimiento": {
+   "respuestas": [
+    {
+     "cantidad": 12,
+     "codigo": "7790001",
+     "creado_en": "2026-12-12T18:17:41.399",
+     "deposito": "Galpón Norte",
+     "deposito_id": 1,
+     "dias_restantes": 10,
+     "estado": "por_vencer",
+     "fecha": "2026-12-22",
+     "id": 1,
+     "junto": false,
+     "nombre": "Yerba Mate 1kg",
+     "nota": "Tanda del lunes",
+     "producto_activo": true,
+     "repetida": false,
+     "resolucion": null,
+     "resuelto": false,
+     "resuelto_en": null,
+     "resuelto_por": null,
+     "usuario": "depósito (celular)"
+    },
+    {
+     "cantidad": 12,
+     "codigo": "7790001",
+     "creado_en": "2026-12-12T18:17:41.399",
+     "deposito": "Galpón Norte",
+     "deposito_id": 1,
+     "dias_restantes": 10,
+     "estado": "por_vencer",
+     "fecha": "2026-12-22",
+     "id": 1,
+     "junto": false,
+     "nombre": "Yerba Mate 1kg",
+     "nota": "Tanda del lunes",
+     "producto_activo": true,
+     "repetida": true,
+     "resolucion": null,
+     "resuelto": false,
+     "resuelto_en": null,
+     "resuelto_por": null,
+     "usuario": "depósito (celular)"
+    },
+    {
+     "cantidad": 18,
+     "codigo": "7790001",
+     "creado_en": "2026-12-12T18:17:41.399",
+     "deposito": "Galpón Norte",
+     "deposito_id": 1,
+     "dias_restantes": 10,
+     "estado": "por_vencer",
+     "fecha": "2026-12-22",
+     "id": 1,
+     "junto": true,
+     "nombre": "Yerba Mate 1kg",
+     "nota": "Tanda del lunes",
+     "producto_activo": true,
+     "repetida": false,
+     "resolucion": null,
+     "resuelto": false,
+     "resuelto_en": null,
+     "resuelto_por": null,
+     "usuario": "depósito (celular)"
+    },
+    {
+     "cantidad": null,
+     "codigo": "7790002",
+     "creado_en": "2026-12-12T18:17:41.421",
+     "deposito": null,
+     "deposito_id": null,
+     "dias_restantes": -3,
+     "estado": "vencido",
+     "fecha": "2026-12-09",
+     "id": 2,
+     "junto": false,
+     "nombre": "Café Molido 500g",
+     "nota": null,
+     "producto_activo": true,
+     "repetida": false,
+     "resolucion": null,
+     "resuelto": false,
+     "resuelto_en": null,
+     "resuelto_por": null,
+     "usuario": "depósito (celular)"
+    },
+    {
+     "cantidad": 3,
+     "codigo": "7790008",
+     "creado_en": "2026-12-12T18:17:41.427",
+     "deposito": null,
+     "deposito_id": null,
+     "dias_restantes": 60,
+     "estado": "mas_adelante",
+     "fecha": "2027-02-10",
+     "id": 3,
+     "junto": false,
+     "nombre": "Fideos Guisero 500g",
+     "nota": null,
+     "producto_activo": true,
+     "repetida": false,
+     "resolucion": null,
+     "resuelto": false,
+     "resuelto_en": null,
+     "resuelto_por": null,
+     "usuario": "depósito (celular)"
+    },
+    {
+     "cantidad": 18,
+     "codigo": "7790001",
+     "creado_en": "2026-12-12T18:17:41.399",
+     "deposito": "Galpón Norte",
+     "deposito_id": 1,
+     "dias_restantes": 10,
+     "estado": "por_vencer",
+     "fecha": "2026-12-22",
+     "id": 1,
+     "nombre": "Yerba Mate 1kg",
+     "nota": "Tanda del lunes",
+     "producto_activo": true,
+     "repetida": false,
+     "resolucion": "Se vendió o pasó al local",
+     "resuelto": true,
+     "resuelto_en": "2026-12-12T18:17:41.443",
+     "resuelto_por": "depósito (celular)",
+     "usuario": "depósito (celular)"
+    }
+   ],
+   "status": 200
+  },
+  "vencimientos": {
+   "respuestas": [
+    {
+     "dias_aviso": 14,
+     "hoy": "2026-12-12",
+     "lista": [],
+     "pendientes": 0,
+     "por_vencer": 0,
+     "vencidos": 0
+    },
+    {
+     "dias_aviso": 14,
+     "hoy": "2026-12-12",
+     "lista": [
+      {
+       "cantidad": null,
+       "codigo": "7790002",
+       "creado_en": "2026-12-12T18:17:41.421",
+       "deposito": null,
+       "deposito_id": null,
+       "dias_restantes": -3,
+       "estado": "vencido",
+       "fecha": "2026-12-09",
+       "id": 2,
+       "nombre": "Café Molido 500g",
+       "nota": null,
+       "producto_activo": true,
+       "resolucion": null,
+       "resuelto": false,
+       "resuelto_en": null,
+       "resuelto_por": null,
+       "usuario": "depósito (celular)"
+      },
+      {
+       "cantidad": 18,
+       "codigo": "7790001",
+       "creado_en": "2026-12-12T18:17:41.399",
+       "deposito": "Galpón Norte",
+       "deposito_id": 1,
+       "dias_restantes": 10,
+       "estado": "por_vencer",
+       "fecha": "2026-12-22",
+       "id": 1,
+       "nombre": "Yerba Mate 1kg",
+       "nota": "Tanda del lunes",
+       "producto_activo": true,
+       "resolucion": null,
+       "resuelto": false,
+       "resuelto_en": null,
+       "resuelto_por": null,
+       "usuario": "depósito (celular)"
+      }
+     ],
+     "pendientes": 3,
+     "por_vencer": 1,
+     "vencidos": 1
+    },
+    {
+     "dias_aviso": 14,
+     "hoy": "2026-12-12",
+     "lista": [
+      {
+       "cantidad": null,
+       "codigo": "7790002",
+       "creado_en": "2026-12-12T18:17:41.421",
+       "deposito": null,
+       "deposito_id": null,
+       "dias_restantes": -3,
+       "estado": "vencido",
+       "fecha": "2026-12-09",
+       "id": 2,
+       "nombre": "Café Molido 500g",
+       "nota": null,
+       "producto_activo": true,
+       "resolucion": null,
+       "resuelto": false,
+       "resuelto_en": null,
+       "resuelto_por": null,
+       "usuario": "depósito (celular)"
+      },
+      {
+       "cantidad": 18,
+       "codigo": "7790001",
+       "creado_en": "2026-12-12T18:17:41.399",
+       "deposito": "Galpón Norte",
+       "deposito_id": 1,
+       "dias_restantes": 10,
+       "estado": "por_vencer",
+       "fecha": "2026-12-22",
+       "id": 1,
+       "nombre": "Yerba Mate 1kg",
+       "nota": "Tanda del lunes",
+       "producto_activo": true,
+       "resolucion": null,
+       "resuelto": false,
+       "resuelto_en": null,
+       "resuelto_por": null,
+       "usuario": "depósito (celular)"
+      },
+      {
+       "cantidad": 3,
+       "codigo": "7790008",
+       "creado_en": "2026-12-12T18:17:41.427",
+       "deposito": null,
+       "deposito_id": null,
+       "dias_restantes": 60,
+       "estado": "mas_adelante",
+       "fecha": "2027-02-10",
+       "id": 3,
+       "nombre": "Fideos Guisero 500g",
+       "nota": null,
+       "producto_activo": true,
+       "resolucion": null,
+       "resuelto": false,
+       "resuelto_en": null,
+       "resuelto_por": null,
+       "usuario": "depósito (celular)"
+      }
+     ],
+     "pendientes": 3,
+     "por_vencer": 1,
+     "vencidos": 1
+    },
+    {
+     "dias_aviso": 14,
+     "hoy": "2026-12-12",
+     "lista": [
+      {
+       "cantidad": 18,
+       "codigo": "7790001",
+       "creado_en": "2026-12-12T18:17:41.399",
+       "deposito": "Galpón Norte",
+       "deposito_id": 1,
+       "dias_restantes": 10,
+       "estado": "por_vencer",
+       "fecha": "2026-12-22",
+       "id": 1,
+       "nombre": "Yerba Mate 1kg",
+       "nota": "Tanda del lunes",
+       "producto_activo": true,
+       "resolucion": "Se vendió o pasó al local",
+       "resuelto": true,
+       "resuelto_en": "2026-12-12T18:17:41.443",
+       "resuelto_por": "depósito (celular)",
+       "usuario": "depósito (celular)"
+      }
+     ],
+     "pendientes": 2,
+     "por_vencer": 0,
+     "vencidos": 1
+    }
    ],
    "status": 200
   }

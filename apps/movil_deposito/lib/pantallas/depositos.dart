@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:otter_comun/formato.dart';
+import 'package:otter_comun/tema.dart';
 import 'package:provider/provider.dart';
 
 import '../api/cliente.dart';
@@ -9,6 +10,7 @@ import '../widgets/comunes.dart';
 import 'cambios_precio.dart';
 import 'deposito.dart';
 import 'precios.dart';
+import 'vencimientos.dart';
 
 /// Lo primero que se ve al entrar: a qué depósito se va a trabajar.
 class PantallaDepositos extends StatefulWidget {
@@ -119,7 +121,10 @@ class _PantallaDepositosState extends State<PantallaDepositos> {
       );
     } else {
       cuerpo = RefreshIndicator(
-        onRefresh: _cargar,
+        onRefresh: () {
+          context.read<AvisosVencimiento>().revisar();
+          return _cargar();
+        },
         child: ListView.separated(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
           itemCount: lista.length,
@@ -191,6 +196,7 @@ class _PantallaDepositosState extends State<PantallaDepositos> {
               label: const Text('Consultar precios', style: TextStyle(fontSize: 17)),
             ),
           ),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 4), child: _BotonVencimientos()),
           Expanded(child: cuerpo),
         ],
       ),
@@ -202,6 +208,43 @@ class _PantallaDepositosState extends State<PantallaDepositos> {
               label: const Text('Nuevo depósito'),
             )
           : null,
+    );
+  }
+}
+
+/// "Vencimientos", con lo que hay para mirar a la vista mientras siga sin
+/// resolverse (el cartel de arriba sale una sola vez; esto queda).
+class _BotonVencimientos extends StatelessWidget {
+  const _BotonVencimientos();
+
+  @override
+  Widget build(BuildContext context) {
+    final vista = context.select<AvisosVencimiento, VistaVencimientos?>((a) => a.ultima);
+    final estado = ColoresEstado.de(context);
+    final vencidos = vista?.vencidos ?? 0;
+    final porVencer = vista?.porVencer ?? 0;
+    final color = vencidos > 0
+        ? estado.peligro
+        : porVencer > 0
+        ? estado.aviso
+        : null;
+    final partes = [
+      if (vencidos > 0) vencidos == 1 ? '1 vencido' : '${numero(vencidos)} vencidos',
+      if (porVencer > 0) '${numero(porVencer)} por vencer',
+    ];
+    return OutlinedButton.icon(
+      key: const Key('boton_vencimientos'),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        foregroundColor: color,
+        side: color == null ? null : BorderSide(color: color, width: 2),
+      ),
+      onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PantallaVencimientos())),
+      icon: Icon(vencidos > 0 ? Icons.event_busy : Icons.event_note),
+      label: Text(
+        partes.isEmpty ? 'Vencimientos' : 'Vencimientos · ${partes.join(' · ')}',
+        style: const TextStyle(fontSize: 17),
+      ),
     );
   }
 }

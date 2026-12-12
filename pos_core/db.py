@@ -234,6 +234,15 @@ def _columnas_por_tabla_en_schema() -> dict:
 TABLAS_DEPOSITO = ("Depositos", "Stock_Deposito", "Movimientos_Deposito", "Accesos_Deposito",
                    "Cambios_Precio")
 
+# Las de los vencimientos (pos_core/vencimientos.py). Mismo criterio: ni la
+# app de Leo ni el resto de la del depósito las exigen. Si el servicio de
+# stock todavía no las creó, solo la pantalla de vencimientos dice "falta
+# actualizar la PC"; cargar mercadería sigue andando.
+TABLAS_VENCIMIENTOS = ("Vencimientos", "Operaciones_Vencimientos", "Ajustes_Vencimientos")
+
+# Lo que la API del celular NO le exige a la base para lo de Leo.
+TABLAS_OPCIONALES = TABLAS_DEPOSITO + TABLAS_VENCIMIENTOS
+
 
 def columnas_faltantes(path: str, *, solo=None, excluir=()) -> list:
     """Lo que le falta a una base ya instalada para estar al día con
@@ -241,7 +250,7 @@ def columnas_faltantes(path: str, *, solo=None, excluir=()) -> list:
     si falta una columna. Vacía = al día.
 
     `solo` mira únicamente esas tablas y `excluir` saltea esas (las usa la
-    API del celular con TABLAS_DEPOSITO).
+    API del celular con TABLAS_OPCIONALES).
 
     SOLO LEE, y nunca crea nada: si el archivo no está lanza
     FileNotFoundError ANTES de conectar (sqlite3.connect lo crearía). Abre

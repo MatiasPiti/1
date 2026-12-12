@@ -321,3 +321,74 @@ BEGIN
     INSERT INTO Cambios_Precio (producto_uuid, producto_codigo, producto_nombre, precio_antes, precio_despues)
     VALUES (NEW.uuid_unico, NEW.codigo, NEW.nombre, OLD.precio_venta, NEW.precio_venta);
 END;
+
+-- =====================================================================
+-- VENCIMIENTOS (diciembre 2026)
+--
+-- Opcional de punta a punta: un producto sin fecha anotada sigue igual que
+-- siempre, y ninguna pantalla obliga a cargar una. Tablas NUEVAS, ninguna
+-- de las de arriba cambia: una base vieja las recibe con init_db() y un
+-- programa viejo que abra una base nueva no se entera.
+--
+-- Al empleado le salta el aviso en la app del depósito (con la app
+-- abierta, como los avisos de precio); a Leo le aparece SOLO en la pestaña
+-- "Vencimientos" del Panel: sin Telegram ni carteles (lo pidió Matías).
+-- La lógica vive en pos_core/vencimientos.py.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- Vencimientos (cada fecha anotada: "de este producto, tantos vencen tal día")
+-- Una fila por tanda que llega, no una fecha por producto: la leche que
+-- entró el lunes y la que entró el jueves vencen distinto.
+-- El producto va por uuid_unico, como en los depósitos: la reimportación
+-- de la lista le puede cambiar el código. Código y nombre son snapshot.
+-- Darlo por resuelto (se vendió, se tiró, se anotó mal) no borra la fila:
+-- queda con resuelto = 1 y quién y por qué.
+-- Anotar otra vez el mismo producto con la misma fecha y en el mismo lugar
+-- no duplica la fila: se le suma la cantidad (ver Operaciones_Vencimientos).
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS Vencimientos (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    uuid_unico          TEXT UNIQUE NOT NULL,
+    producto_uuid       TEXT NOT NULL,
+    producto_codigo     TEXT NOT NULL,       -- snapshot
+    producto_nombre     TEXT NOT NULL,       -- snapshot
+    fecha_vencimiento   TEXT NOT NULL,       -- 'YYYY-MM-DD'
+    cantidad            INTEGER,             -- opcional: cuántos vencen ese día
+    deposito_id         INTEGER,             -- NULL = en el local (o no se dijo dónde)
+    nota                TEXT,
+    usuario             TEXT NOT NULL,
+    creado_en           TEXT NOT NULL,
+    resuelto            INTEGER NOT NULL DEFAULT 0,
+    resuelto_por        TEXT,
+    resuelto_en         TEXT,
+    resolucion          TEXT                 -- "Se vendió o pasó al local", "Se tiró", "Se anotó mal"...
+);
+CREATE INDEX IF NOT EXISTS idx_vencimientos_pendientes ON Vencimientos(resuelto, fecha_vencimiento);
+CREATE INDEX IF NOT EXISTS idx_vencimientos_producto ON Vencimientos(producto_uuid);
+
+-- ---------------------------------------------------------------------
+-- Operaciones_Vencimientos (el número de operación de cada anotación que
+-- mandó el celular). Si se corta la señal y la app reintenta, la segunda
+-- vez se reconoce y no se anota ni se suma de nuevo. Va en su propia tabla
+-- y no como columna de Vencimientos porque una anotación puede sumarse a
+-- una fila que ya existía, y esa fila ya tiene su número.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS Operaciones_Vencimientos (
+    operacion       TEXT PRIMARY KEY,
+    vencimiento_id  INTEGER NOT NULL,
+    fecha_hora      TEXT NOT NULL
+);
+
+-- ---------------------------------------------------------------------
+-- Ajustes_Vencimientos (con cuántos días de anticipación avisar)
+-- En la base y no en config.ini: lo leen el Panel, el Dueño Remoto (por la
+-- API remota) y la API del celular, y la base es lo único que comparten
+-- seguro. Sin fila, vale el de siempre: 14 días (dos semanas).
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS Ajustes_Vencimientos (
+    clave           TEXT PRIMARY KEY,        -- hoy solo 'dias_aviso'
+    valor           TEXT NOT NULL,
+    actualizado_por TEXT,
+    actualizado_en  TEXT NOT NULL
+);

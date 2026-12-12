@@ -8,6 +8,7 @@ import '../api/cliente.dart';
 import '../api/modelos.dart';
 import '../estado.dart';
 import '../widgets/comunes.dart';
+import 'vencimientos.dart';
 
 const _nombreApp = 'Otter Depósito';
 
@@ -36,6 +37,7 @@ class _PantallaAltaState extends State<PantallaAlta> {
   final _rubro = TextEditingController();
   final _marca = TextEditingController();
   final _proveedor = TextEditingController();
+  final _vence = TextEditingController();
   bool _intentado = false;
   bool _ocupado = false;
 
@@ -43,11 +45,14 @@ class _PantallaAltaState extends State<PantallaAlta> {
   /// se corta y se aprieta de nuevo, la PC no la duplica.
   final _operacion = nuevaOperacion();
 
+  /// Lo mismo para la fecha de vencimiento (si se cargó).
+  final _operacionVence = nuevaOperacion();
+
   ClienteDeposito get _api => context.read<SesionEstado>().api;
 
   @override
   void dispose() {
-    for (final c in [_codigo, _nombre, _precio, _cantidad, _rubro, _marca, _proveedor]) {
+    for (final c in [_codigo, _nombre, _precio, _cantidad, _rubro, _marca, _proveedor, _vence]) {
       c.dispose();
     }
     super.dispose();
@@ -73,6 +78,28 @@ class _PantallaAltaState extends State<PantallaAlta> {
   String? get _problemaCantidad =>
       int.tryParse(_cantidad.text.trim()) == null ? 'Escribí cuántos hay (0 si ninguno)' : null;
 
+  /// La fecha de vencimiento es opcional: vacía no es un problema.
+  String? get _problemaVence {
+    if (_vence.text.trim().isEmpty) return null;
+    try {
+      leerFecha(_vence.text);
+      return null;
+    } on FechaInvalida catch (e) {
+      return e.mensaje;
+    }
+  }
+
+  String? get _ayudaVence {
+    if (_vence.text.trim().isEmpty) return 'Si la cargás, la app te avisa antes de que venza';
+    try {
+      final f = leerFecha(_vence.text);
+      final hoy = DateTime.now();
+      return '${fechaCorta(f)} · ${textoFaltan(f.difference(DateTime.utc(hoy.year, hoy.month, hoy.day)).inDays)}';
+    } on FechaInvalida {
+      return null;
+    }
+  }
+
   Future<void> _escanear() async {
     final c = await escanearCodigo(context, nombreApp: _nombreApp);
     if (c != null && mounted) setState(() => _codigo.text = c);
@@ -80,7 +107,11 @@ class _PantallaAltaState extends State<PantallaAlta> {
 
   Future<void> _guardar() async {
     setState(() => _intentado = true);
-    if (_problemaCodigo != null || _problemaNombre != null || _problemaPrecio != null || _problemaCantidad != null) {
+    if (_problemaCodigo != null ||
+        _problemaNombre != null ||
+        _problemaPrecio != null ||
+        _problemaCantidad != null ||
+        _problemaVence != null) {
       return;
     }
     final precio = parsearNumero(_precio.text)!;
@@ -120,11 +151,41 @@ class _PantallaAltaState extends State<PantallaAlta> {
     setState(() => _ocupado = false);
     if (r != null) {
       mostrarMensaje(context, '«${r.nombre}» dado de alta, con ${numero(r.cantidad)} en ${widget.nombreDeposito}');
-      Navigator.of(context).pop(r);
+      await _anotarVence(r, cantidad);
+      if (mounted) Navigator.of(context).pop(r);
       return;
     }
     final ya = existente;
     if (ya != null) await _yaExiste(ya, cantidad);
+  }
+
+  /// Si se cargó la fecha, se anota recién con el producto ya dado de alta. Si
+  /// eso falla, el alta queda hecha igual (la fecha se puede anotar después
+  /// desde el producto).
+  Future<void> _anotarVence(Resultado r, int cantidad) async {
+    if (_vence.text.trim().isEmpty) return;
+    final fecha = leerFecha(_vence.text);
+    final avisos = context.read<AvisosVencimiento>();
+    final v = await conReintento(
+      context,
+      operacion: _operacionVence,
+      (op) => _api.anotarVencimiento(
+        r.codigo,
+        fecha,
+        cantidad: cantidad > 0 ? cantidad : null,
+        depositoId: widget.depositoId,
+        operacion: op,
+      ),
+      manejar: (e) {
+        if (!e.pcVieja) return false;
+        mostrarMensaje(context, 'Quedó dado de alta, pero $mensajePcSinVencimientos', error: true);
+        return true;
+      },
+    );
+    if (v == null || !mounted) return;
+    avisos.yaVisto(v);
+    avisos.revisar();
+    mostrarMensaje(context, '«${r.nombre}» dado de alta · vence el ${fechaDe(v)}');
   }
 
   /// El código ya está en el sistema: en vez de darlo de alta, se le suma al depósito.
@@ -209,6 +270,20 @@ class _PantallaAltaState extends State<PantallaAlta> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('alta_vence'),
+              controller: _vence,
+              keyboardType: TextInputType.datetime,
+              decoration: InputDecoration(
+                labelText: 'Vence el (opcional)',
+                hintText: '20/12/2026',
+                helperText: _ayudaVence,
+                errorText: e ? _problemaVence : null,
+                errorMaxLines: 3,
+              ),
+              onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 16),
             _CampoSugerido(control: _rubro, etiqueta: 'Rubro (opcional)', campo: 'categoria'),

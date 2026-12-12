@@ -137,6 +137,10 @@ corrió contra la base real y está descartado.
   cambiarla otra vez, una al azar y sin confundibles. Para las actualizaciones desde casa va con
   llave (`administrators_authorized_keys`), no con contraseña.
 - **Lo que sigue:** los pasos 13 y 14 en la laptop de Leo, de `scripts/desplegar_depositos_PASOS.txt`.
+- **Los vencimientos (12/12, ver su sección) cambian `pos_core`, `services` y el Panel:** una vez en
+  `main`, `scripts/pasar_build_al_pendrive.sh` ya no acepta el `3a93e40` y pide el build nuevo. Para
+  los pasos 13 y 14 se usa el pendrive `OTTER` como está (el `3a93e40`, lo mismo que tiene el local);
+  el build con los vencimientos va primero al local.
 - El detalle (MANT001 dañado, el 403 de `gh`, la bajada cortada, el CI en rojo por una librería):
   primer pendiente de "Lo que falta hacer".
 - **La laptop nueva, controlada el 5/12:** programas (con `keytool` para la firma de los APK),
@@ -1491,9 +1495,75 @@ en 0 dice "Sin precio" (no "$ 0"). Sigue sin ver costos ni ganancia. La versión
 1.0.0+1: ningún celular la tiene todavía, y está en `main` desde el 5/12, así que el primer Release
 (`deposito-v1.0.0`, paso 5 de la guía) ya la lleva. Prueba en el paso 12 de `scripts/desplegar_depositos_PASOS.txt`.
 
+### VENCIMIENTOS (12/12/2026) — leer antes de tocar la app del depósito o el Panel
+
+Matías pidió: "llevar control de los productos con respecto a la fecha de caducidad", que a las 2
+semanas (elegible, 2 semanas de entrada) **llegue una alerta a la app del depósito** y que **al dueño
+únicamente le aparezca en un apartado de su sistema**, y que **todo sea opcional**. Hecho con prueba
+que falla sin el arreglo (hoy 48 pruebas de Python en verde; 51 de la app del depósito).
+**Nada de esto está desplegado** (ver "Lo que falta hacer").
+
+**Decisiones (las tomó Claude sin preguntar; si Matías las quiere distintas, se cambian):**
+- **El aviso del empleado es como el de precio: solo con la app en pantalla**, nada de notificaciones
+  de Android (la decisión de los depósitos). Pregunta al entrar, al volver a la app y cada 5 minutos.
+  Cada fecha se avisa **una vez** al entrar en la ventana y **otra** el día que vence (lo ya avisado
+  se guarda en el celular, por PC, y se poda solo); lo que sigue sin resolver queda a la vista en el
+  botón **Vencimientos** de la pantalla de los depósitos ("1 vencido · 2 por vencer"). Lo que anotó
+  él mismo no se le avisa. Si Matías quiere notificación con la app cerrada, es otro cambio (servicio
+  en segundo plano y permisos de Android).
+- **"Al dueño únicamente en un apartado"** = la pestaña **Vencimientos** del Panel y del Dueño Remoto
+  (no el Panel del pendrive). **Sin Telegram, sin cartel al abrir y sin la app del celular de Leo**
+  (sumarla es otra pantalla y rutas con su sesión). Ahí Leo además anota, resuelve y **elige los días
+  de aviso** (1 a 365; 14 de entrada). El empleado los ve pero no los cambia.
+- **Opcional de punta a punta:** ninguna pantalla pide una fecha; cantidad y depósito también son
+  opcionales. **Anotar no toca ningún stock.** Resolver no borra: queda quién y por qué ("Se vendió o
+  pasó al local", "Se tiró o se devolvió", "Se anotó mal").
+- Otra tanda del **mismo producto, misma fecha y mismo lugar** sin resolver se suma a la anterior (un
+  solo aviso); otra fecha u otro lugar es otra fila. El producto va por `uuid_unico` (la
+  reimportación le cambia el código y la fecha lo sigue).
+- **Cómo se lee una fecha escrita a mano** (`leer_fecha` del Panel y `leerFecha` de la app, con la
+  MISMA tabla de casos: `apps/movil_deposito/test/fixtures/fechas_vencimiento.json`): 20/12/2026,
+  20/12/26, 20-12-2026, 2026-12-20, 20/12 (sin año: la próxima; si pasó hace más de un mes, la del año
+  que viene) y **03/2027 = el último día de marzo** (muchos envases traen solo mes y año). "03/27" se
+  sigue leyendo día/mes y da error: no se adivina. La PC rechaza más de un año atrás o más de 10
+  adelante. Debajo del campo se ve cuánto falta, para que un tipeo salte antes de anotar.
+
+**Cómo está hecho:**
+- `pos_core/vencimientos.py`; tablas nuevas `Vencimientos`, `Operaciones_Vencimientos` (número de
+  operación: reintentar no anota dos veces) y `Ajustes_Vencimientos` (`dias_aviso`). Cambió
+  `sql/schema.sql`, **solo con tablas nuevas** (`CREATE TABLE IF NOT EXISTS`, las crea `init_db`).
+  `db.TABLAS_VENCIMIENTOS` entra en `TABLAS_OPCIONALES`: lo de Leo en la API del celular no las exige.
+- API del celular: `GET/POST /api/deposito/vencimientos` y `POST /api/deposito/vencimientos/{id}/resolver`,
+  con la sesión del empleado (Leo no entra: lo ve en el Panel). Con una base sin las tablas, **solo
+  esas** contestan 503 `base_desactualizada`. `VERSION_API` 2.3.0; el contrato de la app de Leo sigue
+  en 3; el del depósito sumó ejemplos (`--escribir`).
+- API remota: `vencimientos.resumen/listar/dias_aviso/definir_dias_aviso/anotar/resolver` en la lista
+  de permitidas (acá Leo sí escribe, a diferencia de los depósitos). **Primero el local**: con el
+  StockService viejo, la pestaña del Dueño Remoto dice adentro que falta actualizar la PC.
+- App del depósito 1.1.0+2 (`pantallas/vencimientos.dart`, `AvisosVencimiento` en `estado.dart`, la
+  tarjeta en `widgets/aviso_precio.dart`). Dónde se anota: menú del producto, el mensaje de "Llegaron
+  más" (botón **Anotar vencimiento**, se va solo), un botón por lectura en el escáner, el campo
+  **Vence el (opcional)** del alta, y la pantalla Vencimientos (elegir producto y lugar). Con un
+  precio y un vencimiento a la vez, primero el de precio.
+
+**Lo que agarraron las pruebas de pantalla:** con una opción más, el menú de un producto del depósito
+no entraba en el cartel de abajo (Flutter lo limita a 9/16 de la pantalla: en un celular pasaba
+igual) y las últimas quedaban cortadas: va con `isScrollControlled` y desplazable. Y en Flutter 3.47
+un `SnackBar` **con botón queda fijo** hasta que se toca (`persist`): se le pone `persist: false`.
+
 ## Lo que falta hacer
 
 **Pendiente:**
+- [ ] **Desplegar los vencimientos (12/12/2026)** (ver la sección de arriba). Build completo
+      (cambian `pos_core`, `services`, `sql` y el Panel): el Actualizador en la PC del local (el
+      servicio crea las tablas al arrancar; ApiCelular 2.3.0), después la laptop de Leo (pestaña
+      Vencimientos en el Dueño Remoto), y la app del depósito 1.1.0: **tag `deposito-v1.1.0` desde la
+      laptop de Matías** (desde la sesión de Claude no sube) e instalarla encima de la 1.0.0 en el
+      celular del empleado (misma firma; si el Samsung la rechaza, `adb install -r`). La app nueva
+      contra una PC vieja anda igual y la pantalla de vencimientos dice que falta actualizar la PC.
+      Prueba: paso 9 de la sección 5 de `apps/movil_deposito/README.md`. **Sin respuesta de Matías:**
+      si quiere notificación de Android con la app cerrada, y si lo quiere también en la app de Leo.
+      **No se probó en un celular real ni en Windows** (solo el CI y xvfb).
 - [ ] **Desplegar la Caja nueva (cartel + pestañas) y el arreglo de la edición masiva, juntos (1/12/2026).**
       Matías pidió el arreglo de "con costo la ganancia cambia" en la laptop de Leo: esa cuenta corre en
       el `StockService` del local, así que va el **build completo**, primero el Actualizador en el local

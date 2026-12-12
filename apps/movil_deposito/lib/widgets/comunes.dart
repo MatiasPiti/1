@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 
 import '../api/cliente.dart';
 
-void mostrarMensaje(BuildContext context, String texto, {bool error = false}) {
+/// [accion]: un botón opcional en el mensaje (por ejemplo "Anotar vencimiento"
+/// después de sumar). Se va solo igual que los demás: nadie tiene que cerrarlo.
+void mostrarMensaje(BuildContext context, String texto, {bool error = false, SnackBarAction? accion}) {
   final esquema = Theme.of(context).colorScheme;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -11,7 +13,10 @@ void mostrarMensaje(BuildContext context, String texto, {bool error = false}) {
       SnackBar(
         content: Text(texto, style: TextStyle(color: error ? esquema.onError : null)),
         backgroundColor: error ? esquema.error : null,
-        duration: Duration(seconds: error ? 6 : 3),
+        duration: Duration(seconds: error || accion != null ? 6 : 3),
+        action: accion,
+        // Con un botón, Flutter lo deja fijo hasta que se toque: acá no.
+        persist: false,
       ),
     );
 }

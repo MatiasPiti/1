@@ -6,6 +6,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:otter_deposito/api/cliente.dart';
 import 'package:otter_deposito/api/modelos.dart';
+import 'package:otter_deposito/pantallas/vencimientos.dart';
 
 import 'servidor_falso.dart';
 
@@ -112,6 +113,44 @@ void main() {
     expect(c[2].reiniciado, isTrue);
     final h = [for (final j in ejemplo('historial')) CambioPrecio.fromJson(j)];
     expect(h.first.id, greaterThan(h.last.id), reason: 'el historial va del más nuevo al más viejo');
+  });
+
+  test('vencimientos: la vista, anotar (nuevo, repetido, junto) y resolver', () {
+    final vistas = [for (final j in ejemplos('vencimientos')) VistaVencimientos.fromJson(j)];
+    expect(vistas[0].lista, isEmpty);
+    expect(vistas[0].diasAviso, 14, reason: 'si Leo no tocó nada, avisa 14 días antes');
+    final avisar = vistas[1];
+    expect(avisar.vencidos, 1);
+    expect(avisar.porVencer, 1);
+    expect(avisar.paraAvisar, 2);
+    expect(avisar.pendientes, 3, reason: 'también lo de más adelante, que todavía no se avisa');
+    expect(avisar.lista.map((v) => v.estado), ['vencido', 'por_vencer']);
+    final cafe = avisar.lista.first;
+    expect(cafe.vencido, isTrue);
+    expect(cafe.diasRestantes, lessThan(0));
+    expect(cafe.cantidad, isNull, reason: 'la cantidad es opcional');
+    expect(cafe.depositoId, isNull, reason: 'sin depósito = en el local');
+    final yerba = avisar.lista.last;
+    expect(yerba.porVencer, isTrue);
+    expect(yerba.deposito, 'Galpón Norte');
+    expect(yerba.cantidad, 18);
+    expect(yerba.dia, isNotNull);
+    expect(vistas[2].lista.length, 3, reason: '«pendientes» trae todo lo anotado sin resolver');
+    final resuelto = vistas[3].lista.single;
+    expect(resuelto.resuelto, isTrue);
+    expect(resuelto.resolucion, 'Se vendió o pasó al local');
+
+    final v = [for (final j in ejemplos('vencimiento')) Vencimiento.fromJson(j)];
+    expect([v[0].repetida, v[0].junto], [false, false]);
+    expect(v[1].repetida, isTrue, reason: 'la misma operación mandada dos veces');
+    expect(v[1].id, v[0].id);
+    expect(v[2].junto, isTrue, reason: 'otra tanda con la misma fecha en el mismo depósito');
+    expect(v[2].cantidad, 18);
+    expect(v[4].estado, 'mas_adelante');
+    expect(v[5].resuelto, isTrue);
+    expect(motivosResolver, contains(v[5].resolucion));
+    final codigos = [for (final e in ejemplos('error')) e['codigo']];
+    expect(codigos, containsAll(['vencimiento_no_existe']));
   });
 
   test('cada error trae su texto y su código', () {

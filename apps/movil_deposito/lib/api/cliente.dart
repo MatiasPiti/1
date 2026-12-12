@@ -20,6 +20,10 @@ String nuevaOperacion() {
   return [for (var i = 0; i < 16; i++) azar.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
 }
 
+/// La fecha como la espera la PC: año-mes-día, sin hora.
+String fechaParaPc(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
 class ApiError implements Exception {
   ApiError(this.mensaje, {this.status, this.codigo, this.incierto = false, this.extra = const {}});
 
@@ -307,4 +311,42 @@ class ClienteDeposito {
     }) as List)
       CambioPrecio.fromJson(c as Map<String, dynamic>),
   ];
+
+  // ---------------------------- vencimientos --------------------------- //
+
+  /// [filtro]: avisar (lo vencido y lo que vence dentro de los días de aviso) |
+  /// pendientes | resueltos.
+  Future<VistaVencimientos> vencimientos({String filtro = 'avisar', int? depositoId, String q = ''}) async =>
+      VistaVencimientos.fromJson(
+        await _get('/api/deposito/vencimientos', {
+          'filtro': filtro,
+          if (depositoId != null) 'deposito_id': '$depositoId',
+          if (q.isNotEmpty) 'q': q,
+        }) as Map<String, dynamic>,
+      );
+
+  /// [depositoId] null = en el local. Si ya había una anotación del mismo
+  /// producto con esa fecha en ese lugar, la PC suma la cantidad ahí (`junto`).
+  Future<Vencimiento> anotarVencimiento(
+    String codigo,
+    DateTime fecha, {
+    int? cantidad,
+    int? depositoId,
+    String? nota,
+    required String operacion,
+  }) async => Vencimiento.fromJson(
+    await _post('/api/deposito/vencimientos', {
+      'codigo': codigo,
+      'fecha': fechaParaPc(fecha),
+      'cantidad': ?cantidad,
+      'deposito_id': ?depositoId,
+      if (nota != null && nota.trim().isNotEmpty) 'nota': nota.trim(),
+      'operacion': operacion,
+    }) as Map<String, dynamic>,
+  );
+
+  /// Repetirlo no hace nada (la PC contesta `repetida` y deja el primero).
+  Future<Vencimiento> resolverVencimiento(int id, {String? motivo}) async => Vencimiento.fromJson(
+    await _post('/api/deposito/vencimientos/$id/resolver', {'motivo': ?motivo}) as Map<String, dynamic>,
+  );
 }

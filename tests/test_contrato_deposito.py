@@ -182,6 +182,32 @@ with B.cliente(app) as c:
     anotar("cambios", c.get("/api/deposito/cambios-precio", headers=h, params={"desde": cursor + 999}))
     anotar("historial", c.get("/api/deposito/cambios-precio/historial", headers=h))
 
+    # Vencimientos (opcionales): la lista vacía, anotar (con y sin cantidad y
+    # depósito, repetida, junta), la lista con cada estado, resolver y errores.
+    from datetime import date, timedelta
+    hoy = date.today()
+    anotar("vencimientos", c.get("/api/deposito/vencimientos", headers=h))
+    venc = {"codigo": B.YERBA, "fecha": (hoy + timedelta(days=10)).isoformat(), "cantidad": 12,
+            "deposito_id": norte, "nota": "Tanda del lunes", "operacion": "op-venc-0001"}
+    venc_id = anotar("vencimiento", c.post("/api/deposito/vencimientos", headers=h, json=venc))["id"]
+    anotar("vencimiento", c.post("/api/deposito/vencimientos", headers=h, json=venc))            # repetida
+    anotar("vencimiento", c.post("/api/deposito/vencimientos", headers=h,
+                                 json=dict(venc, cantidad=6, nota=None, operacion="op-venc-0002")))  # junta
+    anotar("vencimiento", c.post("/api/deposito/vencimientos", headers=h,
+                                 json={"codigo": B.CAFE, "fecha": (hoy - timedelta(days=3)).isoformat(),
+                                       "operacion": "op-venc-0003"}))
+    anotar("vencimiento", c.post("/api/deposito/vencimientos", headers=h,
+                                 json={"codigo": B.FIDEOS, "fecha": (hoy + timedelta(days=60)).isoformat(),
+                                       "cantidad": 3, "operacion": "op-venc-0004"}))
+    anotar("vencimientos", c.get("/api/deposito/vencimientos", headers=h))
+    anotar("vencimientos", c.get("/api/deposito/vencimientos", headers=h, params={"filtro": "pendientes"}))
+    anotar("vencimiento", c.post(f"/api/deposito/vencimientos/{venc_id}/resolver", headers=h,
+                                 json={"motivo": "Se vendió o pasó al local"}))
+    anotar("vencimientos", c.get("/api/deposito/vencimientos", headers=h, params={"filtro": "resueltos"}))
+    anotar("error", c.post("/api/deposito/vencimientos", headers=h,
+                           json=dict(venc, fecha="2026-02-30", operacion="op-venc-0005")), 400)
+    anotar("error", c.post("/api/deposito/vencimientos/9999/resolver", headers=h, json={}), 404)
+
     acceso_celular.quitar_acceso_deposito()
     anotar("error", c.post("/api/deposito/auth/login", json={"pin": PIN_DEP}), 403)
     anotar("estado", c.get("/api/deposito/estado"))

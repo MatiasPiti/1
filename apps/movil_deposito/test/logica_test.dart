@@ -1,11 +1,17 @@
-// La lógica que no se ve: los avisos de precio (cuándo y cuántos) y el
-// cargador del escáner (que reintentar tras un corte no sume dos veces).
+// La lógica que no se ve: los avisos de precio (cuándo y cuántos), los de
+// vencimiento (una vez por fecha y estado), cómo se lee una fecha escrita a
+// mano, y el cargador del escáner (que reintentar tras un corte no sume dos
+// veces).
+
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:otter_deposito/api/cliente.dart';
 import 'package:otter_deposito/api/modelos.dart';
 import 'package:otter_deposito/estado.dart';
 import 'package:otter_deposito/pantallas/escanear.dart';
+import 'package:otter_deposito/pantallas/vencimientos.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'servidor_falso.dart';
@@ -118,6 +124,110 @@ void main() {
       siguiente = lote(cambios: [cambio(8)], ultimo: 8);
       await avisos.revisar();
       expect(avisos.cola.single.cambio!.id, 8);
+    });
+  });
+
+  group('fecha de vencimiento escrita a mano', () {
+    test('se lee igual que en el Panel (misma tabla que tests/test_vencimientos.py)', () {
+      final tabla =
+          jsonDecode(File('test/fixtures/fechas_vencimiento.json').readAsStringSync()) as Map<String, dynamic>;
+      final hoy = DateTime.parse(tabla['hoy'] as String);
+      for (final caso in tabla['casos'] as List) {
+        final texto = caso['texto'] as String;
+        final esperada = caso['fecha'] as String?;
+        String? leida;
+        try {
+          leida = fechaParaPc(leerFecha(texto, hoy: hoy));
+        } on FechaInvalida catch (e) {
+          expect(e.mensaje.length, greaterThan(10), reason: '«$texto» explica qué está mal');
+        }
+        expect(leida, esperada, reason: '«$texto»');
+      }
+    });
+
+    test('cuánto falta, en palabras', () {
+      expect(
+        [
+          for (final d in [-3, -1, 0, 1, 10]) textoFaltan(d),
+        ],
+        ['Venció hace 3 días', 'Venció ayer', 'Vence hoy', 'Vence mañana', 'Faltan 10 días'],
+      );
+    });
+  });
+
+  group('avisos de vencimiento', () {
+    late ServidorFalso pc;
+    late SharedPreferences prefs;
+    late AvisosVencimiento avisos;
+    late Map<String, dynamic> vista;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
+      pc = ServidorFalso();
+      vista = ejemplo('vencimientos', 1) as Map<String, dynamic>;
+      pc.rutas['GET /api/deposito/vencimientos'] = (_) => respuesta(vista);
+      final cliente = pc.cliente();
+      avisos = AvisosVencimiento(prefs: prefs, cliente: () => cliente, intervalo: const Duration(hours: 1));
+    });
+
+    tearDown(() => avisos.dispose());
+
+    List<dynamic> lista() => vista['lista'] as List<dynamic>;
+
+    test('avisa una vez lo que está por vencer o vencido, primero lo vencido', () async {
+      await avisos.revisar();
+      expect(pc.de('GET', '/api/deposito/vencimientos').single.url.queryParameters['filtro'], 'avisar');
+      final aviso = avisos.actual!;
+      expect(aviso.nuevos.map((v) => v.nombre), ['Café Molido 500g', 'Yerba Mate 1kg']);
+      expect([aviso.vencidos, aviso.porVencer], [1, 1]);
+      expect(avisos.ultima!.paraAvisar, 2, reason: 'los números del botón');
+      avisos.descartar();
+      await avisos.revisar();
+      expect(avisos.actual, isNull, reason: 'lo ya avisado no se repite en cada vuelta');
+    });
+
+    test('lo que estaba por vencer se avisa otra vez el día que vence', () async {
+      await avisos.revisar();
+      avisos.descartar();
+      final yerba = lista().last as Map<String, dynamic>;
+      yerba['estado'] = 'vencido';
+      yerba['dias_restantes'] = -1;
+      await avisos.revisar();
+      expect(avisos.actual!.uno!.nombre, 'Yerba Mate 1kg');
+      expect(avisos.actual!.vencidos, 1);
+    });
+
+    test('lo resuelto se olvida (el celular no guarda para siempre lo que ya avisó)', () async {
+      await avisos.revisar();
+      lista().removeLast();
+      vista['por_vencer'] = 0;
+      await avisos.revisar();
+      expect(prefs.getStringList('vencimientos_avisados_http://$ipPc:8766'), hasLength(1));
+      expect(avisos.ultima!.porVencer, 0);
+    });
+
+    test('lo que el empleado acaba de anotar no se le avisa', () async {
+      final yerba = Vencimiento.fromJson(lista().last as Map<String, dynamic>);
+      avisos.yaVisto(yerba);
+      await avisos.revisar();
+      expect(avisos.actual!.uno!.nombre, 'Café Molido 500g');
+    });
+
+    test('sin señal no pasa nada; con la PC sin vencimientos, el botón no muestra números', () async {
+      pc.cortes = 1;
+      await avisos.revisar();
+      expect(avisos.actual, isNull);
+      expect(
+        prefs.getStringList('vencimientos_avisados_http://$ipPc:8766'),
+        isNull,
+        reason: 'no marca nada como visto',
+      );
+      await avisos.revisar();
+      expect(avisos.ultima, isNotNull);
+      pc.rutas.remove('GET /api/deposito/vencimientos');
+      await avisos.revisar();
+      expect(avisos.ultima, isNull);
     });
   });
 

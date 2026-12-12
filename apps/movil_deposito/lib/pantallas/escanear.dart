@@ -15,6 +15,7 @@ import '../estado.dart';
 import '../widgets/comunes.dart';
 import 'alta.dart';
 import 'precios.dart';
+import 'vencimientos.dart';
 
 const _nombreApp = 'Otter Depósito';
 
@@ -36,6 +37,9 @@ class Lectura {
 
   /// El precio de venta, cuando la PC contestó.
   double? precio;
+
+  /// La fecha de vencimiento que se le anotó (dd/mm/aaaa), si se anotó.
+  String? vence;
 }
 
 /// Manda las lecturas a la PC de a una y en orden, reintentando sola lo que
@@ -226,6 +230,25 @@ class _PantallaEscanearState extends State<PantallaEscanear> {
     await _control.start();
   }
 
+  /// Anotar cuándo vence lo que se acaba de cargar (opcional). La cámara se
+  /// frena mientras tanto, como al dar de alta.
+  Future<void> _vence(Lectura l) async {
+    _preguntando = true;
+    await _control.stop();
+    if (!mounted) return;
+    final v = await anotarVencimiento(
+      context,
+      codigo: l.codigo,
+      nombre: l.nombre ?? l.codigo,
+      depositoId: widget.depositoId,
+      cantidad: l.cantidad > 1 ? l.cantidad : null,
+    );
+    if (!mounted) return;
+    if (v != null) setState(() => l.vence = fechaDe(v));
+    _preguntando = false;
+    await _control.start();
+  }
+
   @override
   Widget build(BuildContext context) {
     final esquema = Theme.of(context).colorScheme;
@@ -294,11 +317,14 @@ class _PantallaEscanearState extends State<PantallaEscanear> {
                       return ListTile(
                         leading: Icon(icono, color: color),
                         title: Text(l.nombre ?? l.codigo, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(switch ((l.nombre, l.precio)) {
-                          (null, _) => l.texto,
-                          (_, final double precio) => '${l.codigo} · ${textoPrecio(precio)} · ${l.texto}',
-                          _ => '${l.codigo} · ${l.texto}',
-                        }),
+                        subtitle: Text(
+                          switch ((l.nombre, l.precio)) {
+                                (null, _) => l.texto,
+                                (_, final double precio) => '${l.codigo} · ${textoPrecio(precio)} · ${l.texto}',
+                                _ => '${l.codigo} · ${l.texto}',
+                              } +
+                              (l.vence == null ? '' : ' · vence ${l.vence}'),
+                        ),
                         trailing: switch (l.estado) {
                           EstadoLectura.noExiste => TextButton(
                             onPressed: () => _darDeAlta(l),
@@ -307,6 +333,16 @@ class _PantallaEscanearState extends State<PantallaEscanear> {
                           EstadoLectura.incierto || EstadoLectura.error => TextButton(
                             onPressed: () => _cargador.reintentar(l),
                             child: const Text('Reintentar'),
+                          ),
+                          // Anotar la fecha es opcional: un botón por lectura, nada que frene el escaneo.
+                          EstadoLectura.ok => IconButton(
+                            key: ValueKey('vence_$i'),
+                            tooltip: 'Anotar vencimiento',
+                            onPressed: () => _vence(l),
+                            icon: Icon(
+                              l.vence == null ? Icons.edit_calendar : Icons.event_available,
+                              color: l.vence == null ? null : estado.ok,
+                            ),
                           ),
                           _ => null,
                         },

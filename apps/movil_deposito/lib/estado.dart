@@ -265,3 +265,131 @@ class AvisosPrecio extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// Un aviso de vencimientos: lo que entró en la ventana de aviso (o venció)
+/// y todavía no se había avisado en este celular.
+class AvisoVencimiento {
+  AvisoVencimiento({required this.nuevos, required this.diasAviso});
+
+  /// Los que se avisan ahora, primero los vencidos y los más cercanos.
+  final List<Vencimiento> nuevos;
+  final int diasAviso;
+
+  int get vencidos => nuevos.where((v) => v.vencido).length;
+  int get porVencer => nuevos.length - vencidos;
+
+  /// Si es uno solo, el aviso lo nombra; si son varios, los cuenta.
+  Vencimiento? get uno => nuevos.length == 1 ? nuevos.first : null;
+}
+
+/// Los avisos de vencimiento: igual que los de precio, SOLO con la app en
+/// pantalla (nada de notificaciones de Android). Pregunta al entrar, al volver
+/// a la app y cada [intervalo] (lo que cambia es la fecha de hoy o algo que
+/// se anotó: no hace falta preguntar cada 20 segundos).
+///
+/// Cada anotación se avisa UNA vez cuando entra en la ventana (los días que
+/// eligió Leo, 14 si no tocó nada) y otra vez cuando vence. Lo que ya se avisó
+/// se guarda en el celular por PC; mientras siga sin resolver, se ve en el
+/// botón "Vencimientos" de la pantalla de los depósitos, no en un cartel cada
+/// vez que se abre la app.
+class AvisosVencimiento extends ChangeNotifier {
+  AvisosVencimiento({required this.prefs, required this.cliente, this.intervalo = const Duration(minutes: 5)});
+
+  final SharedPreferences prefs;
+  final ClienteDeposito? Function() cliente;
+  final Duration intervalo;
+
+  /// El aviso a la vista, o null.
+  AvisoVencimiento? actual;
+
+  /// Lo último que contestó la PC (para los números del botón). null si
+  /// todavía no contestó o la PC no tiene lo de los vencimientos.
+  VistaVencimientos? ultima;
+
+  Timer? _timer;
+  bool _revisando = false;
+  bool _otraVuelta = false;
+
+  /// Lo que el empleado anotó con la app en esta sesión: no se le avisa lo
+  /// que acaba de escribir él mismo.
+  final _recienVistos = <String>{};
+
+  bool get activo => _timer != null;
+
+  static String marca(Vencimiento v) => '${v.id}:${v.codigo}:${v.fecha}:${v.estado}';
+  String _clave(ClienteDeposito c) => 'vencimientos_avisados_${c.servidor}';
+
+  void iniciar() {
+    if (_timer != null) return;
+    _timer = Timer.periodic(intervalo, (_) => revisar());
+    revisar();
+  }
+
+  void detener() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// Sin sesión: se olvida lo de la PC (el aviso a la vista y los números).
+  void olvidar() {
+    actual = null;
+    ultima = null;
+    _recienVistos.clear();
+    notifyListeners();
+  }
+
+  /// El empleado lo anotó o lo resolvió recién: no avisarlo.
+  void yaVisto(Vencimiento v) => _recienVistos.add(marca(v));
+
+  /// Una vuelta. Un error (sin señal, PC vieja) no hace nada: se prueba en la
+  /// vuelta siguiente, y la PC vieja la explica la pantalla de vencimientos.
+  Future<void> revisar() async {
+    final c = cliente();
+    if (c == null) return;
+    if (_revisando) {
+      // Lo pidió una pantalla mientras había otra pregunta en camino: al
+      // terminar, una más, para que los números no queden de antes.
+      _otraVuelta = true;
+      return;
+    }
+    _revisando = true;
+    try {
+      final vista = await c.vencimientos();
+      final clave = _clave(c);
+      final avisados = (prefs.getStringList(clave) ?? const <String>[]).toSet();
+      final nuevos = [
+        for (final v in vista.lista)
+          if (!avisados.contains(marca(v)) && !_recienVistos.contains(marca(v))) v,
+      ]..sort((a, b) => a.diasRestantes.compareTo(b.diasRestantes));
+      // Se guarda solo lo que sigue en la lista: lo resuelto se olvida solo y
+      // el archivo no crece para siempre.
+      await prefs.setStringList(clave, [for (final v in vista.lista) marca(v)]);
+      ultima = vista;
+      if (nuevos.isNotEmpty) actual = AvisoVencimiento(nuevos: nuevos, diasAviso: vista.diasAviso);
+      notifyListeners();
+    } on ApiError catch (e) {
+      if (e.pcVieja || e.codigo == 'base_desactualizada') {
+        ultima = null;
+        notifyListeners();
+      }
+    } finally {
+      _revisando = false;
+      if (_otraVuelta) {
+        _otraVuelta = false;
+        unawaited(revisar());
+      }
+    }
+  }
+
+  void descartar() {
+    if (actual == null) return;
+    actual = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    detener();
+    super.dispose();
+  }
+}

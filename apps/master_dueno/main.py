@@ -25,9 +25,10 @@ from pos_core.db import preparar_base
 from pos_core import arranque
 from pos_core.dueno_backend import LocalBackend, RemoteError
 from pos_core.precios import leer_numero
+from pos_core.vencimientos import leer_fecha, texto_faltan
 from pos_core import bulk_edit as bulk_edit_core
 from pos_core import arca
-from apps.theme import (aplicar_tema, estriar_treeview, tag_fila,
+from apps.theme import (COLORS, aplicar_tema, estriar_treeview, tag_fila,
                          habilitar_copiar_pegar_global, ajustar_ventana, MarcoDesplazable,
                          buscar_con_pausa, agregar_scroll_vertical)
 
@@ -47,6 +48,9 @@ class AppDueno(tk.Tk):
     # La pestaña Depósitos (lo que carga el empleado desde su celular). El
     # Panel del pendrive de emergencia la apaga: su base no tiene esos datos.
     MUESTRA_DEPOSITOS = True
+    # La pestaña Vencimientos (lo que vence pronto). Igual que Depósitos: el
+    # Panel del pendrive no la tiene (lo que se anotara ahí no llega a nadie).
+    MUESTRA_VENCIMIENTOS = True
 
     def __init__(self, backend=None):
         super().__init__()
@@ -97,6 +101,7 @@ class AppDueno(tk.Tk):
         self.tab_alertas = MarcoDesplazable(nb)
         self.tab_auditoria = MarcoDesplazable(nb)
         self.tab_depositos = MarcoDesplazable(nb) if self.MUESTRA_DEPOSITOS else None
+        self.tab_vencimientos = MarcoDesplazable(nb) if self.MUESTRA_VENCIMIENTOS else None
 
         nb.add(self.tab_dashboard, text="Dashboard")
         nb.add(self.tab_stock, text="Stock")
@@ -109,6 +114,8 @@ class AppDueno(tk.Tk):
         nb.add(self.tab_auditoria, text="Auditoría")
         if self.tab_depositos is not None:
             nb.add(self.tab_depositos, text="Depósitos")
+        if self.tab_vencimientos is not None:
+            nb.add(self.tab_vencimientos, text="Vencimientos")
 
         # Cada pestaña se arma de forma aislada: varias consultan datos al
         # armarse, y en modo remoto esa consulta puede fallar (el local
@@ -129,6 +136,8 @@ class AppDueno(tk.Tk):
             (self._armar_alertas, self.tab_alertas, "Alertas"),
             (self._armar_auditoria, self.tab_auditoria, "Auditoría"),
             *([(self._armar_depositos, self.tab_depositos, "Depósitos")] if self.tab_depositos is not None else []),
+            *([(self._armar_vencimientos, self.tab_vencimientos, "Vencimientos")]
+              if self.tab_vencimientos is not None else []),
         ):
             try:
                 armar(tab.interior)
@@ -802,6 +811,8 @@ class AppDueno(tk.Tk):
             self._refrescar_stock_actual()
         elif self.tab_depositos is not None and self.nb.select() == str(self.tab_depositos):
             self._refrescar_depositos()
+        elif self.tab_vencimientos is not None and self.nb.select() == str(self.tab_vencimientos):
+            self._refrescar_vencimientos()
 
     def _refrescar_stock_actual(self):
         for row in self.tree_stock_actual.get_children():
@@ -2400,6 +2411,214 @@ class AppDueno(tk.Tk):
         for i, p in enumerate(productos):
             self.tree_deposito_productos.insert(
                 "", "end", values=(p["codigo"], p["nombre"], p["cantidad"], p["stock_local"]), tags=(tag_fila(i),))
+
+    # ------------------------------------------------------------------ #
+    # Vencimientos: lo que vence pronto (pos_core/vencimientos.py)
+    # ------------------------------------------------------------------ #
+    _FILTROS_VENCIMIENTOS = (("avisar", "Vencidos y por vencer"), ("pendientes", "Todos los anotados"),
+                             ("resueltos", "Resueltos"))
+    _LUGAR_LOCAL = "En el local"
+
+    def _armar_vencimientos(self, frame):
+        """Para Leo, todo acá y en ningún otro lado (lo pidió Matías): ni
+        Telegram ni carteles. Al empleado sí le salta el aviso en la app del
+        depósito. Anotar una fecha es opcional: lo normal es que lo haga el
+        empleado cuando llega la mercadería, pero Leo también puede."""
+        top = ttk.Frame(frame, padding=(0, 0, 0, 6))
+        top.pack(fill="x")
+        ttk.Label(top, text="Vencimientos", style="Header.TLabel").pack(side="left")
+        ttk.Button(top, text="Actualizar", command=self._refrescar_vencimientos).pack(side="right")
+        self.lbl_venc_resumen = tk.Label(frame, text="", font=("Segoe UI", 12, "bold"), anchor="w",
+                                         bg=COLORS["bg"], fg=COLORS["text"])
+        self.lbl_venc_resumen.pack(fill="x")
+        self.lbl_venc_aviso = ttk.Label(
+            frame, text="Las fechas las anota el empleado desde su celular cuando llega la mercadería (también "
+                        "podés anotarlas acá). Al empleado le aparece un aviso en la app del depósito; acá solo "
+                        "se ve en esta pestaña, sin mensajes de Telegram. Anotar una fecha es opcional.",
+            wraplength=900, justify="left", style="Muted.TLabel")
+        self.lbl_venc_aviso.pack(fill="x", pady=(2, 8))
+
+        ajuste = ttk.LabelFrame(frame, text="Aviso", padding=10)
+        ajuste.pack(fill="x", pady=(0, 8))
+        ttk.Label(ajuste, text="Avisar con").pack(side="left")
+        self.venc_dias = ttk.Spinbox(ajuste, from_=1, to=365, width=5)
+        self.venc_dias.set("14")
+        self.venc_dias.pack(side="left", padx=4)
+        ttk.Label(ajuste, text="días de anticipación (de entrada, 14: dos semanas)").pack(side="left")
+        ttk.Button(ajuste, text="Guardar", command=self._guardar_dias_vencimiento).pack(side="left", padx=10)
+
+        form = ttk.LabelFrame(frame, text="Anotar una fecha de vencimiento (opcional)", padding=10)
+        form.pack(fill="x", pady=(0, 8))
+        ttk.Label(form, text="Código:").grid(row=0, column=0, sticky="w")
+        self.venc_codigo = ttk.Entry(form, width=16)
+        self.venc_codigo.grid(row=0, column=1, padx=4)
+        ttk.Label(form, text="Vence (día/mes/año):").grid(row=0, column=2, sticky="w")
+        self.venc_fecha = ttk.Entry(form, width=12)
+        self.venc_fecha.grid(row=0, column=3, padx=4)
+        ttk.Label(form, text="Cantidad (opcional):").grid(row=0, column=4, sticky="w")
+        self.venc_cantidad = ttk.Entry(form, width=8)
+        self.venc_cantidad.grid(row=0, column=5, padx=4)
+        ttk.Label(form, text="Dónde:").grid(row=0, column=6, sticky="w")
+        self.venc_lugar = ttk.Combobox(form, state="readonly", width=20, values=[self._LUGAR_LOCAL])
+        self.venc_lugar.current(0)
+        self.venc_lugar.grid(row=0, column=7, padx=4)
+        ttk.Button(form, text="Anotar", style="Accent.TButton",
+                   command=self._anotar_vencimiento).grid(row=0, column=8, padx=4)
+        self.lbl_venc_codigo = ttk.Label(form, text="", style="Muted.TLabel")
+        self.lbl_venc_codigo.grid(row=1, column=0, columnspan=9, sticky="w", pady=(6, 0))
+        self._preparar_campo_codigo(self.venc_codigo, self.venc_fecha, self.lbl_venc_codigo)
+        self.venc_fecha.bind("<Return>", lambda _e: self._anotar_vencimiento())
+        self.venc_cantidad.bind("<Return>", lambda _e: self._anotar_vencimiento())
+
+        filtros = ttk.Frame(frame)
+        filtros.pack(fill="x")
+        self.venc_filtro = tk.StringVar(value="avisar")
+        for valor, texto in self._FILTROS_VENCIMIENTOS:
+            ttk.Radiobutton(filtros, text=texto, value=valor, variable=self.venc_filtro,
+                            command=self._refrescar_vencimientos).pack(side="left", padx=(0, 12))
+
+        self.tree_vencimientos = ttk.Treeview(
+            frame, columns=("vence", "faltan", "producto", "codigo", "cantidad", "donde", "quien", "resuelto"),
+            show="headings", height=14, selectmode="browse")
+        for col, txt, w in (("vence", "Vence", 90), ("faltan", "Faltan", 140), ("producto", "Producto", 260),
+                            ("codigo", "Código", 110), ("cantidad", "Cantidad", 70), ("donde", "Dónde", 140),
+                            ("quien", "Lo anotó", 140), ("resuelto", "Resuelto", 220)):
+            self.tree_vencimientos.heading(col, text=txt)
+            self.tree_vencimientos.column(col, width=w)
+        estriar_treeview(self.tree_vencimientos)
+        # Después de las rayas: así el color del estado les gana.
+        self.tree_vencimientos.tag_configure("vencido", background="#FDE2E2", foreground=COLORS["danger_dark"])
+        self.tree_vencimientos.tag_configure("por_vencer", background="#FEF3C7")
+        self.tree_vencimientos.pack(fill="both", expand=True, pady=(6, 6))
+        agregar_scroll_vertical(self.tree_vencimientos)
+        ttk.Button(frame, text="Dar por resuelto (se vendió, se tiró o se anotó mal)",
+                   command=self._resolver_vencimiento).pack(anchor="w")
+        self._refrescar_vencimientos()
+
+    def _refrescar_vencimientos(self):
+        for row in self.tree_vencimientos.get_children():
+            self.tree_vencimientos.delete(row)
+        self._vencimientos_por_iid = {}
+        try:
+            resumen = self.backend.vencimientos.resumen()
+            lista = self.backend.vencimientos.listar(self.venc_filtro.get())
+        except Exception as e:
+            # Un local VIEJO (su lista de permitidas no tiene vencimientos) o
+            # una base sin las tablas: se dice acá, sin cartel ni traceback.
+            texto = str(e)
+            if "no permitida" in texto or "no such table" in texto or "has no attribute" in texto:
+                texto = ("La PC del local todavía no tiene lo de los vencimientos: hay que correr el "
+                         "Actualizador ahí.")
+            self.lbl_venc_resumen.config(text=texto, fg=COLORS["muted"])
+            return
+        try:
+            depositos = self.backend.depositos.listar_depositos()
+        except Exception:
+            depositos = []   # sin depósitos se anota igual, en el local
+        self._depositos_vencimiento = {d["nombre"]: d["id"] for d in depositos}
+        elegido = self.venc_lugar.get()
+        self.venc_lugar.config(values=[self._LUGAR_LOCAL, *self._depositos_vencimiento])
+        if elegido not in (self._LUGAR_LOCAL, *self._depositos_vencimiento):
+            self.venc_lugar.current(0)
+        if self.focus_get() is not self.venc_dias:
+            self.venc_dias.set(str(resumen["dias_aviso"]))
+
+        hay = resumen["vencidos"] + resumen["por_vencer"]
+        partes = []
+        if resumen["vencidos"]:
+            partes.append(f"{resumen['vencidos']} vencido{'s' if resumen['vencidos'] != 1 else ''}")
+        if resumen["por_vencer"]:
+            partes.append(f"{resumen['por_vencer']} por vencer en los próximos {resumen['dias_aviso']} días")
+        if partes:
+            self.lbl_venc_resumen.config(text=" · ".join(partes),
+                                         fg=COLORS["danger"] if resumen["vencidos"] else COLORS["warning"])
+        else:
+            self.lbl_venc_resumen.config(
+                text=f"Nada vence en los próximos {resumen['dias_aviso']} días"
+                     + (f" ({resumen['pendientes']} fechas anotadas más adelante)" if resumen["pendientes"] else ""),
+                fg=COLORS["success"])
+        # El número también en la pestaña: se ve sin entrar, y no es un cartel.
+        self.nb.tab(self.tab_vencimientos, text=f"Vencimientos ({hay})" if hay else "Vencimientos")
+
+        for i, v in enumerate(lista):
+            vence = "/".join(reversed(v["fecha"].split("-")))
+            if v["resuelto"]:
+                resuelto = f"{v['resolucion'] or 'Resuelto'} ({v['resuelto_por'] or ''})"
+                tags = (tag_fila(i),)
+            else:
+                resuelto = ""
+                tags = (v["estado"],) if v["estado"] in ("vencido", "por_vencer") else (tag_fila(i),)
+            iid = self.tree_vencimientos.insert(
+                "", "end", tags=tags,
+                values=(vence, texto_faltan(v["dias_restantes"]), v["nombre"], v["codigo"],
+                        "" if v["cantidad"] is None else v["cantidad"], v["deposito"] or self._LUGAR_LOCAL,
+                        v["usuario"], resuelto))
+            self._vencimientos_por_iid[iid] = v
+
+    def _guardar_dias_vencimiento(self):
+        try:
+            dias = self.backend.vencimientos.definir_dias_aviso(self.venc_dias.get().strip(), usuario=USUARIO)
+        except (ValueError, RemoteError) as e:
+            messagebox.showerror("No se pudo guardar", str(e))
+            return
+        self._refrescar_vencimientos()
+        messagebox.showinfo("Guardado", f"Desde ahora avisa con {dias} días de anticipación.")
+
+    def _anotar_vencimiento(self):
+        codigo = self.venc_codigo.get().strip()
+        if not codigo:
+            messagebox.showerror("Falta el código", "Escaneá o escribí el código del producto.")
+            return
+        try:
+            fecha = leer_fecha(self.venc_fecha.get())
+        except ValueError as e:
+            messagebox.showerror("Revisá la fecha", str(e))
+            return
+        texto_cantidad = self.venc_cantidad.get().strip()
+        cantidad = _leer_entero(texto_cantidad) if texto_cantidad else None
+        if texto_cantidad and cantidad is None:
+            messagebox.showerror("Revisá la cantidad", "La cantidad tiene que ser un número entero (o dejala vacía).")
+            return
+        lugar = self.venc_lugar.get()
+        deposito_id = getattr(self, "_depositos_vencimiento", {}).get(lugar)
+        try:
+            r = self.backend.vencimientos.anotar(codigo, fecha.isoformat(), usuario=USUARIO, cantidad=cantidad,
+                                                 deposito_id=deposito_id)
+        except Exception as e:
+            texto = str(e)
+            if "no existe o está inactivo" in texto:
+                texto = f"No hay ningún producto con el código {codigo}."
+            messagebox.showerror("No se pudo anotar", texto)
+            return
+        for campo in (self.venc_codigo, self.venc_fecha, self.venc_cantidad):
+            campo.delete(0, "end")
+        self.lbl_venc_codigo.config(text="")
+        self._refrescar_vencimientos()
+        junto = " (se juntó con la que ya estaba anotada)" if r.get("junto") else ""
+        messagebox.showinfo("Anotado", f"«{r['nombre']}» vence el {fecha.strftime('%d/%m/%Y')}: "
+                                       f"{texto_faltan(r['dias_restantes']).lower()}.{junto}")
+        self.venc_codigo.focus_set()
+
+    def _resolver_vencimiento(self):
+        sel = self.tree_vencimientos.selection()
+        v = getattr(self, "_vencimientos_por_iid", {}).get(sel[0]) if sel else None
+        if v is None:
+            messagebox.showinfo("Elegí uno", "Elegí en la lista la fecha que querés dar por resuelta.")
+            return
+        if v["resuelto"]:
+            messagebox.showinfo("Ya está resuelto", "Esa fecha ya estaba resuelta.")
+            return
+        vence = "/".join(reversed(v["fecha"].split("-")))
+        if not messagebox.askyesno("Dar por resuelto",
+                                   f"«{v['nombre']}» (vence el {vence}) deja de aparecer acá y en el celular del "
+                                   f"empleado. Queda anotado en «Resueltos».\n\n¿Seguro?"):
+            return
+        try:
+            self.backend.vencimientos.resolver(v["id"], usuario=USUARIO, motivo="Resuelto desde el Panel")
+        except Exception as e:
+            messagebox.showerror("No se pudo", str(e))
+            return
+        self._refrescar_vencimientos()
 
     # ------------------------------------------------------------------ #
     # Módulo oculto de sincronización (Ctrl+Shift+M)

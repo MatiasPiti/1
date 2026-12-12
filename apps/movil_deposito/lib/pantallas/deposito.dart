@@ -10,6 +10,7 @@ import '../widgets/comunes.dart';
 import 'alta.dart';
 import 'escanear.dart';
 import 'precios.dart';
+import 'vencimientos.dart';
 
 /// Adentro de un depósito: lo que hay, y todo lo que se le puede hacer.
 class PantallaDeposito extends StatefulWidget {
@@ -72,11 +73,30 @@ class _PantallaDepositoState extends State<PantallaDeposito> {
     return true;
   }
 
-  void _listo(Resultado r, String que) {
+  /// [llegaron]: se sumó mercadería; el mensaje ofrece anotar cuándo vence
+  /// (opcional: si no lo toca, se va solo).
+  void _listo(Resultado r, String que, {int? llegaron}) {
     if (!mounted) return;
     final repetida = r.repetida ? ' (ya estaba hecho)' : '';
-    mostrarMensaje(context, '${r.nombre}: $que$repetida');
+    mostrarMensaje(
+      context,
+      '${r.nombre}: $que$repetida',
+      accion: llegaron == null
+          ? null
+          : SnackBarAction(
+              label: 'Anotar vencimiento',
+              onPressed: () {
+                if (mounted) {
+                  anotarVencimiento(context, codigo: r.codigo, nombre: r.nombre, depositoId: _id, cantidad: llegaron);
+                }
+              },
+            ),
+    );
     _cargar();
+  }
+
+  Future<void> _vence(ProductoEnDeposito p) async {
+    await anotarVencimiento(context, codigo: p.codigo, nombre: p.nombre, depositoId: _id);
   }
 
   // ------------------------------ acciones ------------------------------ //
@@ -88,7 +108,7 @@ class _PantallaDepositoState extends State<PantallaDeposito> {
       context,
       (op) => _api.mover(_id, p.codigo, accion: 'sumar', cantidad: n, operacion: op),
     );
-    if (r != null) _listo(r, 'ahora hay ${numero(r.cantidad)} en $_nombre');
+    if (r != null) _listo(r, 'ahora hay ${numero(r.cantidad)} en $_nombre', llegaron: n);
   }
 
   Future<void> _restar(ProductoEnDeposito p) async {
@@ -233,6 +253,9 @@ class _PantallaDepositoState extends State<PantallaDeposito> {
   void _acciones(ProductoEnDeposito p) {
     showModalBottomSheet<void>(
       context: context,
+      // Son muchas opciones: el cartel crece lo que haga falta y, en un celular
+      // chico, se desplaza (si no, las últimas quedan cortadas abajo).
+      isScrollControlled: true,
       builder: (c) {
         void hacer(Future<void> Function(ProductoEnDeposito) f) {
           Navigator.pop(c);
@@ -240,57 +263,64 @@ class _PantallaDepositoState extends State<PantallaDeposito> {
         }
 
         return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: Text(p.nombre, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-                subtitle: Text(
-                  '${textoPrecio(p.precioVenta)} · hay ${numero(p.cantidad)} acá · ${numero(p.stockLocal)} en el local',
-                ),
-              ),
-              const Divider(height: 1),
-              if (p.activo)
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 ListTile(
-                  leading: const Icon(Icons.add_box_outlined),
-                  title: const Text('Llegaron más'),
-                  onTap: () => hacer(_sumar),
+                  title: Text(p.nombre, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+                  subtitle: Text(
+                    '${textoPrecio(p.precioVenta)} · hay ${numero(p.cantidad)} acá · ${numero(p.stockLocal)} en el local',
+                  ),
                 ),
-              if (p.cantidad > 0)
+                const Divider(height: 1),
+                if (p.activo)
+                  ListTile(
+                    leading: const Icon(Icons.add_box_outlined),
+                    title: const Text('Llegaron más'),
+                    onTap: () => hacer(_sumar),
+                  ),
+                if (p.cantidad > 0)
+                  ListTile(
+                    leading: const Icon(Icons.indeterminate_check_box_outlined),
+                    title: const Text('Salieron (rotura, vencido...)'),
+                    onTap: () => hacer(_restar),
+                  ),
                 ListTile(
-                  leading: const Icon(Icons.indeterminate_check_box_outlined),
-                  title: const Text('Salieron (rotura, vencido...)'),
-                  onTap: () => hacer(_restar),
+                  leading: const Icon(Icons.fact_check_outlined),
+                  title: const Text('Contar: corregir la cantidad'),
+                  onTap: () => hacer(_contar),
                 ),
-              ListTile(
-                leading: const Icon(Icons.fact_check_outlined),
-                title: const Text('Contar: corregir la cantidad'),
-                onTap: () => hacer(_contar),
-              ),
-              if (p.cantidad > 0 && p.activo) ...[
+                if (p.cantidad > 0 && p.activo) ...[
+                  ListTile(
+                    leading: const Icon(Icons.storefront_outlined),
+                    title: const Text('Pasar al local'),
+                    onTap: () => hacer(_alLocal),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.local_shipping_outlined),
+                    title: const Text('Pasar a otro depósito'),
+                    onTap: () => hacer(_aOtro),
+                  ),
+                ],
                 ListTile(
-                  leading: const Icon(Icons.storefront_outlined),
-                  title: const Text('Pasar al local'),
-                  onTap: () => hacer(_alLocal),
+                  leading: const Icon(Icons.travel_explore),
+                  title: const Text('Precio y dónde hay'),
+                  onTap: () => hacer(_dondeHay),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.local_shipping_outlined),
-                  title: const Text('Pasar a otro depósito'),
-                  onTap: () => hacer(_aOtro),
+                  leading: const Icon(Icons.edit_calendar),
+                  title: const Text('Anotar fecha de vencimiento'),
+                  onTap: () => hacer(_vence),
                 ),
+                if (p.cantidad == 0)
+                  ListTile(
+                    leading: const Icon(Icons.playlist_remove),
+                    title: const Text('Sacar de la lista'),
+                    onTap: () => hacer(_quitar),
+                  ),
               ],
-              ListTile(
-                leading: const Icon(Icons.travel_explore),
-                title: const Text('Precio y dónde hay'),
-                onTap: () => hacer(_dondeHay),
-              ),
-              if (p.cantidad == 0)
-                ListTile(
-                  leading: const Icon(Icons.playlist_remove),
-                  title: const Text('Sacar de la lista'),
-                  onTap: () => hacer(_quitar),
-                ),
-            ],
+            ),
           ),
         );
       },
@@ -307,13 +337,18 @@ class _PantallaDepositoState extends State<PantallaDeposito> {
   }
 
   Future<void> _agregarSinEscanear() async {
-    final p = await Navigator.of(context).push<ProductoCatalogo>(
+    final sumado = await Navigator.of(context).push<({Resultado resultado, int cantidad})>(
       MaterialPageRoute(
         builder: (_) => PantallaBuscarProducto(depositoId: _id, nombreDeposito: _nombre),
       ),
     );
-    if (mounted) _cargar();
-    if (p == null || !mounted) return;
+    if (!mounted) return;
+    if (sumado == null) {
+      _cargar();
+      return;
+    }
+    final r = sumado.resultado;
+    _listo(r, 'ahora hay ${numero(r.cantidad)} en $_nombre', llegaron: sumado.cantidad);
   }
 
   Future<void> _menu(String v) async {
@@ -549,8 +584,8 @@ class _PantallaBuscarProductoState extends State<PantallaBuscarProducto> {
       (op) => _api.mover(widget.depositoId, p.codigo, accion: 'sumar', cantidad: n, operacion: op),
     );
     if (r == null || !mounted) return;
-    mostrarMensaje(context, '${r.nombre}: ahora hay ${numero(r.cantidad)} en ${widget.nombreDeposito}');
-    Navigator.of(context).pop(p);
+    // El mensaje (con "Anotar vencimiento") lo muestra la pantalla del depósito.
+    Navigator.of(context).pop((resultado: r, cantidad: n));
   }
 
   Future<void> _alta() async {

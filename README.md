@@ -526,6 +526,26 @@ Celular del depósito ──Tailscale──► :8766 ApiCelular /api/deposito/..
 Guía de instalación: **`apps/movil_deposito/README.md`**. Lo común entre las dos apps del celular
 está en `apps/movil_comun`.
 
+### 14.2 Vencimientos (diciembre 2026)
+
+Anotar cuándo vence la mercadería, **opcional**: el empleado lo hace desde su app (al cargar, al dar
+de alta o desde la pantalla Vencimientos) y Leo desde la pestaña **Vencimientos** del Panel y del
+Dueño Remoto. La lógica está en `pos_core/vencimientos.py`; las rutas del empleado, en
+`/api/deposito/vencimientos` (la API remota tiene las del Panel en su lista de permitidas).
+
+```
+App del depósito ──► :8766 /api/deposito/vencimientos ──┐
+Panel / Dueño Remoto ──► LocalBackend / :8765 remota ───┴──► pos_core/vencimientos.py ──► Vencimientos
+```
+
+- **Tablas propias:** `Vencimientos` (el producto por `uuid_unico`, la fecha, cantidad y depósito
+  opcionales, quién lo anotó y quién lo resolvió), `Operaciones_Vencimientos` (el número de operación
+  que hace seguro reintentar) y `Ajustes_Vencimientos` (los días de aviso). No tocan ningún stock.
+- **Cuándo avisa:** faltan `dias_aviso` días o menos (14 si Leo no lo cambió), contado con la fecha
+  de la PC. Al empleado, un cartel **solo con la app abierta** (una vez al entrar en la ventana y otra
+  el día que vence); a Leo, **solo** la pestaña del Panel, sin Telegram.
+- **Base vieja:** sin las tablas, solo las rutas de vencimientos contestan 503; lo demás anda igual.
+
 ---
 
 ## Proceso de pensamiento — respuestas puntuales pedidas en el prompt

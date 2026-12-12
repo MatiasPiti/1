@@ -27,6 +27,9 @@ maestro_mod.USUARIO = os.environ.get("USERNAME", "dueño_emergencia")
 class AppUsbDueno(maestro_mod.AppDueno):
     # Los depósitos viven solo en la base del Maestro: acá la pestaña saldría vacía.
     MUESTRA_DEPOSITOS = False
+    # Lo mismo con los vencimientos: lo que se anotara en el pendrive no le
+    # llegaría al empleado ni volvería al local.
+    MUESTRA_VENCIMIENTOS = False
 
     def __init__(self):
         super().__init__()

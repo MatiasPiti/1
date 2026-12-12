@@ -9,6 +9,7 @@ import 'estado.dart';
 import 'pantallas/cambios_precio.dart';
 import 'pantallas/depositos.dart';
 import 'pantallas/login.dart';
+import 'pantallas/vencimientos.dart';
 import 'widgets/aviso_precio.dart';
 
 /// El nombre que se ve en el celular y en el aviso de permisos de la cámara.
@@ -28,7 +29,8 @@ class OtterDepositoApp extends StatelessWidget {
   final SesionEstado sesion;
   final SharedPreferences prefs;
 
-  /// Para las pruebas; en el celular, cada 20 segundos.
+  /// Para las pruebas; en el celular, cada 20 segundos los de precio y cada 5
+  /// minutos los de vencimiento.
   final Duration? intervaloAvisos;
 
   @override
@@ -44,15 +46,22 @@ class OtterDepositoApp extends StatelessWidget {
             intervalo: intervaloAvisos ?? const Duration(seconds: 20),
           ),
         ),
+        ChangeNotifierProvider(
+          create: (_) => AvisosVencimiento(
+            prefs: prefs,
+            cliente: () => sesion.estado == EstadoSesion.activa ? sesion.api : null,
+            intervalo: intervaloAvisos ?? const Duration(minutes: 5),
+          ),
+        ),
       ],
       child: const Raiz(),
     );
   }
 }
 
-/// Decide qué se ve según la sesión, y prende los avisos de precio SOLO
-/// mientras la app está en pantalla y con sesión (lo pidió Matías: nada de
-/// notificaciones con la app cerrada).
+/// Decide qué se ve según la sesión, y prende los avisos (de precio y de
+/// vencimiento) SOLO mientras la app está en pantalla y con sesión (lo pidió
+/// Matías: nada de notificaciones con la app cerrada).
 class Raiz extends StatefulWidget {
   const Raiz({super.key});
 
@@ -84,12 +93,18 @@ class _RaizState extends State<Raiz> with WidgetsBindingObserver {
 
   void _ajustarAvisos() {
     final avisos = context.read<AvisosPrecio>();
+    final vencimientos = context.read<AvisosVencimiento>();
     final activa = context.read<SesionEstado>().estado == EstadoSesion.activa;
     if (activa && _ciclo == AppLifecycleState.resumed) {
       avisos.iniciar();
+      vencimientos.iniciar();
     } else {
       avisos.detener();
-      if (!activa) avisos.descartarTodos();
+      vencimientos.detener();
+      if (!activa) {
+        avisos.descartarTodos();
+        if (vencimientos.actual != null || vencimientos.ultima != null) vencimientos.olvidar();
+      }
     }
   }
 
@@ -118,6 +133,8 @@ class _RaizState extends State<Raiz> with WidgetsBindingObserver {
         EstadoSesion.activa => CapaAvisos(
           abrirHistorial: () =>
               _navegador.currentState?.push(MaterialPageRoute(builder: (_) => const PantallaCambiosPrecio())),
+          abrirVencimientos: () =>
+              _navegador.currentState?.push(MaterialPageRoute(builder: (_) => const PantallaVencimientos())),
           child: navegador!,
         ),
         EstadoSesion.sinSesion => const _CapaSola(child: PantallaLogin()),

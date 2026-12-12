@@ -7,6 +7,10 @@ local suma al stock de la Caja). Ve el **precio de venta** de cualquier producto
 precios**, escaneando o buscando, sin cargar nada; y en cada renglón del depósito). Cuando Leo cambia
 un precio, al empleado le aparece un aviso **solo con la app abierta**.
 
+Desde la versión 1.1.0 (12/12/2026) puede anotar **cuándo vence** lo que llegó (opcional, nunca
+obligatorio): la app le avisa cuando faltan 14 días o menos (Leo cambia ese número en su Panel) y otra
+vez el día que vence. Ver la sección 6 bis.
+
 Habla con la **misma API del celular** que la app de Leo (`ApiCelular`, puerto 8766, solo por
 Tailscale), con un rol propio: el token del empleado no entra a nada de Leo (ventas, costos, precios,
 Telegram, facturas). La lógica está en `pos_core/depositos.py`; las rutas, en `services/api_celular.py`
@@ -131,6 +135,11 @@ verdad), y el precio que se cambia para ver el aviso **se vuelve a poner** despu
 7. En el Panel, pestaña **Depósitos**: se ve lo que hizo el empleado.
 8. **Consultar precios** (en la pantalla de los depósitos) → escanear un producto → tiene que mostrar el
    mismo precio que la Caja. No carga nada en ningún depósito.
+9. **Vencimientos** (desde 1.1.0): tocar un producto → **Anotar fecha de vencimiento** → una fecha de
+   dentro de 10 días → al rato (o al volver a abrir la app) **no** tiene que salir el aviso de esa
+   fecha (la anotó él). En el Panel de Leo, pestaña **Vencimientos**, tiene que aparecer en amarillo.
+   Darla por resuelta desde la app (**Vencimientos** → tocarla → "Se anotó mal") y en el Panel deja
+   de estar en "Para revisar".
 
 ## 6. Qué puede hacer el empleado (y qué no)
 
@@ -146,6 +155,34 @@ verdad), y el precio que se cambia para ver el aviso **se vuelve a poner** despu
 **Si se corta la señal:** cada cosa que manda lleva su número de operación. El escáner reintenta
 solo y en lo demás la app pregunta "¿Reintentar?": es seguro, la PC no suma dos veces. La app
 necesita señal para cargar (no guarda nada para mandar después); en los depósitos hay buena señal.
+
+## 6 bis. Vencimientos (opcional)
+
+Anotar la fecha es **opcional**: nada pide una fecha para cargar, pasar o dar de alta. Dónde se anota:
+
+- Tocando un producto del depósito → **Anotar fecha de vencimiento**.
+- Después de **Llegaron más**: el mensaje de abajo trae **Anotar vencimiento** (con la cantidad que
+  llegó); si no se toca, se va solo.
+- En el escáner, cada lectura que entró tiene un botón con un calendario.
+- Al dar de alta un producto: el campo **Vence el (opcional)**.
+- En la pantalla **Vencimientos** (botón debajo de "Consultar precios"): **Anotar fecha**, eligiendo
+  el producto y dónde está (un depósito o el local).
+
+La fecha se escribe como en el envase: `20/12/2026`, `20/12/26`, `20/12` (sin año: la próxima) o
+`03/2027` (solo mes y año: el último día de ese mes). Debajo del campo se ve cuánto falta, para que un
+error de tipeo salte antes de anotarla. Si se anota otra tanda del mismo producto con la misma fecha
+en el mismo lugar, se suma a la anterior (un solo aviso).
+
+**El aviso:** igual que el de precio, **solo con la app abierta** (sin notificaciones de Android).
+Pregunta al entrar, al volver a la app y cada 5 minutos. Cada fecha se avisa una vez cuando entra en
+los días de aviso y otra el día que vence; mientras siga sin resolver se ve en el botón
+**Vencimientos** ("1 vencido · 2 por vencer"), no en un cartel cada vez. Lo que anotó él mismo no se
+le avisa. Cuando ya no hace falta mirarla: tocarla en la lista → "Se vendió o pasó al local", "Se tiró
+o se devolvió" o "Se anotó mal". No se borra: Leo ve quién la resolvió y por qué.
+
+**Leo** lo ve solo en la pestaña **Vencimientos** de su Panel (y del Dueño Remoto), sin Telegram:
+ahí también anota, resuelve y elige con cuántos días de anticipación avisar (14 si no toca nada; el
+empleado solo lo ve). Anotar una fecha **no toca ningún stock**.
 
 ## 7. El día que el empleado se va (o pierde el celular)
 
@@ -167,6 +204,8 @@ quitado el acceso después, volvé a quitarlo.
 | "La PC del local todavía no tiene lo de los depósitos" | La PC no se actualizó (o el servicio de stock no arrancó después) | Actualizador; `Get-Service SistemaDualStockService` |
 | "No se pudo conectar con la PC del local" | Sin señal, Tailscale apagado en el celular o la PC dormida | La guía de la app de Leo, sección 8 |
 | "Esa dirección no es de Tailscale" | Pegaron la IP del Wi-Fi del local | Copiarla de la app de Tailscale (empieza con 100.) |
+| "La PC del local tiene una versión sin lo de los vencimientos" | La app es 1.1.0 y la PC tiene un `ApiCelular` anterior | Actualizador en la PC (lo demás de la app anda igual) |
+| "La PC del local todavía no tiene lo de los vencimientos" | `ApiCelular` nuevo, pero el servicio de stock no arrancó después de actualizar (es el que crea las tablas) | `Get-Service SistemaDualStockService` |
 
 ## 9. Desarrollo
 

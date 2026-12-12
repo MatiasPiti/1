@@ -1,0 +1,24 @@
+{
+  "descripcion": "Cómo se lee una fecha de vencimiento escrita a mano. La misma tabla la usan tests/test_vencimientos.py (leer_fecha, el Panel) y test/logica_test.dart (leerFecha, la app del depósito): si una de las dos lee distinto, falla su prueba.",
+  "hoy": "2026-12-12",
+  "casos": [
+    {"texto": "20/12/2026", "fecha": "2026-12-20"},
+    {"texto": "20/12/26", "fecha": "2026-12-20"},
+    {"texto": "20-12-2026", "fecha": "2026-12-20"},
+    {"texto": "20.12.2026", "fecha": "2026-12-20"},
+    {"texto": "2026-12-20", "fecha": "2026-12-20"},
+    {"texto": " 5/1/2027 ", "fecha": "2027-01-05"},
+    {"texto": "20/12", "fecha": "2026-12-20"},
+    {"texto": "1/12", "fecha": "2026-12-01"},
+    {"texto": "1/10", "fecha": "2027-10-01"},
+    {"texto": "03/2027", "fecha": "2027-03-31"},
+    {"texto": "2/2028", "fecha": "2028-02-29"},
+    {"texto": "30/02/2027", "fecha": null},
+    {"texto": "03/27", "fecha": null},
+    {"texto": "13/2027", "fecha": null},
+    {"texto": "29/2", "fecha": null},
+    {"texto": "", "fecha": null},
+    {"texto": "mañana", "fecha": null},
+    {"texto": "20/12/2026/1", "fecha": null}
+  ]
+}

@@ -45,6 +45,10 @@ class ServidorFalso {
       'GET /api/deposito/productos/7790001': (_) => respuesta(ejemplo('producto')),
       'GET /api/deposito/cambios-precio': (_) => respuesta(ejemplo('cambios')),
       'GET /api/deposito/cambios-precio/historial': (_) => respuesta(ejemplo('historial')),
+      // Sin nada por vencer de entrada: el cartel de vencimientos no tapa las otras pruebas.
+      'GET /api/deposito/vencimientos': (_) => respuesta(ejemplo('vencimientos', 0)),
+      'POST /api/deposito/vencimientos': (_) => respuesta(ejemplo('vencimiento', 0)),
+      'POST /api/deposito/vencimientos/1/resolver': (_) => respuesta(ejemplo('vencimiento', 5)),
     });
   }
 

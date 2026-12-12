@@ -200,7 +200,7 @@ with B.cliente(app) as c:
             if es_dep != ("autenticar_deposito" in nombres) or es_dep == ("autenticar" in nombres):
                 mal_declaradas.append(f"{metodo} {ruta.path}: {sorted(nombres)}")
             url = (ruta.path.replace("{codigo:path}", B.YERBA).replace("{nombre:path}", "Almacen")
-                   .replace("{deposito_id}", str(dep_id)))
+                   .replace("{deposito_id}", str(dep_id)).replace("{vencimiento_id}", "1"))
             if metodo == "DELETE":
                 url += "?operacion=op-matriz-0001&huella=" + "0" * 64
             for quien, token in (("del otro", token_leo if es_dep else token_dep), ("sin sesión", None)):

@@ -16,7 +16,7 @@ import time
 from datetime import date, datetime, timedelta
 
 from pos_core import paths
-from pos_core.db import TABLAS_DEPOSITO, columnas_faltantes, get_connection
+from pos_core.db import TABLAS_OPCIONALES, columnas_faltantes, get_connection
 
 CAMPOS_BUSQUEDA = ("codigo", "nombre", "marca", "proveedor", "categoria", "subrubro")
 CAMPOS_CATALOGO = ("marca", "proveedor", "categoria", "subrubro")   # los que sugiere el alta de producto
@@ -100,9 +100,10 @@ def estado_base() -> dict:
         return {"ok": False, "motivo": "base_no_disponible",
                 "detalle": "no encontré database\\stock.db al lado de la carpeta ApiCelular", "faltan": []}
     try:
-        # Sin las tablas de los depósitos: lo de Leo anda igual sin ellas (las
-        # rutas del depósito tienen su propio chequeo, depositos.tablas_listas).
-        faltan = columnas_faltantes(ruta, excluir=TABLAS_DEPOSITO)
+        # Sin las tablas de los depósitos ni las de los vencimientos: lo de Leo
+        # anda igual sin ellas (las rutas del depósito tienen su propio chequeo,
+        # depositos.tablas_listas y vencimientos.tablas_listas).
+        faltan = columnas_faltantes(ruta, excluir=TABLAS_OPCIONALES)
     except Exception as e:
         return {"ok": False, "motivo": "base_no_disponible",
                 "detalle": f"no se pudo leer database\\stock.db ({type(e).__name__})", "faltan": []}
@@ -127,7 +128,7 @@ def columnas_ok() -> bool:
     ruta = ruta_base_datos()
     if _cache_columnas["ruta"] == ruta and time.monotonic() < _cache_columnas["hasta"]:
         return True
-    if columnas_faltantes(ruta, excluir=TABLAS_DEPOSITO):
+    if columnas_faltantes(ruta, excluir=TABLAS_OPCIONALES):
         return False
     _cache_columnas["ruta"], _cache_columnas["hasta"] = ruta, time.monotonic() + CACHE_COLUMNAS_S
     return True

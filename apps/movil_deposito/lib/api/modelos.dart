@@ -277,3 +277,115 @@ class LoteCambios {
   /// La base de la PC volvió atrás (restauraron una copia): empezar de nuevo desde [ultimoId].
   final bool reiniciado;
 }
+
+/// Una fecha de vencimiento anotada (pos_core/vencimientos.py). Todo es
+/// opcional menos el producto y la fecha: la cantidad, el depósito y la nota
+/// pueden venir vacíos.
+class Vencimiento {
+  Vencimiento({
+    required this.id,
+    required this.codigo,
+    required this.nombre,
+    required this.fecha,
+    required this.diasRestantes,
+    required this.estado,
+    required this.cantidad,
+    required this.depositoId,
+    required this.deposito,
+    required this.nota,
+    required this.usuario,
+    required this.resuelto,
+    required this.resolucion,
+    required this.productoActivo,
+    this.repetida = false,
+    this.junto = false,
+  });
+
+  factory Vencimiento.fromJson(Map<String, dynamic> j) => Vencimiento(
+    id: _i(j['id']),
+    codigo: _s(j['codigo']),
+    nombre: _s(j['nombre']),
+    fecha: _s(j['fecha']),
+    diasRestantes: _i(j['dias_restantes']),
+    estado: _s(j['estado']),
+    cantidad: _iON(j['cantidad']),
+    depositoId: _iON(j['deposito_id']),
+    deposito: j['deposito'] as String?,
+    nota: j['nota'] as String?,
+    usuario: _s(j['usuario']),
+    resuelto: _b(j['resuelto']),
+    resolucion: j['resolucion'] as String?,
+    productoActivo: j['producto_activo'] != false,
+    repetida: _b(j['repetida']),
+    junto: _b(j['junto']),
+  );
+
+  final int id;
+  final String codigo;
+  final String nombre;
+
+  /// Año-mes-día, como la guarda la PC.
+  final String fecha;
+
+  /// Negativo si ya venció. Lo calcula la PC con SU fecha de hoy.
+  final int diasRestantes;
+
+  /// vencido | por_vencer | mas_adelante
+  final String estado;
+  final int? cantidad;
+
+  /// null = en el local (o sin decir dónde).
+  final int? depositoId;
+  final String? deposito;
+  final String? nota;
+  final String usuario;
+  final bool resuelto;
+  final String? resolucion;
+
+  /// El producto se dio de baja después de anotarlo.
+  final bool productoActivo;
+
+  /// Ya se había anotado con ese número de operación (un reintento).
+  final bool repetida;
+
+  /// Había otra anotación del mismo producto, fecha y lugar: se sumó ahí.
+  final bool junto;
+
+  bool get vencido => estado == 'vencido';
+  bool get porVencer => estado == 'por_vencer';
+
+  DateTime? get dia => DateTime.tryParse(fecha);
+}
+
+/// GET /api/deposito/vencimientos: los números de arriba y la lista pedida.
+class VistaVencimientos {
+  VistaVencimientos({
+    required this.diasAviso,
+    required this.hoy,
+    required this.vencidos,
+    required this.porVencer,
+    required this.pendientes,
+    required this.lista,
+  });
+
+  factory VistaVencimientos.fromJson(Map<String, dynamic> j) => VistaVencimientos(
+    diasAviso: _i(j['dias_aviso']),
+    hoy: _s(j['hoy']),
+    vencidos: _i(j['vencidos']),
+    porVencer: _i(j['por_vencer']),
+    pendientes: _i(j['pendientes']),
+    lista: [for (final v in (j['lista'] as List? ?? const [])) Vencimiento.fromJson(v as Map<String, dynamic>)],
+  );
+
+  /// Con cuántos días de anticipación avisa (lo elige Leo en su Panel; 14 si no tocó nada).
+  final int diasAviso;
+  final String hoy;
+  final int vencidos;
+  final int porVencer;
+
+  /// Todo lo anotado que nadie dio por resuelto (también lo de más adelante).
+  final int pendientes;
+  final List<Vencimiento> lista;
+
+  int get paraAvisar => vencidos + porVencer;
+}

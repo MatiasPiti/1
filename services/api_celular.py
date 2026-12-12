@@ -48,7 +48,7 @@ FIRMA = "otter-api-celular"
 # anda contra esta API, y una app nueva contra una PC de contrato 2 recibe
 # "ruta_inexistente" solo en lo nuevo.
 CONTRATO = 3
-VERSION_API = "2.2.0"
+VERSION_API = "2.3.0"   # 2.3.0: vencimientos para la app del depósito (/api/deposito/vencimientos)
 PUERTO_POR_DEFECTO = 8766
 SERVICIO = "SistemaDualApiCelular"
 
@@ -73,6 +73,8 @@ TEXTO_SECRETO = ("El archivo de seguridad de la API está dañado: hay que revis
 TEXTO_SESION = "Sesión vencida o inválida. Ingresá el PIN de nuevo."
 TEXTO_DEPOSITO_BASE_VIEJA = ("La PC del local todavía no tiene lo de los depósitos: hay que correr el Actualizador "
                              "(o abrir la Caja una vez). No se tocó nada.")
+TEXTO_VENCIMIENTOS_BASE_VIEJA = ("La PC del local todavía no tiene lo de los vencimientos: hay que correr el "
+                                 "Actualizador (o abrir la Caja una vez). Lo demás anda igual.")
 TEXTOS_PIN_DEPOSITO = {
     "no_definido": "Todavía no hay PIN para el celular del depósito: lo define Leo en la PC del local "
                    "(menú Inicio > Otter > «Otter - PIN del depósito»).",
@@ -647,7 +649,7 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
     from starlette.exceptions import HTTPException as StarletteHTTPException
     from starlette.middleware import Middleware
 
-    from pos_core import alerts, bulk_edit, depositos, filters, precios, products, stock_service
+    from pos_core import alerts, bulk_edit, depositos, filters, precios, products, stock_service, vencimientos
 
     db.usar_solo_base_existente(panel_celular.ruta_base_datos())
     estado = estado or EstadoApi()
@@ -727,7 +729,8 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
         # Lo que no existe (el depósito, o el producto en ese depósito) es 404;
         # lo demás (nombre repetido, con mercadería, la cantidad cambió, no
         # alcanza, operación usada) es un 409 que la app explica tal cual.
-        no_existe = isinstance(exc, (depositos.DepositoNoExisteError, depositos.NoEstaEnDepositoError))
+        no_existe = isinstance(exc, (depositos.DepositoNoExisteError, depositos.NoEstaEnDepositoError,
+                                     vencimientos.VencimientoNoExisteError))
         return JSONResponse(status_code=404 if no_existe else 409,
                             content={"detail": str(exc), "codigo": exc.codigo, **exc.extra})
 
@@ -975,6 +978,21 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
         proveedor: TextoOpcional = None
         categoria: TextoOpcional = None
         operacion: Operacion
+
+    # Vencimientos (opcionales): la fecha va como año-mes-día; pos_core
+    # revisa que exista en el calendario y que no sea un error de tipeo.
+    class VencimientoIn(BaseModel):
+        model_config = ConfigDict(str_strip_whitespace=True)
+        codigo: Codigo
+        fecha: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+        cantidad: Optional[Annotated[int, Field(ge=1, le=vencimientos.MAXIMA_CANTIDAD, strict=True)]] = None
+        deposito_id: Optional[Annotated[int, Field(ge=1, strict=True)]] = None
+        nota: Optional[Annotated[str, Field(max_length=vencimientos.LARGO_MAXIMO_NOTA)]] = None
+        operacion: Operacion
+
+    class ResolverVencimientoIn(BaseModel):
+        model_config = ConfigDict(str_strip_whitespace=True)
+        motivo: Optional[Annotated[str, Field(max_length=vencimientos.LARGO_MAXIMO_RESOLUCION)]] = None
 
     # ------------------------------------------------------------------ #
     # Endpoints
@@ -1687,6 +1705,60 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
                                    q: str = Query("", max_length=200),
                                    sesion: dict = Depends(autenticar_deposito)):
         return depositos.historial_cambios_de_precio(limite=limite, antes_de_id=antes_de, q=q)
+
+    # ------------------------------------------------------------------ #
+    # Vencimientos: el empleado anota cuándo vence lo que llegó y la app le
+    # avisa (con la app abierta) lo que entra en los días de anticipación.
+    # Todo opcional. Una PC con la base sin estas tablas contesta 503 SOLO
+    # acá: el resto de la app del depósito sigue andando. La lógica vive en
+    # pos_core/vencimientos.py. Leo lo ve en el Panel, no por esta API.
+    # ------------------------------------------------------------------ #
+
+    cache_tablas_vencimientos = {"ruta": None, "hasta": 0.0}
+
+    def _vencimientos_o_503():
+        ruta = panel_celular.ruta_base_datos()
+        if cache_tablas_vencimientos["ruta"] == ruta and time.monotonic() < cache_tablas_vencimientos["hasta"]:
+            return
+        try:
+            listas = vencimientos.tablas_listas(ruta)
+        except (FileNotFoundError, sqlite3.DatabaseError):
+            raise ErrorApi(503, "base_no_disponible", TEXTO_BASE_NO)
+        if not listas:
+            raise ErrorApi(503, "base_desactualizada", TEXTO_VENCIMIENTOS_BASE_VIEJA)
+        cache_tablas_vencimientos["ruta"], cache_tablas_vencimientos["hasta"] = ruta, time.monotonic() + 600
+
+    @app.get("/api/deposito/vencimientos")
+    @con_base
+    def deposito_vencimientos(filtro: Literal["avisar", "pendientes", "resueltos"] = Query("avisar"),
+                              deposito_id: Optional[int] = Query(None, ge=1), q: str = Query("", max_length=200),
+                              limite: int = Query(500, ge=1, le=2000), sesion: dict = Depends(autenticar_deposito)):
+        _vencimientos_o_503()
+        return vencimientos.vista(filtro, deposito_id=deposito_id, q=q, limite=limite)
+
+    @app.post("/api/deposito/vencimientos")
+    @con_base
+    def deposito_anotar_vencimiento(datos: VencimientoIn, request: Request,
+                                    sesion: dict = Depends(autenticar_deposito)):
+        _vencimientos_o_503()
+        with _como_dato_invalido():
+            r = vencimientos.anotar(datos.codigo, datos.fecha, cantidad=datos.cantidad, deposito_id=datos.deposito_id,
+                                    nota=datos.nota or None, usuario=_quien(sesion), operacion=datos.operacion)
+        _cambio(request, sesion, "vencimiento_anotar", r["codigo"], None,
+                {"fecha": r["fecha"], "cantidad": datos.cantidad, "deposito": datos.deposito_id},
+                "repetida" if r["repetida"] else ("junto" if r["junto"] else "ok"))
+        return r
+
+    @app.post("/api/deposito/vencimientos/{vencimiento_id}/resolver")
+    @con_base
+    def deposito_resolver_vencimiento(vencimiento_id: int, datos: ResolverVencimientoIn, request: Request,
+                                      sesion: dict = Depends(autenticar_deposito)):
+        _vencimientos_o_503()
+        with _como_dato_invalido():
+            r = vencimientos.resolver(vencimiento_id, usuario=_quien(sesion), motivo=datos.motivo)
+        _cambio(request, sesion, "vencimiento_resolver", r["codigo"], {"fecha": r["fecha"]}, r["resolucion"],
+                "repetida" if r["repetida"] else "ok")
+        return r
 
     return app
 

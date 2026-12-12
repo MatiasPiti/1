@@ -6,8 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:otter_deposito/api/cliente.dart';
+import 'package:otter_deposito/api/modelos.dart';
 import 'package:otter_deposito/estado.dart';
 import 'package:otter_deposito/main.dart';
+import 'package:otter_deposito/pantallas/alta.dart';
+import 'package:otter_deposito/pantallas/vencimientos.dart';
 import 'package:otter_deposito/widgets/aviso_precio.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +18,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'servidor_falso.dart';
 
 final _operacionValida = RegExp(r'^[A-Za-z0-9-]{8,64}$');
+
+/// Dentro de [dias] días, como lo escribe el empleado (dd/mm/aaaa) y como lo recibe la PC.
+DateTime _dentroDe(int dias) {
+  final f = DateTime.now().add(Duration(days: dias));
+  return DateTime.utc(f.year, f.month, f.day);
+}
 
 void main() {
   setUpAll(() => initializeDateFormatting('es_AR'));
@@ -314,6 +323,217 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('campo_pin')), findsOneWidget);
     expect(avisos.activo, isFalse);
+    await desarmar(tester);
+  });
+
+  // ------------------------------ vencimientos ------------------------------ //
+
+  AvisosVencimiento avisosVencimiento(WidgetTester tester) =>
+      tester.element(find.byType(CapaAvisos)).read<AvisosVencimiento>();
+
+  Future<void> abrirVencimientos(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('boton_vencimientos')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('el botón de vencimientos dice cuántos hay vencidos y por vencer, y abre la lista', (tester) async {
+    await armar(tester);
+    expect(find.text('Vencimientos'), findsOneWidget, reason: 'sin nada por vencer, sin números');
+    final vista = ejemplo('vencimientos', 1) as Map<String, dynamic>;
+    pc.rutas['GET /api/deposito/vencimientos'] = (_) => respuesta(vista);
+    await avisosVencimiento(tester).revisar();
+    await tester.pumpAndSettle();
+    expect(find.text('Vencimientos · 1 vencido · 1 por vencer'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('cerrar_aviso_vencimiento')));
+    await tester.pumpAndSettle();
+    await abrirVencimientos(tester);
+    expect(find.text('Avisa 14 días antes'), findsOneWidget);
+    expect(find.text('Café Molido 500g'), findsOneWidget);
+    final yerba = Vencimiento.fromJson((vista['lista'] as List).last as Map<String, dynamic>);
+    expect(
+      tester.widget<Text>(find.byKey(ValueKey('faltan_${yerba.id}'))).data,
+      'Vence el ${fechaDe(yerba)} · Faltan ${yerba.diasRestantes} días',
+    );
+    expect(find.text('18 u. · Galpón Norte'), findsOneWidget);
+    await desarmar(tester);
+  });
+
+  testWidgets('el cartel de vencimientos: si es uno dice cuál y cuándo; tocarlo abre la lista', (tester) async {
+    await armar(tester);
+    final vista = ejemplo('vencimientos', 1) as Map<String, dynamic>;
+    final yerba = (vista['lista'] as List).last as Map<String, dynamic>;
+    vista['lista'] = [yerba];
+    pc.rutas['GET /api/deposito/vencimientos'] = (_) => respuesta(vista);
+    await avisosVencimiento(tester).revisar();
+    await tester.pumpAndSettle();
+    expect(find.byType(TarjetaVencimientos), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('aviso_vence_cuando'))).data, 'Vence en ${yerba['dias_restantes']} días');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('aviso_vence_producto'))).data, 'Yerba Mate 1kg');
+    await tester.tap(find.byType(TarjetaVencimientos));
+    await tester.pumpAndSettle();
+    expect(find.text('Para revisar'), findsOneWidget, reason: 'tocar el aviso abre la lista');
+    expect(find.byType(TarjetaVencimientos), findsNothing);
+    await avisosVencimiento(tester).revisar();
+    await tester.pumpAndSettle();
+    expect(find.byType(TarjetaVencimientos), findsNothing, reason: 'lo ya avisado no vuelve a salir');
+    await desarmar(tester);
+  });
+
+  testWidgets('con un cambio de precio y un vencimiento a la vez, primero el precio y después el vencimiento', (tester) async {
+    await armar(tester);
+    final lote = ejemplo('cambios', 1) as Map<String, dynamic>;
+    lote['cambios'] = [(lote['cambios'] as List).first];
+    lote['resumen'] = {'total': 1, 'subieron': 1, 'bajaron': 0};
+    pc.rutas['GET /api/deposito/cambios-precio'] = (_) => respuesta(lote);
+    pc.rutas['GET /api/deposito/vencimientos'] = (_) => respuesta(ejemplo('vencimientos', 1));
+    await tester.element(find.byType(CapaAvisos)).read<AvisosPrecio>().revisar();
+    await avisosVencimiento(tester).revisar();
+    await tester.pumpAndSettle();
+    expect(find.byType(TarjetaAviso), findsOneWidget);
+    expect(find.text('+1'), findsOneWidget, reason: 'detrás viene el de vencimientos');
+    await tester.tap(find.byKey(const ValueKey('cerrar_aviso')));
+    await tester.pumpAndSettle();
+    expect(find.text('Vencimientos: 1 vencido y 1 por vencer'), findsOneWidget);
+    await desarmar(tester);
+  });
+
+  testWidgets('dar por resuelto manda el motivo elegido', (tester) async {
+    await armar(tester);
+    pc.rutas['GET /api/deposito/vencimientos'] = (_) => respuesta(ejemplo('vencimientos', 1));
+    await avisosVencimiento(tester).revisar();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('cerrar_aviso_vencimiento')));
+    await tester.pumpAndSettle();
+    await abrirVencimientos(tester);
+    await tester.tap(find.byKey(const ValueKey('vencimiento_1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ya lo resolví:'), findsOneWidget);
+    await tester.tap(find.text('Se vendió o pasó al local'));
+    await tester.pumpAndSettle();
+    expect(cuerpoDe(pc.de('POST', '/api/deposito/vencimientos/1/resolver').single)['motivo'], 'Se vendió o pasó al local');
+    expect(find.text('Yerba Mate 1kg: listo, no se avisa más'), findsOneWidget);
+    await desarmar(tester);
+  });
+
+  testWidgets('anotar la fecha desde el producto manda código, fecha y depósito; una fecha mala no sale', (tester) async {
+    await armar(tester);
+    await tester.tap(find.text('Galpón Norte'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yerba Mate 1kg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anotar fecha de vencimiento'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('campo_fecha')), '30/02/2027');
+    await tester.tap(find.text('Anotar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('no existe en el calendario'), findsOneWidget);
+    expect(pc.de('POST', '/api/deposito/vencimientos'), isEmpty);
+    final fecha = _dentroDe(20);
+    await tester.enterText(find.byKey(const ValueKey('campo_fecha')), fechaCorta(fecha));
+    await tester.pump();
+    expect(find.text('${fechaCorta(fecha)} · Faltan 20 días'), findsOneWidget, reason: 'se ve cuánto falta antes de anotar');
+    await tester.enterText(find.byKey(const ValueKey('campo_cantidad_vence')), '6');
+    await tester.tap(find.text('Anotar'));
+    await tester.pumpAndSettle();
+    final cuerpo = cuerpoDe(pc.de('POST', '/api/deposito/vencimientos').single);
+    expect(cuerpo['codigo'], '7790001');
+    expect(cuerpo['fecha'], fechaParaPc(fecha));
+    expect(cuerpo['cantidad'], 6);
+    expect(cuerpo['deposito_id'], 1);
+    expect(cuerpo['operacion'], matches(_operacionValida));
+    expect(find.text(textoAnotado(Vencimiento.fromJson(ejemplo('vencimiento', 0)))), findsOneWidget);
+    await desarmar(tester);
+  });
+
+  testWidgets('después de "Llegaron más", el mensaje ofrece anotar cuándo vence lo que llegó', (tester) async {
+    await armar(tester);
+    await tester.tap(find.text('Galpón Norte'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yerba Mate 1kg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Llegaron más'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('campo_cantidad')), '12');
+    await tester.tap(find.text('Sumar'));
+    await tester.pumpAndSettle();
+    expect(pc.de('POST', '/api/deposito/vencimientos'), isEmpty, reason: 'anotar la fecha es opcional');
+    await tester.tap(find.text('Anotar vencimiento'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('campo_cantidad_vence'))).controller!.text, '12');
+    await tester.enterText(find.byKey(const ValueKey('campo_fecha')), '03/2030');
+    await tester.tap(find.text('Anotar'));
+    await tester.pumpAndSettle();
+    final cuerpo = cuerpoDe(pc.de('POST', '/api/deposito/vencimientos').single);
+    expect(cuerpo['fecha'], '2030-03-31', reason: 'solo mes y año: el último día del mes');
+    expect(cuerpo['cantidad'], 12);
+    expect(cuerpo['deposito_id'], 1);
+    await desarmar(tester);
+  });
+
+  testWidgets('anotar desde la lista: se elige el producto y dónde está', (tester) async {
+    await armar(tester);
+    await abrirVencimientos(tester);
+    expect(find.text('No hay nada por vencer'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('boton_anotar_vencimiento')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('campo_elegir_producto')), '7790001');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('Yerba Mate 1kg'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('campo_lugar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Galpón Norte').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('campo_fecha')), fechaCorta(_dentroDe(5)));
+    await tester.tap(find.text('Anotar'));
+    await tester.pumpAndSettle();
+    final cuerpo = cuerpoDe(pc.de('POST', '/api/deposito/vencimientos').single);
+    expect(cuerpo['codigo'], '7790001');
+    expect(cuerpo['deposito_id'], 1);
+    expect(cuerpo.containsKey('cantidad'), isFalse, reason: 'la cantidad es opcional');
+    await desarmar(tester);
+  });
+
+  testWidgets('dar de alta con la fecha de vencimiento la anota con lo que llegó', (tester) async {
+    await armar(tester);
+    final alta = ejemplos('resultado').firstWhere((r) => r['codigo'] == '7799001');
+    pc.rutas['POST /api/deposito/depositos/1/alta'] = (_) => respuesta(alta);
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const PantallaAlta(depositoId: 1, nombreDeposito: 'Galpón Norte', codigo: '7799001'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('alta_nombre')), 'GALLETITAS DEL DEPOSITO');
+    await tester.enterText(find.byKey(const Key('alta_precio')), '1500');
+    await tester.enterText(find.byKey(const Key('alta_cantidad')), '48');
+    await tester.enterText(find.byKey(const Key('alta_vence')), '31/02/2030');
+    await tester.ensureVisible(find.byKey(const Key('alta_guardar')));
+    await tester.tap(find.byKey(const Key('alta_guardar')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('no existe en el calendario'), findsOneWidget);
+    expect(pc.de('POST', '/api/deposito/depositos/1/alta'), isEmpty, reason: 'con la fecha mal no se da de alta');
+    final fecha = _dentroDe(90);
+    await tester.enterText(find.byKey(const Key('alta_vence')), fechaCorta(fecha));
+    await tester.ensureVisible(find.byKey(const Key('alta_guardar')));
+    await tester.tap(find.byKey(const Key('alta_guardar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Dar de alta').last);
+    await tester.pumpAndSettle();
+    expect(pc.de('POST', '/api/deposito/depositos/1/alta'), hasLength(1));
+    final cuerpo = cuerpoDe(pc.de('POST', '/api/deposito/vencimientos').single);
+    expect(cuerpo['codigo'], '7799001');
+    expect(cuerpo['fecha'], fechaParaPc(fecha));
+    expect(cuerpo['cantidad'], 48);
+    expect(cuerpo['deposito_id'], 1);
+    await desarmar(tester);
+  });
+
+  testWidgets('con una PC sin lo de los vencimientos, la pantalla lo explica', (tester) async {
+    await armar(tester);
+    pc.rutas.remove('GET /api/deposito/vencimientos');
+    await abrirVencimientos(tester);
+    expect(find.text(mensajePcSinVencimientos), findsOneWidget);
     await desarmar(tester);
   });
 }
