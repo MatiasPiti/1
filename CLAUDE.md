@@ -137,6 +137,8 @@ corrió contra la base real y está descartado.
   cambiarla otra vez, una al azar y sin confundibles. Para las actualizaciones desde casa va con
   llave (`administrators_authorized_keys`), no con contraseña.
 - **Lo que sigue:** los pasos 13 y 14 en la laptop de Leo, de `scripts/desplegar_depositos_PASOS.txt`.
+  **Y desde el 12/12 el local se puede actualizar desde casa por SSH** (ver "Actualizar la PC del
+  local desde casa"): el build con los vencimientos puede ir así, sin viajar.
 - **Los vencimientos (12/12, ver su sección) cambian `pos_core`, `services` y el Panel:** una vez en
   `main`, `scripts/pasar_build_al_pendrive.sh` ya no acepta el `3a93e40` y pide el build nuevo. Para
   los pasos 13 y 14 se usa el pendrive `OTTER` como está (el `3a93e40`, lo mismo que tiene el local);
@@ -1551,6 +1553,61 @@ no entraba en el cartel de abajo (Flutter lo limita a 9/16 de la pantalla: en un
 igual) y las últimas quedaban cortadas: va con `isScrollControlled` y desplazable. Y en Flutter 3.47
 un `SnackBar` **con botón queda fijo** hasta que se toca (`persist`): se le pone `persist: false`.
 
+### ACTUALIZAR LA PC DEL LOCAL DESDE CASA, POR SSH (12/12/2026)
+
+Matías preguntó "¿hay algo que podamos pasar por SSH?" y confirmó que ya cambió la contraseña de
+`otter_soporte`. Quedó hecho, **sin probar todavía contra la PC del local**: la laptop manda el
+build por SSH y corre allá el Actualizador sin ventana. Guía para Matías:
+`scripts/actualizar_por_ssh_PASOS.txt`. Lo cuidan `tests/test_actualizador_sin_ventana.py` y
+`tests/test_actualizar_por_ssh.py`.
+
+- **`OtterActualizador.exe --sin-ventana`** (`correr_sin_ventana` en `apps/actualizador/main.py`):
+  hace lo mismo que el botón ACTUALIZAR, con los MISMOS métodos (la clase se partió en
+  `TrabajoDeActualizacion`, sin Tk, y `VentanaDelActualizador`; la prueba compara que sean los mismos
+  objetos), sin la casilla del celular. Escribe todo en un informe (`--informe`; el `.exe` es
+  `--noconsole`, no tiene stdout ni stderr, por eso las opciones se leen a mano y no con argparse),
+  con las IPs de Tailscale tapadas, y **siempre** termina con `=== FIN: <código> (...) ===`: 0 todo
+  bien, 1 actualizada con algo en NO, 2 no se tocó nada (la Caja abierta, falta un programa), 3 se
+  detuvo a la mitad o error inesperado. Nunca lanza.
+- **`scripts/otter_remoto.ps1`, el ayudante de la PC** (verbos `preparar`, `tamano`, `huella`,
+  `desempacar`, `lanzar`, `estado`, `detener`, `borrar-tarea`, `instalar-llave`). La laptop lo manda
+  en cada corrida y lo llama con `powershell -NoProfile -ExecutionPolicy Bypass -File ...`, que anda
+  igual si el `DefaultShell` del SSH es cmd o PowerShell (en el local no se sabe cuál es). Contesta
+  líneas `CLAVE=valor`; la laptop no se fía del código de salida (por PowerShell puede llegar 1).
+  ASCII puro (PowerShell 5.1 lee en ANSI un `.ps1` sin BOM), y nada mira palabras de Windows.
+- **El Actualizador corre como TAREA PROGRAMADA de SYSTEM** (`OtterActualizarDesdeCasa`, tope de 1
+  hora), no en la sesión de SSH: si se corta la conexión, Windows mata lo que corre en esa sesión, y
+  cortado a mitad de una copia deja la Caja a medias a la mañana siguiente. La laptop va leyendo el
+  informe; si se cortó, `--resultado` muestra cómo terminó.
+- **`C:\OtterActualizacion` queda solo para Administradores y SYSTEM** (`icacls` por SID: el Windows
+  está en español): una carpeta nueva en `C:\` hereda "Usuarios autentificados: Modificar", y ahí
+  adentro va un `.exe` que corre como SYSTEM. Se borra todo lo que no sea el build de esa vez.
+- **Con llave, nunca con contraseña**: `--instalar-llave` la crea en la laptop
+  (`~/.ssh/otter_soporte`) y la pone en `administrators_authorized_keys` (solo Administradores y
+  SYSTEM: si no, el SSH de Windows la ignora). Es la única vez que se tipea la contraseña, y esa
+  pregunta muestra la IP: el script avisa que no se le saque foto. Todo lo demás sale con la IP
+  tapada (`la-PC`). `sftp -b` no pregunta nada (fuerza BatchMode): antes de cada sftp va un ssh que
+  abre la conexión compartida (ControlMaster).
+- **Lo que viaja**: solo lo que el Actualizador instala en el local (Caja, Panel, servicio,
+  ApiCelular y el Actualizador), comprimido, con `reput` si se corta y comparado por sha256 antes de
+  descomprimir (si no coincide, se manda entero otra vez). `--solo-mandar` lo deja allá de día; a la
+  noche no se manda dos veces. Con la Caja o el Panel abiertos no se lanza nada.
+- **La vuelta atrás** (`--build ~/otter_builds/guardado`) instala lo guardado con el Actualizador
+  del build de HOY: el de la vuelta atrás puede ser de antes del modo sin ventana. Un Actualizador
+  viejo, si llegara, abre su ventana (que nadie ve) y espera el botón: a los 2 minutos sin informe
+  la laptop detiene la tarea y lo dice, sin haber tocado nada.
+- `scripts/pasar_build_al_pendrive.sh --solo-bajar` baja el build de hoy sin pendrive (lo usa el
+  script SSH). Los tres archivos de esto no cambian ningún `.exe`: están fuera de `RUTAS_BUILD`.
+- **La laptop de Leo no se actualiza así** (no tiene SSH): pendrive, después del local.
+- **Sin probar en Windows real** (el CI de Windows prueba el ayudante como administrador: los
+  permisos por SID, el `tar.exe` de Windows con el paquete de la laptop, las llaves y una tarea de
+  verdad como SYSTEM): `sftp` a `/C:/OtterActualizacion`, la tarea lanzada desde una sesión de SSH,
+  y que el antivirus deje correr el Actualizador desde esa carpeta (la exclusión es de
+  `C:\SistemaDual`). Corriendo como SYSTEM, lo que la revisión final copia "al Escritorio" va al
+  Escritorio de SYSTEM (no lo ve nadie); la tabla llega igual a la laptop en el informe.
+- **Necesita un build nuevo**: el `3a93e40` que tiene el local no conoce `--sin-ventana`. Lo trae el
+  build de `main` con este cambio (el mismo que los vencimientos).
+
 ## Lo que falta hacer
 
 **Pendiente:**
@@ -1653,16 +1710,25 @@ un `SnackBar` **con botón queda fijo** hasta que se toca (`persist`): se le pon
       en `main` el script deja de aceptar el `3a93e40` y espera uno nuevo (otros 750 MB).
       **5/12:** falta que Matías diga si el script nuevo dejó el pendrive `OTTER` con las 8 en OK y
       "Pendrive expulsado" (ver "En curso", arriba).
+- [ ] **Actualizar la PC del local desde casa: hecho el código (12/12/2026), falta la primera vez
+      de verdad** (ver su sección, arriba). Con el build de `main` de hoy (lleva también los
+      vencimientos), pasos 1 a 9 de `scripts/actualizar_por_ssh_PASOS.txt`: la llave una vez,
+      `--solo-bajar`, renovar la vuelta atrás con el `3a93e40` del pendrive `OTTER` (después de
+      `--solo-bajar`), y actualizar de noche. Si la primera falla, la vuelta atrás es el pendrive
+      como siempre. Lo de abajo es el pedido original.
 - [ ] **Mantenimiento y actualizaciones desde casa** (pedido de Matías, 5/12/2026). La base es el
       SSH de `otter_soporte` por Tailscale: si anda desde afuera, todo lo demás se arma sin viajar.
       En la visita del paso 7: cambiar la contraseña, probar desde la laptop **con datos móviles**,
       ver que la sesión sea de administrador (`whoami /groups` con `S-1-16-12288`) y que `scp`
-      deje pasar un archivo. **Lo que falta hacer en el código (después de la visita):** el
+      deje pasar un archivo. **HECHO el 12/12 (el modo sin ventana y el script de la laptop):** el
       Actualizador no tiene modo sin ventana (`apps/actualizador/main.py` es solo Tk, y por SSH no
       hay pantalla): hace falta uno que haga lo mismo que el botón e imprima la revisión final, y
       un script de la laptop que mande el build por SSH a la PC y lo corra, de noche y con la Caja
       cerrada. No hace falta que esté en el build de esta visita: cada build lleva su propio
       Actualizador. Ver la pantalla (RustDesk por Tailscale) es aparte: necesita el OK de Leo.
+- [x] **La contraseña de `otter_soporte`**: HECHO, Matías la cambió (lo confirmó el 12/12/2026).
+      Desde ahí, para actualizar va la llave (`--instalar-llave` la usa una sola vez). Lo de abajo
+      es lo que pasó antes.
 - [ ] **La contraseña de `otter_soporte` (el SSH del local): Matías no la recuerda** (4/12/2026,
       probando el SSH desde la laptop nueva). Sin ella no hay soporte remoto. Se cambia en la PC del
       local con `net user otter_soporte *` (quedó en el paso 7 de la guía de los depósitos): correr
@@ -2052,7 +2118,8 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   deja una app a medias con su nombre de siempre), y expulsa el pendrive. Sus rutas del build son
   las del `paths` del workflow (`!scripts/**.txt` allá es `:(exclude)scripts/*.txt` acá): si cambia
   una, cambiar la otra. La única diferencia: el script saltea también a sí mismo, su prueba,
-  `tests/README.md` y **las apps del celular (`apps/movil_*`, desde el 5/12/2026)**, que no cambian
+  `tests/README.md`, **las apps del celular (`apps/movil_*`, desde el 5/12/2026)** y lo de actualizar
+  por SSH (`actualizar_por_ssh.sh`, `otter_remoto.ps1` y su prueba, 12/12/2026), que no cambian
   ningún `.exe` (el workflow sí corre con ellos, para probarlos y armar los APK). Así, un arreglo del
   script o de una app del celular no obliga a bajar otros 750 MB: si hay varios builds del mismo
   código, usa el ya bajado. **Ojo: lo que cuenta es el script de la laptop**: con uno anterior al

@@ -98,7 +98,11 @@ rutas_script = sorted(shlex.split(m.group(1))) if m else []
 # ni a bajar otro build.
 SOLO_EN_EL_SCRIPT = [":(exclude)scripts/pasar_build_al_pendrive.sh",
                      ":(exclude)tests/test_build_al_pendrive.py", ":(exclude)tests/README.md",
-                     ":(exclude)apps/movil_*"]
+                     ":(exclude)apps/movil_*",
+                     # Actualizar por SSH (12/12/2026): corre en la laptop y el ayudante viaja a la
+                     # PC en cada corrida, no adentro de un .exe.
+                     ":(exclude)scripts/actualizar_por_ssh.sh", ":(exclude)scripts/otter_remoto.ps1",
+                     ":(exclude)tests/test_actualizar_por_ssh.py"]
 esperar(rutas_workflow and sorted(rutas_workflow + SOLO_EN_EL_SCRIPT) == rutas_script,
         f"el script decide qué entra en el build con {rutas_script} y el workflow se dispara con "
         f"{rutas_workflow}: tienen que ser lo mismo (salvo {SOLO_EN_EL_SCRIPT}), o el script toma un "
@@ -514,6 +518,21 @@ codigo, salida = correr("--pendrive", PEN, "--no-expulsar")
 esperar(codigo == 0 and descargas() == [f"otter-windows-{c1}"] and c1[:7] in salida,
         f"con el build de un cambio de solo el script, tenía que seguir con el ya bajado ({codigo}, "
         f"{descargas()}):\n{salida}")
+
+
+# --solo-bajar (lo usa scripts/actualizar_por_ssh.sh): deja el build de hoy en la laptop y no pide
+# ningún pendrive; con un pendrive u otra opción, frena.
+MEDIA_VACIA = os.path.join(BASE, "media_vacia")
+os.makedirs(MEDIA_VACIA, exist_ok=True)
+codigo, salida = correr("--solo-bajar", prueba=False, media=MEDIA_VACIA)
+esperar(codigo == 0 and f"listo en {os.path.join(CACHE, c1)}" in salida
+        and os.path.isfile(os.path.join(CACHE, c1, "BUILD.txt")),
+        f"--solo-bajar sin pendrive tenía que dejar el build de hoy en la laptop ({codigo}):\n{salida}")
+codigo, salida = correr("--solo-bajar", "--pendrive", PEN)
+esperar(codigo != 0 and "--solo-bajar va solo" in salida,
+        f"--solo-bajar con un pendrive tenía que frenar ({codigo}):\n{salida}")
+if not [f for f in fallos if "--solo-bajar" in f]:
+    ok("--solo-bajar deja el build de hoy en la laptop sin pedir pendrive (lo usa actualizar_por_ssh.sh)")
 
 
 def dejar_bajado_solo(sha):

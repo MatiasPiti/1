@@ -634,7 +634,10 @@ def _filas_celular(destino: str, anotar) -> None:
         anotar(que, False, str(e))
 
 
-class Actualizador(tk.Tk):
+class VentanaDelActualizador(tk.Tk):
+    """La pantalla del Actualizador: la carpeta, las casillas, el botón y el
+    texto. El trabajo de verdad está en TrabajoDeActualizacion (abajo), que
+    es el mismo con ventana y sin ella (--sin-ventana, por SSH)."""
 
     def __init__(self):
         super().__init__()
@@ -823,6 +826,21 @@ class Actualizador(tk.Tk):
             self._cola.put(lambda: messagebox.showerror("Error al actualizar", mensaje))
         finally:
             self._cola.put(lambda: self.boton.config(state="normal"))
+
+
+
+class TrabajoDeActualizacion:
+    """Lo que hace el botón ACTUALIZAR, sin nada de Tk.
+
+    Vive aparte de la ventana para que el modo sin ventana (lo que se corre
+    por SSH, ver ActualizadorSinVentana) haga EXACTAMENTE lo mismo que el
+    botón: la misma vuelta atrás si una copia falla, el mismo freno con la
+    Caja abierta y la misma revisión final. Dos copias de esto garantizaban
+    que en tres meses una estuviera arreglada y la otra no.
+
+    Quien lo use pone `origen`, `_cola` y `_log` (que puede llamarse desde
+    cualquier hilo), y `_reevaluar_boton_pin`.
+    """
 
     def _hacer_actualizacion(self, datos):
         destino = datos["destino"]
@@ -1055,6 +1073,8 @@ class Actualizador(tk.Tk):
             self._log("   Sacale una foto a esta pantalla antes de irte del local.")
         else:
             self._log("\n   Todo en SI. La instalación quedó lista.")
+        # El modo sin ventana devuelve "terminó con pendientes" mirando esto.
+        self.filas_revision = filas
         self._guardar_informe(filas)
 
     def _puerto_remoto(self, destino) -> int:
@@ -1290,7 +1310,155 @@ class Actualizador(tk.Tk):
                    f"   Detalle: {detalle}\n")
 
 
+class Actualizador(TrabajoDeActualizacion, VentanaDelActualizador):
+    """El Actualizador de siempre: la ventana con el trabajo adentro."""
+
+
+# ---------------------------------------------------------------------- #
+# Sin ventana: para actualizar la PC del local por SSH, desde la casa de
+# Matías (scripts/actualizar_por_ssh.sh).
+# ---------------------------------------------------------------------- #
+# Lo que devuelve como código de salida. La laptop lo lee de la última línea
+# del informe ("=== FIN: <código> ..."), no del código de salida: por SSH, con
+# PowerShell en el medio, un código distinto de 0 puede llegar como 1.
+TERMINO_BIEN = 0          # actualizada, y la revisión final toda en SI
+TERMINO_CON_PENDIENTES = 1  # actualizada, pero la revisión final dejó algo en NO
+NO_SE_TOCO_NADA = 2       # la Caja abierta, falta un programa, no está la instalación...
+SE_DETUVO = 3             # se cortó con algo ya parado o copiado: leer el informe
+
+_QUE_QUIERE_DECIR = {
+    TERMINO_BIEN: "actualizada, revisión final toda en SI",
+    TERMINO_CON_PENDIENTES: "actualizada, con pendientes en la revisión final",
+    NO_SE_TOCO_NADA: "no se tocó nada",
+    SE_DETUVO: "se detuvo: leer el informe",
+}
+
+
+class ActualizadorSinVentana(TrabajoDeActualizacion):
+    """El trabajo del botón ACTUALIZAR, escrito en un archivo en vez de en la
+    pantalla. El .exe está compilado sin consola (--noconsole), así que por
+    SSH no tiene adónde imprimir: el informe es lo único que queda, y la
+    laptop lo trae y lo muestra."""
+
+    def __init__(self, origen: str, informe: str):
+        self.origen = origen
+        self.informe = informe
+        self.filas_revision = None
+        # _hacer_actualizacion encola acá "reevaluá el botón del PIN": sin
+        # ventana no hay botón, y nadie la vacía.
+        self._cola = queue.Queue()
+
+    def _log(self, texto):
+        # Sin IPs: este informe se trae a la laptop y se puede terminar
+        # pegando en un chat (regla 4). Línea por línea y cerrando el
+        # archivo cada vez, para que la laptop vea el avance y para que un
+        # corte deje escrito todo lo que pasó hasta ahí.
+        texto = _tapar_ips(texto)
+        try:
+            with open(self.informe, "a", encoding="utf-8") as f:
+                f.write(texto + "\n")
+        except OSError:
+            pass
+        try:
+            if sys.stdout is not None:
+                print(texto, flush=True)
+        except Exception:
+            pass
+
+    def _reevaluar_boton_pin(self):
+        pass
+
+
+def _opcion(argv: list, nombre: str):
+    """El valor que sigue a `nombre` en la línea de comandos, o None.
+
+    A mano y no con argparse: argparse, ante un error, imprime en stderr y
+    sale, y un .exe sin consola no tiene stderr — moriría sin dejar nada."""
+    if nombre not in argv:
+        return None
+    i = argv.index(nombre)
+    if i + 1 >= len(argv) or argv[i + 1].startswith("--"):
+        raise ValueError(f"falta la carpeta o el archivo después de {nombre}")
+    return argv[i + 1]
+
+
+def _commit_del_build(origen: str) -> str:
+    """De qué build son los programas nuevos (el BUILD.txt que deja GitHub)."""
+    try:
+        with open(os.path.join(origen, "BUILD.txt"), encoding="utf-8", errors="replace") as f:
+            for linea in f:
+                if linea.startswith("commit:"):
+                    return linea.split(":", 1)[1].strip()[:12]
+    except OSError:
+        pass
+    return "?"
+
+
+def correr_sin_ventana(argv: list) -> int:
+    """OtterActualizador.exe --sin-ventana [--informe ARCHIVO] [--destino CARPETA] [--origen CARPETA]
+
+    Hace lo mismo que el botón ACTUALIZAR (con copia de la base, y la API del
+    celular solo si ya estaba instalada: instalarla de cero pide el PIN de
+    Leo en persona) y escribe todo en el informe, que termina con
+    "=== FIN: <código> (...) ===". Devuelve ese mismo código.
+
+    Nunca lanza: hasta un error inesperado termina en el informe.
+    """
+    informe = None
+    trabajo = None
+    try:
+        origen = _opcion(argv, "--origen") or buscar_origen()
+        informe = _opcion(argv, "--informe") or os.path.join(origen, "resultado_actualizacion.txt")
+        try:
+            # De cero: un FIN de una corrida anterior no puede leerse como el de esta.
+            os.remove(informe)
+        except OSError:
+            pass
+        trabajo = ActualizadorSinVentana(origen, informe)
+        trabajo._log(f"=== ACTUALIZADOR SIN VENTANA — {datetime.now():%Y-%m-%d %H:%M} ===")
+        trabajo._log(f"Programas nuevos en: {origen} (build {_commit_del_build(origen)})")
+        trabajo._log(f"Como administrador: {'SI' if es_administrador() else 'NO'}\n")
+
+        destino = _opcion(argv, "--destino") or detectar_instalacion()[0]
+        if not destino or not os.path.isdir(destino):
+            trabajo._log("No se encontró la instalación de Otter (C:\\SistemaDual): no se tocó nada.")
+            codigo = NO_SE_TOCO_NADA
+        else:
+            try:
+                trabajo._hacer_actualizacion({"destino": destino, "backup": True, "celular": False})
+                local = os.path.isdir(os.path.join(destino, "MaestroCaja"))
+                filas = trabajo.filas_revision
+                if not local:
+                    codigo = TERMINO_BIEN
+                elif filas and all(ok for _q, ok, _d in filas):
+                    codigo = TERMINO_BIEN
+                else:
+                    codigo = TERMINO_CON_PENDIENTES
+            except ActualizacionCortada as e:
+                trabajo._log(f"\n*** LA ACTUALIZACIÓN SE DETUVO ***\n{texto_error_actualizacion(e)}")
+                codigo = SE_DETUVO
+            except Exception as e:
+                # Todo lo que _hacer_actualizacion lanza sin envolver pasa ANTES
+                # de parar un servicio o copiar un programa: la Caja abierta,
+                # un programa que falta en el build, la copia de la base.
+                trabajo._log(f"\n*** NO SE ACTUALIZÓ ***\n{texto_error_actualizacion(e)}")
+                codigo = NO_SE_TOCO_NADA
+    except BaseException as e:
+        import traceback
+        codigo = SE_DETUVO
+        texto = f"\n*** ERROR INESPERADO ***\n{type(e).__name__}: {e}\n{traceback.format_exc()}"
+        if trabajo is None and informe:
+            trabajo = ActualizadorSinVentana("", informe)
+        if trabajo is not None:
+            trabajo._log(texto)
+    if trabajo is not None:
+        trabajo._log(f"\n=== FIN: {codigo} ({_QUE_QUIERE_DECIR[codigo]}) ===")
+    return codigo
+
+
 def main():
+    if "--sin-ventana" in sys.argv[1:]:
+        sys.exit(correr_sin_ventana(sys.argv[1:]))
     Actualizador().mainloop()
 
 

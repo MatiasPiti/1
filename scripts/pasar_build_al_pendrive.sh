@@ -38,6 +38,9 @@
 #                                                             Actualizador, deja el del
 #                                                             pendrive; sin el USB de
 #                                                             Mantenimiento, saca el del pendrive)
+#   scripts/pasar_build_al_pendrive.sh --solo-bajar           solo deja el build de hoy en
+#                                                             ~/otter_builds, sin pendrive (lo usa
+#                                                             scripts/actualizar_por_ssh.sh)
 #   --pendrive /run/media/<usuario>/<NOMBRE>   si hay mas de un pendrive enchufado
 #   --no-expulsar                              no expulsarlo al terminar
 set -euo pipefail
@@ -49,9 +52,11 @@ WORKFLOW="panel-dueno.yml"
 # otro build. Tampoco este script, su prueba ni el README de las pruebas, que no cambian ningun .exe
 # (el workflow si corre con ellos, para probarlos): un arreglo de este script no obliga a bajar otros
 # 750 MB. Las apps del celular (apps/movil_*) tampoco: son los APK, ningun .exe las lleva, y sin esto
-# mostrar algo nuevo en el celular obligaba a bajar otro build igual al anterior (5/12/2026).
+# mostrar algo nuevo en el celular obligaba a bajar otro build igual al anterior (5/12/2026). Ni lo
+# de actualizar por SSH (scripts/actualizar_por_ssh.sh, scripts/otter_remoto.ps1 y su prueba): corre
+# en la laptop, y el ayudante viaja a la PC en cada corrida, no adentro de un .exe.
 # Si cambia uno, cambiar el otro (tests/test_build_al_pendrive.py los compara).
-RUTAS_BUILD=(apps ':(exclude)apps/movil_*' pos_core services sql tests build scripts ':(exclude)scripts/*.txt' requirements.txt .github/workflows/panel-dueno.yml ':(exclude)scripts/pasar_build_al_pendrive.sh' ':(exclude)tests/test_build_al_pendrive.py' ':(exclude)tests/README.md')
+RUTAS_BUILD=(apps ':(exclude)apps/movil_*' pos_core services sql tests build scripts ':(exclude)scripts/*.txt' requirements.txt .github/workflows/panel-dueno.yml ':(exclude)scripts/pasar_build_al_pendrive.sh' ':(exclude)tests/test_build_al_pendrive.py' ':(exclude)tests/README.md' ':(exclude)scripts/actualizar_por_ssh.sh' ':(exclude)scripts/otter_remoto.ps1' ':(exclude)tests/test_actualizar_por_ssh.py')
 # Las que el Actualizador busca al lado suyo (las 8 del paso 3 de la guia de despliegue).
 APPS_ACTUALIZADOR=(OtterActualizador MaestroCaja MaestroDueno StockService DuenoRemoto ApiCelular OtterBlindaje USB_Mantenimiento)
 # Las herramientas: van en el pendrive, pero no se instalan en el local (el Actualizador es el que
@@ -231,7 +236,7 @@ PY
 }
 
 # ---------------------------------------------------------------- qué se copia y adónde
-pendrive=""; emergencia=""; expulsar=1; apps=(); guardar=0; build_dir=""; desde=""; sin_herramienta=()
+pendrive=""; emergencia=""; expulsar=1; apps=(); guardar=0; build_dir=""; desde=""; sin_herramienta=(); solo_bajar=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --pendrive)    [ $# -ge 2 ] || frenar "falta la carpeta despues de --pendrive"; pendrive="$2"; shift 2 ;;
@@ -240,12 +245,17 @@ while [ $# -gt 0 ]; do
         --desde)       [ $# -ge 2 ] || frenar "falta la carpeta despues de --desde"; desde="$2"; shift 2 ;;
         --build)       [ $# -ge 2 ] || frenar "falta la carpeta despues de --build"; build_dir="$2"; shift 2 ;;
         --no-expulsar) expulsar=0; shift ;;
+        --solo-bajar)  solo_bajar=1; shift ;;
         -h|--help)     awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; exit 0 ;;
         -*)            frenar "no conozco la opcion $1 (ver --help)" ;;
         *)             esta_en "$1" "${TODAS[@]}" || frenar "no hay ninguna app que se llame $1"; apps+=("$1"); shift ;;
     esac
 done
 [ "$guardar" = 0 ] || [ -z "$build_dir" ] || frenar "--guardar y --build no van juntos"
+if [ "$solo_bajar" = 1 ]; then
+    [ "$guardar" = 0 ] && [ -z "$build_dir" ] && [ -z "$emergencia" ] && [ -z "$pendrive" ] && [ ${#apps[@]} -eq 0 ] \
+        || frenar "--solo-bajar va solo: baja el build de hoy y no toca ningun pendrive"
+fi
 [ "$guardar" = 0 ] || [ -z "$emergencia" ] || frenar "--guardar es para el pendrive del Actualizador, no para uno de emergencia"
 [ -z "$desde" ] || [ "$guardar" = 1 ] || frenar "--desde va con --guardar"
 [ -z "$desde" ] || [ -z "$pendrive" ] || frenar "--desde y --pendrive no van juntos: con --desde el origen es esa carpeta"
@@ -273,7 +283,9 @@ if [ "$desde_github" = 1 ]; then
     gh auth status >/dev/null 2>&1 || frenar "gh no tiene sesion de GitHub: corre  gh auth login  (una sola vez)"
 fi
 
-if [ -n "$desde" ]; then
+if [ "$solo_bajar" = 1 ]; then
+    :   # sin pendrive: solo el build, para mandarlo por SSH
+elif [ -n "$desde" ]; then
     # --guardar --desde: el origen es esa carpeta, este o no en un pendrive.
     [ -d "$desde" ] || frenar "$desde no es una carpeta"
     origen="$(cd "$desde" && pwd -P)"
@@ -506,6 +518,10 @@ else
     fi
     fecha_build="$(tr -d '\r' < "$build/BUILD.txt" | sed -n 's/^fecha (UTC): //p')"
     descripcion="Build ${elegido:0:7}, compilado ${fecha_build:-?} (hora UTC)"
+fi
+if [ "$solo_bajar" = 1 ]; then
+    verde "$descripcion: listo en $build"
+    exit 0
 fi
 
 if [ -n "$build_dir" ]; then

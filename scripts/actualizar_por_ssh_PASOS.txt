@@ -1,0 +1,200 @@
+===========================================================
+ ACTUALIZAR LA PC DEL LOCAL DESDE CASA, POR SSH (12/12/2026)
+ sin pendrive y sin viajar
+ Otter - El Galpon Del Nono
+===========================================================
+
+Este archivo alcanza solo: no hace falta abrir ningun otro.
+
+Hace lo mismo que llevar el pendrive y apretar ACTUALIZAR en
+la PC del local, desde la laptop, por el SSH de otter_soporte
+sobre Tailscale. El Actualizador corre alla como tarea de
+Windows: si se corta la conexion, la actualizacion sigue sola
+y termina igual.
+
+Todo es en la laptop (fish), desde la carpeta del repo, de a
+una linea. Unos 10 minutos la primera vez; despues, uno solo
+mas lo que tarde en mandarse el build (la primera vez, varios
+cientos de MB: depende de la conexion del local).
+
+La laptop de Leo NO se actualiza asi (no tiene SSH): va con el
+pendrive, DESPUES de la PC del local (paso 10).
+
+
+-----------------------------------------------------------
+QUE TRAE ESTE BUILD
+-----------------------------------------------------------
+- Los vencimientos (12/12): la pestana "Vencimientos" del
+  Panel y del Dueno Remoto y los avisos en la app del deposito
+  (la app 1.1.0 va aparte, paso 10). El servicio crea las
+  tablas nuevas al arrancar; no se toca ninguna de las que ya
+  existen. Todo opcional: si nadie anota una fecha, no cambia
+  nada.
+- El Actualizador que sabe correr sin ventana (lo que usa
+  esto mismo). La Caja cobra y graba las ventas igual que hoy.
+
+
+-----------------------------------------------------------
+ANTES
+-----------------------------------------------------------
+- Avisale a Leo que esa noche se actualiza, y que la Caja y el
+  Panel tienen que quedar CERRADOS (si estan abiertos, el
+  script no toca nada y lo dice).
+- De noche, o con el negocio cerrado. No con gente cobrando.
+- NO le saques foto a la consola en los pasos 2 y 3: ahi se ve
+  la direccion de la PC. Lo demas sale sin direcciones (sale
+  como "la-PC") y se puede mandar.
+
+
+-----------------------------------------------------------
+PASO 1. El repo al dia
+-----------------------------------------------------------
+    cd ~/SistemaDual-src
+    git pull
+
+
+-----------------------------------------------------------
+PASO 2. Tailscale andando en la laptop
+-----------------------------------------------------------
+    tailscale status
+
+  La PC "caja" tiene que figurar. Si al final dice
+  "network is down", es la laptop:
+
+    sudo systemctl restart tailscaled
+
+
+-----------------------------------------------------------
+PASO 3. La llave de la laptop (UNA sola vez)
+-----------------------------------------------------------
+    scripts/actualizar_por_ssh.sh --instalar-llave
+
+  - Crea la llave de la laptop (en ~/.ssh/otter_soporte). Te
+    pide una frase: Enter dos veces (vacia) para que no la
+    pida cada vez.
+  - Si pregunta "Are you sure you want to continue
+    connecting", contesta yes (pasa solo si la laptop nunca
+    entro a la PC).
+  - Te pide la contrasena de otter_soporte (la nueva). Se
+    escribe sin que se vea nada.
+  - Tiene que terminar en verde: "Listo: esta laptop entra a
+    la PC con su llave, sin contrasena".
+  - Desde ahi, nunca mas la contrasena: el resto va con la
+    llave.
+
+
+-----------------------------------------------------------
+PASO 4. El build de hoy
+-----------------------------------------------------------
+  Cuando el codigo llega a main, GitHub tarda unos 15 minutos
+  en compilarlo. Despues:
+
+    scripts/pasar_build_al_pendrive.sh --solo-bajar
+
+  Termina con "listo en ~/otter_builds/...". No pide pendrive.
+
+
+-----------------------------------------------------------
+PASO 5. La vuelta atras al dia (DESPUES del paso 4)
+-----------------------------------------------------------
+  En la PC del local anda el build 3a93e40 desde el 5/12, y es
+  el que tiene el pendrive OTTER. Lo guardado en la laptop es
+  de antes (la Caja del 1/12 y el resto del 28/11): se
+  reemplaza. Enchufa el pendrive OTTER y:
+
+    rm -r ~/otter_builds/guardado
+    scripts/pasar_build_al_pendrive.sh --guardar
+
+  Tiene que decir que guardo la Caja, el Panel y el servicio.
+  (Va despues del paso 4 a proposito: con el 3a93e40 todavia
+  bajado en la laptop, --guardar lo tomaria por un build nuevo
+  y no lo guardaria.)
+
+
+-----------------------------------------------------------
+PASO 6 (opcional). Mandarlo de dia
+-----------------------------------------------------------
+    scripts/actualizar_por_ssh.sh --solo-mandar
+
+  Lo deja en la PC sin instalar nada: la Caja puede estar
+  abierta y cobrando. A la noche, el paso 7 no lo manda de
+  nuevo. Si se corta, volve a correrlo: sigue desde donde
+  quedo.
+
+
+-----------------------------------------------------------
+PASO 7. Actualizar (de noche, Caja y Panel cerrados)
+-----------------------------------------------------------
+    scripts/actualizar_por_ssh.sh
+
+  Va mostrando lo que hace el Actualizador en la PC y la
+  revision final de siempre (la tabla SI/NO). Como termina:
+
+  - Verde "LISTO": actualizada y la revision toda en SI.
+  - Amarillo: actualizada, pero la revision dejo algo en NO.
+    Manda las lineas [NO] (estan arriba, y en el archivo que
+    dice al final: ~/otter_builds/ssh/resultado-....txt, que
+    no tiene direcciones).
+  - Rojo "No se toco nada": arriba dice por que (lo comun: la
+    Caja o el Panel abiertos). El build queda en la PC:
+    cuando se pueda, el mismo comando otra vez.
+  - Rojo "La actualizacion se detuvo": arriba dice en que paso
+    y que quedo andando. Ver el paso 9.
+
+  Si se corta la conexion a la mitad, la actualizacion sigue
+  sola en la PC. Para ver como termino:
+
+    scripts/actualizar_por_ssh.sh --resultado
+
+
+-----------------------------------------------------------
+PASO 8. Probar
+-----------------------------------------------------------
+  La revision final ya mira el servicio, el puerto y el
+  respaldo. Lo que falta lo ve Leo al otro dia: que la Caja
+  abra con "Venta 1" arriba del carrito y cobre. Si la Caja no
+  abre, paso 9 ese mismo dia, antes de abrir el negocio.
+
+
+-----------------------------------------------------------
+PASO 9. Si algo salio mal: la vuelta atras
+-----------------------------------------------------------
+    scripts/actualizar_por_ssh.sh --build ~/otter_builds/guardado
+
+  Instala lo del paso 5 (lo que andaba), con el Actualizador
+  del build de hoy (el que sabe correr sin ventana: por eso el
+  build de hoy tiene que seguir en ~/otter_builds).
+
+
+-----------------------------------------------------------
+PASO 10. Despues
+-----------------------------------------------------------
+  - La laptop de Leo, con el pendrive y el Actualizador, como
+    siempre (scripts/pasar_build_al_pendrive.sh y el
+    Actualizador en la laptop). Siempre DESPUES de la PC del
+    local.
+  - La app del deposito 1.1.0 (los avisos de vencimiento):
+    desde la laptop, el tag
+
+      git tag deposito-v1.1.0
+      git push origin deposito-v1.1.0
+
+    y en el celular del empleado se instala encima de la
+    1.0.0 (si el Samsung la rechaza, por cable:
+    adb install -r otter-deposito.apk).
+
+
+-----------------------------------------------------------
+SI ALGO NO ANDA
+-----------------------------------------------------------
+- "no encuentro la PC ... en Tailscale": paso 2.
+- "no pude entrar a la PC con la llave de esta laptop": la PC
+  apagada o dormida (la app de Tailscale del celular la tiene
+  que mostrar conectada), o la llave nunca se puso (paso 3).
+- "en el disco de la PC no hay lugar": dice cuanto hace falta.
+  No se toco nada.
+- "el Actualizador de ese build no sabe correr sin ventana":
+  el build es de antes del 12/12. No se toco nada; paso 4 con
+  el build de hoy.
+- Cualquier otra cosa en rojo: copia el texto (no una foto de
+  los pasos 2 y 3) y mandaselo a Claude.
