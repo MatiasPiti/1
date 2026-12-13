@@ -85,6 +85,12 @@ esperar("'*S-1-5-32-544'" in ayudante and "'*S-1-5-18'" in ayudante,
 # "$SID_X:(OI)" PowerShell lo lee como una variable con ámbito (como $env:) y queda vacía.
 esperar(not re.search(r'"\$[A-Za-z_]+:', ayudante),
         'otter_remoto.ps1 tiene "$variable:..." en un texto: PowerShell lo lee como $env: (va "$($variable):")')
+# Lanzado desde un PowerShell 7 (el CI, o un SSH con pwsh), el 5.1 hereda sus carpetas de módulos
+# y los cmdlets que vienen de un módulo "no existen": en el CI de Windows, Get-FileHash. Lo crítico
+# va con .NET, y el ayudante limpia esas carpetas al arrancar.
+for cmdlet in ("Get-FileHash", "Get-Acl", "Set-Acl", "New-TemporaryFile", "Format-Hex", "New-Guid"):
+    esperar(cmdlet not in ayudante, f"otter_remoto.ps1 usa {cmdlet}, que puede no cargar (va con .NET)")
+esperar("PSModulePath" in ayudante, "otter_remoto.ps1 no limpia las carpetas de módulos de PowerShell 7")
 # El script y el ayudante hablan de la misma carpeta y del mismo informe que lee el Actualizador.
 m = re.search(r"\[string\]\$Base = '([^']+)'", ayudante)
 esperar(m and f"BASE_WIN='{m.group(1)}'" in script,
@@ -553,11 +559,17 @@ def ps(*args):
 
 
 def sids(ruta):
+    # Con GetAccessControl() y no con Get-Acl: este powershell.exe lo lanza Python desde el pwsh 7
+    # del CI y hereda sus carpetas de módulos, y ahí Get-Acl "no existe" (devolvía vacío).
     r = subprocess.run(["powershell", "-NoProfile", "-Command",
-                        f"$a = Get-Acl -LiteralPath '{ruta}'; 'PROTEGIDA=' + $a.AreAccessRulesProtected; "
-                        "$a.Access | ForEach-Object { 'SID=' + $_.IdentityReference.Translate("
-                        "[Security.Principal.SecurityIdentifier]).Value }"], capture_output=True, text=True, timeout=60)
+                        f"$a = (Get-Item -LiteralPath '{ruta}' -Force).GetAccessControl(); "
+                        "'PROTEGIDA=' + $a.AreAccessRulesProtected; "
+                        "$a.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | "
+                        "ForEach-Object { 'SID=' + $_.IdentityReference.Value }"],
+                       capture_output=True, text=True, timeout=60)
     lineas = r.stdout.splitlines()
+    if not any(l.startswith("PROTEGIDA=") and len(l) > 10 for l in lineas):
+        print("No se pudieron leer los permisos de", ruta, "->", (r.stdout + r.stderr).strip()[:500])
     return ("PROTEGIDA=True" in lineas), {l[4:] for l in lineas if l.startswith("SID=")}
 
 

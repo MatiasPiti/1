@@ -35,6 +35,15 @@ $SID_ADMINISTRADORES = '*S-1-5-32-544'
 $SID_SYSTEM = '*S-1-5-18'
 $EsWindows = ($PSVersionTable.PSEdition -eq 'Desktop') -or ($IsWindows -eq $true)
 
+# Si a este PowerShell 5.1 lo lanzo algo que corria en PowerShell 7 (pasa en el CI de GitHub, y
+# pasaria si el SSH de la PC usara pwsh), hereda las carpetas de modulos de la 7 y los cmdlets que
+# se cargan de un modulo (el hash de archivos, leer permisos) "no existen". Se sacan esas carpetas.
+if ($PSVersionTable.PSEdition -eq 'Desktop' -and $env:PSModulePath) {
+    $env:PSModulePath = (@($env:PSModulePath -split ';' | Where-Object {
+        $_ -and ($_ -notmatch '\\PowerShell\\(\d|Modules)')
+    }) -join ';')
+}
+
 function Fallar($texto) {
     Write-Output "ERROR=$texto"
     exit 1
@@ -153,7 +162,15 @@ try {
             ExigirNombre
             $paquete = Join-Path $Base "$Nombre.tar.gz"
             if (-not (Test-Path -LiteralPath $paquete)) { Fallar 'no esta el paquete' }
-            Write-Output "HUELLA=$((Get-FileHash -LiteralPath $paquete -Algorithm SHA256).Hash.ToLowerInvariant())"
+            # Con .NET y no con el cmdlet del hash: vive en un modulo que puede no cargar.
+            $flujo = [IO.File]::OpenRead((Resolve-Path -LiteralPath $paquete).ProviderPath)
+            try {
+                $sha = [Security.Cryptography.SHA256]::Create()
+                $bytes = $sha.ComputeHash($flujo)
+            } finally {
+                $flujo.Dispose()
+            }
+            Write-Output "HUELLA=$((($bytes | ForEach-Object { $_.ToString('x2') }) -join ''))"
         }
         'desempacar' {
             ExigirNombre
