@@ -591,7 +591,7 @@ elif os.name == "nt":
             f"preparar en Windows no anduvo ({codigo}):\n{texto}")
     protegida, quienes = sids(base_w)
     esperar(protegida and quienes == {"S-1-5-32-544", "S-1-5-18"},
-            f"la carpeta no quedó solo para Administradores y SYSTEM (protegida={protegida}, {quienes})")
+            f"la carpeta no quedó solo para Administradores y SYSTEM (protegida={protegida}, {quienes}):\n{texto}")
     # Un paquete como el de la laptop, con el tar de Windows.
     origen_w = tempfile.mkdtemp(prefix="paq_")
     for app in ("OtterActualizador", "MaestroCaja", "MaestroDueno", "StockService"):

@@ -63,6 +63,36 @@ function Correr($programa, [string[]]$argumentos) {
     return @{ Codigo = $codigo; Salida = $salida.Trim() }
 }
 
+# Deja $ruta solo para administradores y SYSTEM y lo COMPRUEBA leyendo los permisos de vuelta:
+# que icacls salga con 0 no dice que no quedo nadie mas. Lo que sobre (en el CI aparecio
+# S-1-3-4, "derechos del propietario", de la carpeta de mas arriba) se saca y se vuelve a mirar.
+function SoloAdministradores($ruta, [string[]]$permisos, $que) {
+    $r = Correr 'icacls' (@($ruta, '/inheritance:r', '/grant:r') + $permisos)
+    if ($r.Codigo -ne 0) { Fallar "no se pudieron fijar los permisos de $($que): $($r.Salida)" }
+    $validos = @($SID_ADMINISTRADORES.TrimStart('*'), $SID_SYSTEM.TrimStart('*'))
+    $sacados = @()
+    for ($vuelta = 0; $vuelta -lt 2; $vuelta++) {
+        $item = Get-Item -LiteralPath $ruta -Force
+        $acl = $item.GetAccessControl()
+        $reglas = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+        $otros = @($reglas | ForEach-Object { $_.IdentityReference.Value } |
+                   Where-Object { $validos -notcontains $_ } | Select-Object -Unique)
+        $presentes = @($reglas | ForEach-Object { $_.IdentityReference.Value } | Select-Object -Unique)
+        $faltan = @($validos | Where-Object { $presentes -notcontains $_ })
+        if ($acl.AreAccessRulesProtected -and $otros.Count -eq 0 -and $faltan.Count -eq 0) {
+            if ($sacados.Count -gt 0) { Write-Output "PERMISOS_SACADOS=$($sacados -join ',')" }
+            return
+        }
+        if ($vuelta -gt 0 -or $faltan.Count -gt 0 -or -not $acl.AreAccessRulesProtected) { break }
+        foreach ($sid in $otros) {
+            $acl.PurgeAccessRules([Security.Principal.SecurityIdentifier]$sid)
+            $sacados += $sid
+        }
+        $item.SetAccessControl($acl)
+    }
+    Fallar "$que no quedo solo para administradores y SYSTEM (sobran: $($otros -join ','); faltan: $($faltan -join ','))"
+}
+
 function EstadoTarea() {
     if (-not $EsWindows) { return 'no_aplica' }
     $t = Get-ScheduledTask -TaskName $Tarea -ErrorAction SilentlyContinue
@@ -120,9 +150,7 @@ try {
             # Una carpeta nueva en C:\ hereda "Usuarios autentificados: Modificar". Aca adentro
             # va un .exe que corre como SYSTEM: solo los administradores y SYSTEM pueden tocarla.
             if ($EsWindows) {
-                $r = Correr 'icacls' @($Base, '/inheritance:r', '/grant:r',
-                                       "$($SID_ADMINISTRADORES):(OI)(CI)F", "$($SID_SYSTEM):(OI)(CI)F")
-                if ($r.Codigo -ne 0) { Fallar "no se pudieron fijar los permisos de $($Base): $($r.Salida)" }
+                SoloAdministradores $Base @("$($SID_ADMINISTRADORES):(OI)(CI)F", "$($SID_SYSTEM):(OI)(CI)F") $Base
                 Write-Output 'PERMISOS=ok'
             } else {
                 Write-Output 'PERMISOS=no_aplica'
@@ -283,9 +311,7 @@ try {
             # El SSH de Windows IGNORA este archivo si alguien mas que administradores y SYSTEM
             # puede leerlo o escribirlo: se fija cada vez, sin herencia.
             if ($EsWindows) {
-                $r = Correr 'icacls' @($ArchivoLlaves, '/inheritance:r', '/grant:r',
-                                       "$($SID_ADMINISTRADORES):F", "$($SID_SYSTEM):F")
-                if ($r.Codigo -ne 0) { Fallar "no se pudieron fijar los permisos de las llaves: $($r.Salida)" }
+                SoloAdministradores $ArchivoLlaves @("$($SID_ADMINISTRADORES):F", "$($SID_SYSTEM):F") 'el archivo de las llaves'
             }
             # El sshd_config de fabrica lee las llaves de los administradores de ese archivo; si
             # alguien comento esas lineas, la llave no va a andar y hay que decirlo.
