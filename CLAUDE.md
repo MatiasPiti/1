@@ -1605,6 +1605,15 @@ build por SSH y corre allá el Actualizador sin ventana. Guía para Matías:
   y que el antivirus deje correr el Actualizador desde esa carpeta (la exclusión es de
   `C:\SistemaDual`). Corriendo como SYSTEM, lo que la revisión final copia "al Escritorio" va al
   Escritorio de SYSTEM (no lo ve nadie); la tabla llega igual a la laptop en el informe.
+- **Lo que agarró el CI de Windows (12 y 13/12), y frenó el build de `main` hasta arreglarlo:**
+  - **Un `powershell.exe` 5.1 lanzado desde algo que corría en PowerShell 7 hereda las carpetas de
+    módulos de la 7, y los cmdlets que se cargan de un módulo "no existen"** (`Get-FileHash`,
+    `Get-Acl`). Los que vienen de fábrica (`Get-Item`, `Test-Path`) andan, así que parece un error
+    suelto. El ayudante saca esas carpetas al arrancar y calcula el sha256 con .NET; la prueba
+    falla si vuelve a aparecer uno de esos cmdlets.
+  - **Que `icacls` salga con 0 no dice que no quedó nadie más**: quedó S-1-3-4 ("derechos del
+    propietario", heredado de la carpeta temporal de Python). El ayudante relee los permisos, saca
+    lo que sobre y, si no quedan solo administradores y SYSTEM, frena.
 - **Necesita un build nuevo**: el `3a93e40` que tiene el local no conoce `--sin-ventana`. Lo trae el
   build de `main` con este cambio (el mismo que los vencimientos).
 
