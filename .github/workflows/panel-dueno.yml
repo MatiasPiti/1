@@ -492,6 +492,120 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  exe-ssh-laptop:
+    # OtterSSH.exe: deja el SSH de soporte andando en la laptop del dueño y lo prueba (22/12/2026:
+    # el 13/12 quedó a medias en la laptop de Leo, con el sftp cortado). Se corre UNA vez desde un
+    # pendrive, así que acá no alcanza con compilarlo: se lo CORRE de verdad en este Windows (que
+    # es descartable), se entra con la llave desde afuera del programa, se rompe a propósito lo
+    # que ya se rompió alguna vez y se vuelve a correr el script para ver que lo arregle.
+    name: OtterSSH.exe (SSH de la laptop del dueño, probado de verdad)
+    if: github.event_name != 'pull_request'
+    needs: [python-linux, python-windows]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Compilar (build\build_ssh_laptop.bat)
+        shell: cmd
+        run: |
+          call build\build_ssh_laptop.bat
+          if errorlevel 1 exit /b 1
+
+      - name: Una llave como la de Matías, y el .msi oficial al lado por si Windows Update no anda
+        run: |
+          $k = Join-Path $env:RUNNER_TEMP 'matias'
+          & ssh-keygen -q -t ed25519 -C 'matias@laptop' -f $k -N '""'
+          if (-not (Test-Path "$k.pub")) { throw 'no se creo la llave' }
+          icacls $k /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
+          Copy-Item "$k.pub" dist\otter_soporte.pub
+          try {
+              $rel = Invoke-RestMethod https://api.github.com/repos/PowerShell/Win32-OpenSSH/releases/latest -Headers @{ Authorization = "Bearer ${{ github.token }}" }
+              $a = @($rel.assets | Where-Object { $_.name -match '^OpenSSH-Win64-v[\d.]+\.msi$' })[0]
+              if ($a) { Invoke-WebRequest $a.browser_download_url -OutFile (Join-Path dist $a.name); Write-Host "msi: $($a.name)" }
+          } catch { Write-Host "No se pudo bajar el .msi (se prueba sin): $_" }
+
+      - name: 1. El .exe de verdad (--autoprueba), con la llave
+        run: |
+          $inf = Join-Path $env:RUNNER_TEMP 'ssh1.txt'
+          $p = Start-Process dist\OtterSSH.exe -ArgumentList @('--autoprueba', "`"$inf`"", '--llave', "`"$((Resolve-Path dist\otter_soporte.pub).Path)`"") -Wait -PassThru
+          Get-Content $inf -Encoding UTF8
+          # Tailscale no está en este Windows: esa fila da NO y el resultado FALTA. Todo lo demás, no.
+          $mal = @(Select-String -Path $inf -Pattern '^\[NO\] ' | Where-Object { $_.Line -notmatch '^\[NO\] Tailscale:' })
+          if ($mal.Count -gt 0) { throw "quedaron filas en NO: $($mal.Line -join ' | ')" }
+          if (-not (Select-String -Path $inf -SimpleMatch 'Prueba de verdad' -Quiet)) { throw 'no hizo la prueba de verdad' }
+          if (Select-String -Path $inf -Pattern '\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b' -Quiet) { throw 'el informe muestra una IP' }
+          if ($p.ExitCode -ne 1) { throw "salio con $($p.ExitCode) (se esperaba 1, solo por Tailscale)" }
+
+      - name: 2. Desde afuera del programa, con la llave de Matías (ssh, PowerShell y sftp)
+        run: |
+          $k = Join-Path $env:RUNNER_TEMP 'matias'
+          $kh = (Join-Path $env:RUNNER_TEMP 'conocidos') -replace '\\', '/'
+          $o = @('-i', $k, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', "UserKnownHostsFile=$kh")
+          $w = & ssh @o otter_soporte@127.0.0.1 whoami
+          if ("$w" -notmatch 'otter_soporte') { throw "ssh con la llave: $w" }
+          $ps = & ssh @o otter_soporte@127.0.0.1 'powershell -NoProfile -Command Write-Output OTTER_PS'
+          if ("$ps" -notmatch 'OTTER_PS') { throw "PowerShell por ssh: $ps" }
+          Set-Content (Join-Path $env:RUNNER_TEMP 'lote.txt') -Encoding ASCII -Value @(('lcd ' + ($env:RUNNER_TEMP -replace '\\', '/')), 'put lote.txt subido.txt', 'rm subido.txt')
+          & sftp @o -b (Join-Path $env:RUNNER_TEMP 'lote.txt') otter_soporte@127.0.0.1
+          if ($LASTEXITCODE -ne 0) { throw 'sftp con la llave no anduvo' }
+          # La llave de prueba del script se borro, la de Matias quedo, y el archivo es solo de administradores y SYSTEM.
+          $f = Join-Path $env:ProgramData 'ssh\administrators_authorized_keys'
+          $txt = [IO.File]::ReadAllText($f)
+          if ($txt -match 'otter-prueba-') { throw 'quedo la llave de prueba en el archivo de llaves' }
+          if ($txt -notmatch 'matias@laptop') { throw 'no esta la llave de Matias' }
+          $sids = @((Get-Acl $f).Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Select-Object -Unique)
+          if (@($sids | Where-Object { $_ -notin @('S-1-5-32-544', 'S-1-5-18') }).Count -gt 0) { throw "el archivo de llaves tiene permisos de mas: $($sids -join ',')" }
+          # Ninguna regla deja entrar al 22 desde fuera de Tailscale.
+          $abiertas = @(Get-NetFirewallPortFilter | Where-Object { @($_.LocalPort) -contains '22' } | Get-NetFirewallRule |
+              Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' -and $_.Enabled -eq 'True' } |
+              Where-Object { @((Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $_).RemoteAddress | Where-Object { $_ -notmatch '^100\.64\.0\.0/' }).Count -gt 0 })
+          if ($abiertas.Count -gt 0) { throw "reglas del 22 abiertas: $($abiertas.Name -join ',')" }
+          Write-Host 'Entra con la llave, corre PowerShell, pasa archivos; firewall y llaves en orden'
+
+      - name: 3. Romper lo que ya se rompió alguna vez, y que el script lo arregle
+        run: |
+          New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -Value 'C:\no\existe\shell.exe' -PropertyType String -Force | Out-Null
+          New-NetFirewallRule -Name OtterPruebaAbierta -DisplayName 'Prueba abierta' -Direction Inbound -Protocol TCP -LocalPort 22 -Action Allow | Out-Null
+          Set-LocalUser -Name otter_soporte -PasswordNeverExpires $false
+          Stop-Service sshd -Force
+          Set-Service sshd -StartupType Manual
+          $out = & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ssh_soporte.ps1 -LlavePublica dist\otter_soporte.pub *>&1 | Out-String
+          Write-Host $out
+          foreach ($esperado in @('[ARREGLADO] Servicio sshd', '[ARREGLADO] Firewall del SSH', '[ARREGLADO] Usuario otter_soporte', '[ARREGLADO] Prueba de verdad')) {
+              if (-not $out.Contains($esperado)) { throw "no arreglo: $esperado" }
+          }
+          if (Get-ItemProperty HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -ErrorAction SilentlyContinue) { throw 'quedo el shell por defecto roto' }
+          $dir = (Get-NetFirewallRule -Name OtterPruebaAbierta | Get-NetFirewallAddressFilter).RemoteAddress
+          if ("$dir" -notmatch '^100\.64\.0\.0/') { throw "la regla abierta quedo: $dir" }
+
+      - name: 4. Otra vez, sin nada roto, no cambia nada
+        run: |
+          $out = & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ssh_soporte.ps1 -LlavePublica dist\otter_soporte.pub *>&1 | Out-String
+          Write-Host $out
+          if ($out -match '\[ARREGLADO\]') { throw 'la segunda vez arreglo algo: no es idempotente' }
+          if (-not $out.Contains('[SI] Prueba de verdad')) { throw 'la segunda vez la prueba no dio SI' }
+
+      - name: Log del SSH si algo falló
+        if: failure()
+        run: |
+          Get-WinEvent -LogName 'OpenSSH/Operational' -MaxEvents 40 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: otter-ssh-exe
+          path: dist/OtterSSH.exe
+          if-no-files-found: error
+          retention-days: 14
+
   release-conexion:
     name: Publicar Release de OtterConexion.exe
     if: startsWith(github.ref, 'refs/tags/conexion-v')

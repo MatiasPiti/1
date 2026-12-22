@@ -62,7 +62,7 @@ def guardar_informe(informe, carpeta: str = "") -> str:
             from pos_core.paths import carpeta_escritorio
             carpeta = carpeta_escritorio()
         ruta = os.path.join(carpeta, NOMBRE_INFORME)
-        with open(ruta, "w", encoding="utf-8") as f:
+        with open(ruta, "w", encoding="utf-8-sig") as f:
             f.write(informe.texto())
         return ruta
     except Exception:
@@ -85,7 +85,15 @@ class AppConexion(tk.Tk):
         self._armar()
         ajustar_ventana(self, 860, 600, minimo=(640, 460))
         habilitar_copiar_pegar_global(self)
-        self.after(100, self._bombear)
+        self._latido = self.after(100, self._bombear)
+
+    def destroy(self):
+        # Sin esto, el latido pendiente queda llamando a una ventana que ya no existe.
+        try:
+            self.after_cancel(self._latido)
+        except Exception:
+            pass
+        super().destroy()
 
     def _armar(self):
         marco = ttk.Frame(self, padding=16)
@@ -161,7 +169,7 @@ class AppConexion(tk.Tk):
                     self._listo()
         except queue.Empty:
             pass
-        self.after(100, self._bombear)
+        self._latido = self.after(100, self._bombear)
 
     def _terminar(self, informe):
         self.informe = informe

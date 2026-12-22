@@ -490,7 +490,7 @@ while (app.trabajando or app.informe is None) and time.time() < limite:
 app.update()
 filas = [app.grilla.item(i, "values") for i in app.grilla.get_children()]
 ruta = os.path.join(escritorio, NOMBRE_INFORME)
-texto = open(ruta, encoding="utf-8").read() if os.path.isfile(ruta) else ""
+texto = open(ruta, encoding="utf-8-sig").read() if os.path.isfile(ruta) else ""
 if esperar("ventana", any(f[0] == dc.ARREGLADO and f[1] == "Tailscale conectado" for f in filas),
            f"la tabla no muestra lo arreglado: {filas}") and \
         esperar("ventana", app.lbl_veredicto.cget("text").startswith("ARREGLADO"),

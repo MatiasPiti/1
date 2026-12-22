@@ -1687,6 +1687,43 @@ mentira en las pruebas), la ventana en `apps/conexion/main.py`. Lo cuida `tests/
   Si corre con otra cuenta de administrador que la de Leo, la excepción del proxy va al registro de
   esa cuenta (el Dueño Remoto nuevo no lo necesita).
 
+### EL SSH DE LA LAPTOP DE LEO EN UN BOTÓN: OtterSSH.exe (22/12/2026)
+
+Matías pidió "un .exe que configure todo el SSH para la laptop de Leo", para llevarlo en un USB.
+Quedó **`OtterSSH.exe`** (`apps/ssh_laptop/main.py`), que corre **`scripts/ssh_soporte.ps1`**. Va
+en un pendrive con la llave **pública** de Matías al lado (`otter_soporte.pub`, de `~/.ssh` de su
+laptop: la misma que se instaló en el local el 13/12) y, opcional, el `.msi` oficial de OpenSSH.
+
+- **Lo que hace, y lo comprueba leyendo de vuelta:** OpenSSH (el de Windows o el del `.msi`; si
+  falta, Windows Update y si no el `.msi` del pendrive, solo firmado por Microsoft); `sshd`
+  automático, con reintentos y corriendo; **todas** las reglas del firewall que dejan entrar al 22
+  o a `sshd.exe` limitadas a Tailscale y en cualquier tipo de red (el `.msi` deja una abierta), y
+  las que lo bloquean, apagadas; `otter_soporte` habilitado, administrador, con la contraseña que
+  no vence y oculto (**la contraseña no se toca** si ya existe; si no existe se crea con una al
+  azar que nadie sabe: se entra con la llave); el `sshd_config` con el sftp y las llaves de los
+  administradores (cada cambio con copia y `sshd -t`, si no pasa vuelve la copia); la llave de
+  Matías **con `otter_remoto.ps1 instalar-llave`** (el mismo código de permisos que anduvo en el
+  local); Tailscale en `unattended` y su nombre en la red.
+- **La prueba de verdad:** con una llave temporal entra por SSH a la misma compu (127.0.0.1), corre
+  un comando, corre PowerShell como lo hace `actualizar_por_ssh.sh` y pasa un archivo por sftp. Si
+  algo falla prueba **sin el `DefaultShell`** (lo fija `soporte_remoto.ps1`; si no sirve lo
+  devuelve) y, si el comando anda y el sftp no, con **`internal-sftp`** (si no sirve, vuelve la
+  copia). La llave temporal se saca en un `finally`. Si falla, el informe trae los últimos eventos
+  de OpenSSH (con las IPs tapadas).
+- Frena **antes de tocar nada** si no es administrador (`--uac-admin` lo pide solo), no pide nada
+  por teclado y no muestra IPs. El informe va al Escritorio (`otter_ssh_laptop.txt`).
+- **El CI de Windows lo corre de verdad** (job `exe-ssh-laptop`, en cada push): instala OpenSSH en
+  el runner, corre el `.exe` con una llave, entra desde afuera con ssh, PowerShell y sftp, mira que
+  la llave de prueba se haya ido y los permisos del archivo de llaves, rompe a propósito el shell
+  por defecto (uno que no existe), una regla del 22 abierta, el servicio parado en Manual y el
+  vencimiento de la contraseña, y vuelve a correr el script: tiene que arreglar todo, y la vez
+  siguiente no cambiar nada. Ahí Tailscale no está: esa fila da NO y es la única aceptada.
+- **No se sabe todavía por qué se cortaba el sftp en la laptop de Leo**: el `.exe` prueba los dos
+  arreglos conocidos y, si ninguno sirve, deja los eventos de OpenSSH en el informe.
+- **`soporte_remoto.ps1` sigue igual** (lo usa OtterBlindaje en el local, donde el SSH anda): unir
+  los dos queda pendiente. Y la laptop todavía no se actualiza por SSH: `actualizar_por_ssh.sh` es
+  para el local (instalaría `MaestroDueno`, regla 2).
+
 ## Lo que falta hacer
 
 **Pendiente:**
@@ -1696,9 +1733,14 @@ mentira en las pruebas), la ventana en `apps/conexion/main.py`. Lo cuida `tests/
       administrador**; pedir la foto de la línea grande o el informe del Escritorio. Después,
       actualizar el Dueño Remoto de la laptop (sin proxy) con el build de `main`. Preguntar si el
       13/12 se llegó a actualizar el Dueño Remoto de la laptop por SSH.
-- [ ] **Arreglar `soporte_remoto.ps1`** (13/12/2026, ver "El SSH en la laptop de Leo"): frenar sin
-      administrador, no mostrar la IP, reconocer el OpenSSH del `.msi` y revisar el `DefaultShell`.
-      Y que el `sftp` ande en la laptop de Leo (otro día).
+- [ ] **El SSH de la laptop de Leo: correr `OtterSSH.exe` desde el pendrive** (22/12/2026, ver su
+      sección), con `otter_soporte.pub` al lado. Después, desde la laptop de Matías, `ssh -i
+      ~/.ssh/otter_soporte otter_soporte@<la IP de su nombre en Tailscale> whoami`. Si el sftp sigue
+      sin andar, mirar los eventos del informe. Falta también un camino para actualizar el Dueño
+      Remoto de la laptop por SSH (`actualizar_por_ssh.sh` es solo para el local).
+- [ ] **Unir `soporte_remoto.ps1` con `ssh_soporte.ps1`** (13/12/2026): el primero sigue sin frenar
+      sin administrador, muestra la IP al final, no reconoce el OpenSSH del `.msi` y fija el
+      `DefaultShell`. Lo usa OtterBlindaje en el local, donde el SSH anda: no tocarlo sin probar.
 - [ ] **Desplegar los vencimientos (12/12/2026)** (ver la sección de arriba). **La PC del local ya
       lo tiene (13/12, por SSH, el `3025818`) y el tag `deposito-v1.1.0` se subió**; falta la laptop
       de Leo (no se reportó) y la app 1.1.0 en el celular del empleado. Build completo
