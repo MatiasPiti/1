@@ -89,7 +89,7 @@ corrió contra la base real y está descartado.
 | Dónde | Qué tiene hoy |
 |---|---|
 | PC del local | **El build de GitHub `3025818` (vencimientos + actualizar por SSH), desde el 13/12, instalado por SSH desde la laptop** (revisión final toda en SI, la Caja en orden). Antes, el `3a93e40` desde el 5/12 |
-| Laptop de Leo | `DuenoRemoto` del 28/11. El 13/12 se le dieron a Matías los pasos para pasarle el de `3025818` por SSH (`tar` + Actualizador con ventana): **no reportó si lo hizo** |
+| Laptop de Leo | `DuenoRemoto` del 28/11 (**confirmado el 22/12: el 13/12 no se actualizó**). Va directo el build `e4b9a35` por pendrive: desde `3025818` solo cambió cómo se conecta el Dueño Remoto (sin proxy), nada del local |
 | Pendrives `USB_Caja` y `USB_Dueno` | anteriores a la auditoría del 13/11 |
 
 - **Lo que va:** el build de GitHub `3a93e40` (el código de `main` de hoy: depósitos, revisión de
@@ -1732,8 +1732,11 @@ laptop: la misma que se instaló en el local el 13/12) y, opcional, el `.msi` of
       build completo incluido).** Falta: que Matías suba el tag
       `conexion-v1.0.0` desde su laptop, mandarle a Leo el link del Release y que lo corra **como
       administrador**; pedir la foto de la línea grande o el informe del Escritorio. Después,
-      actualizar el Dueño Remoto de la laptop (sin proxy) con el build de `main`. Preguntar si el
-      13/12 se llegó a actualizar el Dueño Remoto de la laptop por SSH.
+      actualizar el Dueño Remoto de la laptop (sin proxy) con el build de `main` (`e4b9a35`; el
+      13/12 NO se actualizó, sigue el del 28/11). Se le dio a Matías (22/12) un solo pendrive para
+      la laptop: el build con `pasar_build_al_pendrive.sh` + `OtterConexion.exe`, `OtterSSH.exe` y
+      `otter_soporte.pub` en la raíz. Orden allá: OtterConexion (foto de la línea grande),
+      Actualizador (tiene que decir "laptop del dueño"), probar el Dueño Remoto, OtterSSH.
 - [ ] **El SSH de la laptop de Leo: correr `OtterSSH.exe` desde el pendrive** (22/12/2026, ver su
       sección), con `otter_soporte.pub` al lado. En `main` desde el 22/12 (`e4b9a35`); se le dieron a Matías los
       comandos para bajar los dos `.exe` (artefactos de la corrida de la rama, vencen el 5/1) y
