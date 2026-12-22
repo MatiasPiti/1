@@ -1728,13 +1728,16 @@ laptop: la misma que se instaló en el local el 13/12) y, opcional, el `.msi` of
 
 **Pendiente:**
 - [ ] **Leo no puede entrar con el Dueño Remoto aunque tiene internet (22/12/2026).** Está
-      `OtterConexion.exe` (ver su sección). Falta: pasar a `main`, que Matías suba el tag
+      `OtterConexion.exe` (ver su sección). **En `main` desde el 22/12 (`e4b9a35`, CI en verde,
+      build completo incluido).** Falta: que Matías suba el tag
       `conexion-v1.0.0` desde su laptop, mandarle a Leo el link del Release y que lo corra **como
       administrador**; pedir la foto de la línea grande o el informe del Escritorio. Después,
       actualizar el Dueño Remoto de la laptop (sin proxy) con el build de `main`. Preguntar si el
       13/12 se llegó a actualizar el Dueño Remoto de la laptop por SSH.
 - [ ] **El SSH de la laptop de Leo: correr `OtterSSH.exe` desde el pendrive** (22/12/2026, ver su
-      sección), con `otter_soporte.pub` al lado. Después, desde la laptop de Matías, `ssh -i
+      sección), con `otter_soporte.pub` al lado. En `main` desde el 22/12 (`e4b9a35`); se le dieron a Matías los
+      comandos para bajar los dos `.exe` (artefactos de la corrida de la rama, vencen el 5/1) y
+      pasarlos al USB con la `.pub`. Después, desde la laptop de Matías, `ssh -i
       ~/.ssh/otter_soporte otter_soporte@<la IP de su nombre en Tailscale> whoami`. Si el sftp sigue
       sin andar, mirar los eventos del informe. Falta también un camino para actualizar el Dueño
       Remoto de la laptop por SSH (`actualizar_por_ssh.sh` es solo para el local).
