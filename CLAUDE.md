@@ -88,8 +88,8 @@ corrió contra la base real y está descartado.
 
 | Dónde | Qué tiene hoy |
 |---|---|
-| PC del local | **El build de GitHub `3a93e40`, entero, desde el 5/12** (Actualizador: revisión final toda en SI, la Caja con "Venta 1", depósitos andando con el celular del empleado) |
-| Laptop de Leo | `DuenoRemoto` del 28/11 |
+| PC del local | **El build de GitHub `3025818` (vencimientos + actualizar por SSH), desde el 13/12, instalado por SSH desde la laptop** (revisión final toda en SI, la Caja en orden). Antes, el `3a93e40` desde el 5/12 |
+| Laptop de Leo | `DuenoRemoto` del 28/11. El 13/12 se le dieron a Matías los pasos para pasarle el de `3025818` por SSH (`tar` + Actualizador con ventana): **no reportó si lo hizo** |
 | Pendrives `USB_Caja` y `USB_Dueno` | anteriores a la auditoría del 13/11 |
 
 - **Lo que va:** el build de GitHub `3a93e40` (el código de `main` de hoy: depósitos, revisión de
@@ -1616,11 +1616,92 @@ build por SSH y corre allá el Actualizador sin ventana. Guía para Matías:
     lo que sobre y, si no quedan solo administradores y SYSTEM, frena.
 - **Necesita un build nuevo**: el `3a93e40` que tiene el local no conoce `--sin-ventana`. Lo trae el
   build de `main` con este cambio (el mismo que los vencimientos).
+- **ANDUVO el 13/12/2026** con el build `3025818`: la llave, `--solo-bajar`, `--solo-mandar` y la
+  actualización, en verde, revisión final en SI y la Caja en orden. Ese día **se perdió el pendrive
+  `OTTER`**: la vuelta atrás (`~/otter_builds/guardado`) se rehízo con el artefacto `3a93e40` bajado
+  de GitHub (las 8 apps). Y se subió el tag `deposito-v1.1.0`.
+
+**El SSH en la laptop de Leo (13/12/2026), a medias.** `soporte_remoto.ps1` como administrador
+creó `otter_soporte` y la regla del firewall (solo Tailscale), pero OpenSSH no se instaló: el
+Windows Update de esa laptop no arranca (0x8024001e) y no se tocó. Se instaló el `.msi` oficial
+`OpenSSH-Win64-v10.4.0.0.msi` (firma de Microsoft válida, `ADDLOCAL=Server`): `sshd` Running y
+Automatic. **El `.msi` agrega su propia regla del puerto 22 ABIERTA a todo** ("OpenSSH SSH Server
+Preview (sshd)"): se limitó, como la otra, a `100.64.0.0/10`. Si se reinstala, volver a limitarla.
+El `ssh` común entra (con contraseña, que Matías reseteó con `net user otter_soporte *`), pero
+**`sftp` se corta** ("Connection closed"), así que `--instalar-llave` frena ("no pude mandarle el
+ayudante a la PC"). `sftp-server.exe` está y `sshd_config` tiene su `Subsystem`; el log de OpenSSH
+muestra el login aceptado y "disconnected by user", sin errores. **Sospecha, sin confirmar:** el
+`DefaultShell` que fija `soporte_remoto.ps1` (se le pidió sacarlo y reiniciar `sshd`; no quedó claro
+si lo hizo, y "no me dejó"). Matías lo dejó para otro día. Lo que salió mal de `soporte_remoto.ps1`,
+**sin arreglar todavía**: no frena de entrada sin administrador (pide la contraseña y después todo da
+NO), muestra la IP de Tailscale al final (`ssh otter_soporte@<ip>`), no reconoce el OpenSSH del
+`.msi` (solo mira `Get-WindowsCapability`) y fija el `DefaultShell`. **Ojo: `actualizar_por_ssh.sh`
+es para la PC del LOCAL**: apuntarlo a la laptop de Leo instalaría `MaestroDueno` ahí (regla 2).
+Para la laptop hace falta otro camino (solo `DuenoRemoto`).
+
+### EL DUEÑO REMOTO NO CONECTA Y LEO TIENE INTERNET: OtterConexion.exe (22/12/2026)
+
+Leo dijo que tiene internet pero el Dueño Remoto no le entra, y Matías pidió "un .exe que analice
+todo lo que puede llegar a ser y lo solucione en el caso de detectarlo". Quedó **`OtterConexion.exe`**:
+un botón, "REVISAR Y ARREGLAR", que revisa en orden y al final **vuelve a probar la conexión de
+verdad** (el "anda" es un `/health` con el token que contesta, no una suposición). La lógica en
+`pos_core/diagnostico_conexion.py` (todo pasa por un `Sistema`: el de verdad en Windows, uno de
+mentira en las pruebas), la ventana en `apps/conexion/main.py`. Lo cuida `tests/test_conexion_dueno.py`.
+
+- **Lo que arregla solo, desde la laptop:** el servicio de Tailscale parado o en Manual (queda
+  automático); Tailscale desconectado (`tailscale up` a secas, que solo reconecta, y `tailscale set
+  --unattended=true` para que no se corte al cerrar el ícono); **la PC del local con otra dirección**
+  en Tailscale (busca la ÚNICA compu conectada que contesta `/health` como la API de Otter, 401 "token
+  inválido", y recién a esa le manda el token; si lo acepta, corrige la `url` del `config.ini` del
+  Dueño Remoto, con copia `config.ini.antes_revision_<sello>` y leyendo en modo estricto, así nunca
+  pisa el token; con dos candidatas no toca nada); y **un proxy de Windows** (agrega `100.*` a "No usar
+  proxy para" de HKCU, sin sacar nada).
+- **Lo que dice qué hacer (una línea grande, la primera causa que frena):** sin internet o sin DNS;
+  Tailscale sin instalar; Tailscale que perdió la sesión o espera aprobación (**lo reautoriza Matías
+  con su cuenta**, no se intenta); la PC del local desconectada ("apagada, suspendida o sin internet",
+  con desde cuándo); **la PC conectada que contesta en el 8766 y no en el 8765** (el servicio de stock
+  caído: el watchdog lo levanta en 5 minutos, si no Matías por SSH); la PC que no contesta nada; el
+  token que la PC no acepta (cargarlo copiado, nunca tipeado); el `config.ini` que falta o está
+  dañado. Avisa también si la autorización de Tailscale vence en menos de 14 días y si una placa de la
+  casa usa el rango 100.64/10.
+- **El proxy era un bug del Dueño Remoto, y se arregló ahí también.** `requests` usa de fábrica el
+  proxy del sistema (en Windows lo lee del registro: lo ponen antivirus, control parental o
+  "aceleradores"), y un proxy no llega a la red de Tailscale: con todo bien, Leo veía "no contesta,
+  revisá Tailscale". `RemoteBackend` ahora usa una `Session` con `trust_env = False`. **Necesita el
+  build y actualizar la laptop**; hasta entonces, el `.exe` lo saltea con la excepción del registro.
+  No se sabe si es lo que le pasa a Leo: es una causa que no se veía con ninguna otra revisión.
+- **Nada de lo que muestra o guarda tiene IPs, el token ni la cuenta** (`tapar()`: IPv4, IPv6 de
+  Tailscale, correos y el token). El informe va al Escritorio (`otter_revision_conexion.txt`) y se
+  puede mandar.
+- **Cómo le llega a Leo: un Release** (tag `conexion-v*`, job `release-conexion`), un solo archivo
+  (`--onefile`) que se baja sin iniciar sesión (el repo es público). Tiene que ser así: si lo que
+  falla es Tailscale de la laptop, Matías no puede entrar por SSH ni mandarlo por la red. Pide
+  administrador (`--uac-admin`, para arrancar el servicio de Tailscale) y SmartScreen lo frena la
+  primera vez ("Más información" -> "Ejecutar de todas formas"). **No va en `build_all.bat` ni al
+  pendrive**: se compila aparte (`build/build_conexion.bat`) en el job `exe-conexion`, en cada push
+  (no en los pull request), que corre su `--autoprueba` (revisa sin arreglar nada y escribe el
+  informe). **Los tags los sube Matías** desde su laptop.
+- **Sin probar en la laptop de Leo** (el CI de Windows compila el `.exe`, lo arranca y prueba el
+  registro del proxy). No probado de verdad: `tailscale up`/`set` y el estado de Tailscale (el runner
+  no lo tiene), y que un antivirus no frene un `.exe` de PyInstaller `--onefile` bajado de internet.
+  Si corre con otra cuenta de administrador que la de Leo, la excepción del proxy va al registro de
+  esa cuenta (el Dueño Remoto nuevo no lo necesita).
 
 ## Lo que falta hacer
 
 **Pendiente:**
-- [ ] **Desplegar los vencimientos (12/12/2026)** (ver la sección de arriba). Build completo
+- [ ] **Leo no puede entrar con el Dueño Remoto aunque tiene internet (22/12/2026).** Está
+      `OtterConexion.exe` (ver su sección). Falta: pasar a `main`, que Matías suba el tag
+      `conexion-v1.0.0` desde su laptop, mandarle a Leo el link del Release y que lo corra **como
+      administrador**; pedir la foto de la línea grande o el informe del Escritorio. Después,
+      actualizar el Dueño Remoto de la laptop (sin proxy) con el build de `main`. Preguntar si el
+      13/12 se llegó a actualizar el Dueño Remoto de la laptop por SSH.
+- [ ] **Arreglar `soporte_remoto.ps1`** (13/12/2026, ver "El SSH en la laptop de Leo"): frenar sin
+      administrador, no mostrar la IP, reconocer el OpenSSH del `.msi` y revisar el `DefaultShell`.
+      Y que el `sftp` ande en la laptop de Leo (otro día).
+- [ ] **Desplegar los vencimientos (12/12/2026)** (ver la sección de arriba). **La PC del local ya
+      lo tiene (13/12, por SSH, el `3025818`) y el tag `deposito-v1.1.0` se subió**; falta la laptop
+      de Leo (no se reportó) y la app 1.1.0 en el celular del empleado. Build completo
       (cambian `pos_core`, `services`, `sql` y el Panel): el Actualizador en la PC del local (el
       servicio crea las tablas al arrancar; ApiCelular 2.3.0), después la laptop de Leo (pestaña
       Vencimientos en el Dueño Remoto), y la app del depósito 1.1.0: **tag `deposito-v1.1.0` desde la
@@ -1719,8 +1800,8 @@ build por SSH y corre allá el Actualizador sin ventana. Guía para Matías:
       en `main` el script deja de aceptar el `3a93e40` y espera uno nuevo (otros 750 MB).
       **5/12:** falta que Matías diga si el script nuevo dejó el pendrive `OTTER` con las 8 en OK y
       "Pendrive expulsado" (ver "En curso", arriba).
-- [ ] **Actualizar la PC del local desde casa: hecho el código (12/12/2026), falta la primera vez
-      de verdad** (ver su sección, arriba). Con el build de `main` de hoy (lleva también los
+- [x] **Actualizar la PC del local desde casa: HECHO el 13/12/2026 con el `3025818`, en verde**
+      (ver su sección, arriba). Lo de abajo es como estaba antes. Con el build de `main` de hoy (lleva también los
       vencimientos), pasos 1 a 9 de `scripts/actualizar_por_ssh_PASOS.txt`: la llave una vez,
       `--solo-bajar`, renovar la vuelta atrás con el `3a93e40` del pendrive `OTTER` (después de
       `--solo-bajar`), y actualizar de noche. Si la primera falla, la vuelta atrás es el pendrive

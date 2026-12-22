@@ -42,7 +42,7 @@ on:
       - "!scripts/**.txt"
       - "requirements.txt"
       - ".github/workflows/panel-dueno.yml"
-    tags: ["movil-v*", "deposito-v*"]
+    tags: ["movil-v*", "deposito-v*", "conexion-v*"]
   pull_request:
   workflow_dispatch:
 
@@ -448,6 +448,71 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
+
+  exe-conexion:
+    # OtterConexion.exe: revisa por qué el Dueño Remoto no conecta y arregla lo que se puede desde
+    # la laptop del dueño (22/12/2026: Leo tenía internet y no entraba). No va al pendrive ni al
+    # Actualizador: el dueño lo baja del Release (tag conexion-v*) justo cuando no tiene conexión
+    # con el local. Se compila en cada push (no en los pull_request) para ver que arranca antes de
+    # publicarlo: la autoprueba corre el .exe de verdad, sin arreglar nada.
+    name: OtterConexion.exe (revisar la conexión del Dueño Remoto)
+    if: github.event_name != 'pull_request'
+    needs: [python-linux, python-windows]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Compilar (build\build_conexion.bat)
+        shell: cmd
+        run: |
+          call build\build_conexion.bat
+          if errorlevel 1 exit /b 1
+
+      - name: Autoprueba del .exe (revisa sin arreglar y escribe el informe)
+        shell: powershell
+        run: |
+          $informe = Join-Path $env:RUNNER_TEMP "informe_conexion.txt"
+          $p = Start-Process -FilePath "dist\OtterConexion.exe" -ArgumentList @("--autoprueba", "`"$informe`"") -Wait -PassThru
+          if (-not (Test-Path $informe)) { Write-Host "FALLA: el .exe no escribio el informe (salio con $($p.ExitCode))"; exit 1 }
+          Get-Content $informe
+          if ($p.ExitCode -ne 0) { Write-Host "FALLA: la autoprueba salio con $($p.ExitCode)"; exit 1 }
+          if (-not (Select-String -Path $informe -SimpleMatch "Tailscale instalado" -Quiet)) { Write-Host "FALLA: el informe no tiene la revision entera"; exit 1 }
+          Write-Host "OtterConexion.exe arranca y revisa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: otter-conexion-exe
+          path: dist/OtterConexion.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  release-conexion:
+    name: Publicar Release de OtterConexion.exe
+    if: startsWith(github.ref, 'refs/tags/conexion-v')
+    needs: [exe-conexion]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: otter-conexion-exe
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: OtterConexion.exe
+          body: |
+            **Si el Dueño Remoto no conecta con el local.** Descargá `OtterConexion.exe` en la laptop,
+            abrilo y apretá "REVISAR Y ARREGLAR". Revisa internet, Tailscale, la PC del local y la
+            conexión guardada, arregla lo que se pueda desde la laptop y dice qué hacer con lo que no.
+            Windows puede avisar que es un programa desconocido: "Más información" y "Ejecutar de todas
+            formas". Pide permiso de administrador (para poder arrancar Tailscale).
+            El informe queda en el Escritorio (`otter_revision_conexion.txt`), sin direcciones ni claves.
 
   app:
     name: App Android (analyze, test, APK)

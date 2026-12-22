@@ -141,6 +141,13 @@ class RemoteBackend:
     def __init__(self, base_url: str, token: str, *, timeout: int = ESPERA_RESPUESTA_S):
         import requests
         self._requests = requests
+        # Sin proxy, nunca: la PC del local se alcanza por Tailscale, y un proxy no llega a esa red.
+        # requests, de fábrica, usa el proxy del sistema (en Windows lo lee del registro, el mismo
+        # que configura un antivirus, un programa de control parental o un "acelerador"): con uno
+        # puesto en la laptop, Leo tenía internet y el Dueño Remoto no entraba, con todo lo demás
+        # bien. trust_env=False saltea también HTTP_PROXY y parecidas. (22/12/2026)
+        self._sesion = requests.Session()
+        self._sesion.trust_env = False
         base_url = (base_url or "").strip().rstrip("/")
         if base_url and "://" not in base_url:
             # Es muy fácil cargar solo "100.x.x.x:8765" (que es lo que
@@ -159,7 +166,7 @@ class RemoteBackend:
 
     def verificar_conexion(self) -> bool:
         try:
-            resp = self._requests.get(f"{self.base_url}/health", headers=self._headers(), timeout=5)
+            resp = self._sesion.get(f"{self.base_url}/health", headers=self._headers(), timeout=5)
             return resp.status_code == 200 and resp.json().get("ok") is True
         except self._requests.RequestException:
             return False
@@ -193,7 +200,7 @@ class RemoteBackend:
 
     def _post(self, cuerpo: dict) -> dict:
         try:
-            resp = self._requests.post(f"{self.base_url}/rpc",
+            resp = self._sesion.post(f"{self.base_url}/rpc",
                                         timeout=(self.ESPERA_CONEXION_S, self.timeout),
                                         headers=self._headers(), json=cuerpo)
         except self._requests.RequestException as e:
