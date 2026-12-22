@@ -1920,6 +1920,11 @@ laptop: la misma que se instaló en el local el 13/12) y, opcional, el `.msi` of
       2.1.0 y la prueba con datos móviles).
 - [ ] **Sacar `backups\stock_2026-10-05.db` y `stock_2026-10-06.db` de la PC antes del 19/10** y
       compararlos en la laptop para ver si el ApiDueno viejo apagó umbrales 5/0 (ver arriba).
+      **22/12: la del 5/10 apareció** en el pendrive sin etiqueta de Matías (el que se armó para
+      la laptop de Leo, `1309-85AC`), suelta en la raíz. Linux la muestra del 4/10 21:48 (FAT, 3
+      horas antes): es de las 0:48 del 5/10, **antes** del ApiDueno (21:40). Falta la del 6/10: puede
+      estar en `Leo backups` de ese pendrive o en `~/pendrive_MANT001/respaldos_para_analizar`.
+      Ese pendrive tenía también una carpeta `ApiDueno` (se le pidió borrarla, sin confirmar).
 - [ ] Sumar `http://<pc>:8766/api/salud` a Semáforo Clientes (otro repo): sin eso, el segundo
       programa 24/7 solo lo mira el watchdog.
 - [ ] Decisiones abiertas de la API del celular: un "conteo de inventario" absoluto desde el
