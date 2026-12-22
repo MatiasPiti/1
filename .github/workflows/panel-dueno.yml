@@ -586,6 +586,8 @@ jobs:
           if (Get-ItemProperty HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -ErrorAction SilentlyContinue) { throw 'quedo el shell por defecto roto' }
           $dir = (Get-NetFirewallRule -Name OtterPruebaAbierta | Get-NetFirewallAddressFilter).RemoteAddress
           if ("$dir" -notmatch '^100\.64\.0\.0/') { throw "la regla abierta quedo: $dir" }
+          # El script sale con 1 por Tailscale (no esta en este Windows) y GitHub toma el ultimo codigo.
+          exit 0
 
       - name: 4. Otra vez, sin nada roto, no cambia nada
         run: |
@@ -593,6 +595,8 @@ jobs:
           Write-Host $out
           if ($out -match '\[ARREGLADO\]') { throw 'la segunda vez arreglo algo: no es idempotente' }
           if (-not $out.Contains('[SI] Prueba de verdad')) { throw 'la segunda vez la prueba no dio SI' }
+          if (@([regex]::Matches($out, '(?m)^\[NO\] ') ).Count -ne 1 -or -not $out.Contains('[NO] Tailscale:')) { throw 'la segunda vez quedo algo en NO aparte de Tailscale' }
+          exit 0
 
       - name: Log del SSH si algo falló
         if: failure()
