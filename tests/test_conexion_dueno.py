@@ -355,6 +355,29 @@ if esperar("solo revisar", not cambios and open(os.path.join(carpeta, "config.in
            and not glob.glob(os.path.join(carpeta, "config.ini.antes_*")), f"revisando cambió algo: {cambios}"):
     print("OK: solo revisar no toca Tailscale, el servicio, el proxy ni el config.ini")
 
+# Corrido desde el pendrive del Actualizador (22/12/2026, en la laptop de Leo): al lado del .exe
+# está D:\DuenoRemoto, la copia del build, con el .exe y SIN config.ini. Se tomaba esa y decía
+# "no tiene guardada la conexión" con la de C:\Otter intacta.
+pendrive = tempfile.mkdtemp(prefix="pendrive_")
+os.makedirs(os.path.join(pendrive, "DuenoRemoto"))
+open(os.path.join(pendrive, "DuenoRemoto", "DuenoRemoto.exe"), "wb").close()
+instalada = carpeta_con_config()
+raices_antes = dc.RAICES_DUENO
+dc.RAICES_DUENO = [os.path.dirname(instalada)]
+try:
+    elegida = dc.buscar_carpeta_dueno(dc.carpetas_candidatas(pendrive))
+    if esperar("desde el pendrive", os.path.samefile(elegida, instalada),
+               f"tomó {elegida} en vez del Dueño Remoto instalado"):
+        print("OK: corrido desde el pendrive del build, revisa el Dueño Remoto instalado")
+    # La instalada sin config.ini (nunca conectó, o se perdió): igual es ESA, no la del pendrive.
+    os.remove(os.path.join(instalada, "config.ini"))
+    elegida = dc.buscar_carpeta_dueno(dc.carpetas_candidatas(pendrive))
+    if esperar("instalada sin config", os.path.samefile(elegida, instalada),
+               f"sin config.ini tomó {elegida} en vez del Dueño Remoto instalado"):
+        print("OK: sin conexión guardada, también revisa el instalado y no el del pendrive")
+finally:
+    dc.RAICES_DUENO = raices_antes
+
 # --------------------------------------------------------------------------------------------- #
 # Con piezas de verdad
 # --------------------------------------------------------------------------------------------- #

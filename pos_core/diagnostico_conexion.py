@@ -130,20 +130,44 @@ def carpetas_candidatas(carpeta_del_programa: str = "") -> list:
     return carpetas
 
 
-def buscar_carpeta_dueno(candidatas: list) -> str:
-    """La primera carpeta con DuenoRemoto.exe o con un config.ini que tenga [conexion_remota]."""
+def _tiene_conexion_guardada(carpeta: str) -> bool:
+    ini = os.path.join(carpeta, "config.ini")
+    if not os.path.isfile(ini):
+        return False
+    try:
+        with open(ini, encoding="utf-8-sig", errors="replace") as f:
+            return "[conexion_remota]" in f.read()
+    except OSError:
+        return False
+
+
+def _en_raiz_habitual(carpeta: str, raices: list) -> bool:
+    c = os.path.normcase(os.path.abspath(carpeta))
+    for r in raices:
+        r = os.path.normcase(os.path.abspath(r))
+        if c == r or c.startswith(r.rstrip("\\/") + os.sep):
+            return True
+    return False
+
+
+def buscar_carpeta_dueno(candidatas: list, raices: list = None) -> str:
+    """La carpeta del Dueño Remoto INSTALADO, la que tiene la conexión guardada.
+
+    Primero, la que tiene un config.ini con [conexion_remota]: es donde el Dueño Remoto la guarda.
+    Si ninguna, la que tiene DuenoRemoto.exe, prefiriendo donde lo instalan (C:\\Otter). El orden
+    importa (22/12/2026): corrido desde el pendrive del Actualizador, al lado está D:\\DuenoRemoto,
+    la copia del build, con el .exe y sin config.ini (regla 3). Se tomaba esa y la revisión decía
+    "no tiene guardada la conexión" con la de C:\\Otter intacta.
+    """
+    raices = RAICES_DUENO if raices is None else raices
     for c in candidatas:
-        if os.path.isfile(os.path.join(c, "DuenoRemoto.exe")):
+        if _tiene_conexion_guardada(c):
             return c
-        ini = os.path.join(c, "config.ini")
-        if os.path.isfile(ini):
-            try:
-                with open(ini, encoding="utf-8-sig", errors="replace") as f:
-                    if "[conexion_remota]" in f.read():
-                        return c
-            except OSError:
-                pass
-    return ""
+    con_exe = [c for c in candidatas if os.path.isfile(os.path.join(c, "DuenoRemoto.exe"))]
+    for c in con_exe:
+        if _en_raiz_habitual(c, raices):
+            return c
+    return con_exe[0] if con_exe else ""
 
 
 def leer_conexion(carpeta: str) -> dict:

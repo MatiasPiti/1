@@ -1681,6 +1681,11 @@ mentira en las pruebas), la ventana en `apps/conexion/main.py`. Lo cuida `tests/
   pendrive**: se compila aparte (`build/build_conexion.bat`) en el job `exe-conexion`, en cada push
   (no en los pull request), que corre su `--autoprueba` (revisa sin arreglar nada y escribe el
   informe). **Los tags los sube Matías** desde su laptop.
+- **Corrido desde el pendrive del Actualizador revisaba la copia equivocada** (22/12/2026, la
+  primera vez en la laptop de Leo): al lado del `.exe` estaba `D:\DuenoRemoto`, la del build, con el
+  `.exe` y sin `config.ini` (regla 3), y decía "no tiene guardada la conexión" sin mirar `C:\Otter`.
+  Ahora gana la carpeta con `[conexion_remota]` y, si no hay, la de `C:\Otter`
+  (`buscar_carpeta_dueno`). Con el `.exe` viejo: copiarlo al Escritorio y correrlo desde ahí.
 - **Sin probar en la laptop de Leo** (el CI de Windows compila el `.exe`, lo arranca y prueba el
   registro del proxy). No probado de verdad: `tailscale up`/`set` y el estado de Tailscale (el runner
   no lo tiene), y que un antivirus no frene un `.exe` de PyInstaller `--onefile` bajado de internet.
