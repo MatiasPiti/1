@@ -1742,6 +1742,12 @@ laptop: la misma que se instaló en el local el 13/12) y, opcional, el `.msi` of
       la laptop: el build con `pasar_build_al_pendrive.sh` + `OtterConexion.exe`, `OtterSSH.exe` y
       `otter_soporte.pub` en la raíz. Orden allá: OtterConexion (foto de la línea grande),
       Actualizador (tiene que decir "laptop del dueño"), probar el Dueño Remoto, OtterSSH.
+      **22/12 a la noche:** desde el pendrive dijo "no tiene guardada la conexión" (revisaba la
+      copia del build, ver su sección); se le pidió correrlo desde el Escritorio. El arreglo está
+      en `main` desde el 23/12 (`6da4472`): **el tag `conexion-v1.0.0` va sobre ese commit o uno
+      posterior**. El build del pendrive (`e4b9a35`) sigue sirviendo: el arreglo solo cambia
+      `pos_core/diagnostico_conexion.py`, que no lo usa ninguna de las 8 apps (solo OtterConexion
+      y OtterSSH), pero `pasar_build_al_pendrive.sh` ahora pide el build nuevo.
 - [ ] **El SSH de la laptop de Leo: correr `OtterSSH.exe` desde el pendrive** (22/12/2026, ver su
       sección), con `otter_soporte.pub` al lado. En `main` desde el 22/12 (`e4b9a35`); se le dieron a Matías los
       comandos para bajar los dos `.exe` (artefactos de la corrida de la rama, vencen el 5/1) y
