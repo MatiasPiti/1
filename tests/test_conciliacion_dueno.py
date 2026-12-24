@@ -170,3 +170,58 @@ def test_stock_que_ningun_movimiento_respalda_no_se_copia_y_se_avisa(base, usb, 
     assert resumen.errores == analisis.errores
     assert _stock("X1") == 0
     assert _contar("Movimientos_Stock", "X1") == 0
+
+
+# ------------------- carga del catálogo en el USB (regla 5) ------------------- #
+
+def _cargar_catalogo_del_maestro_y_un_alta(base, usb, monkeypatch):
+    """Como pide el README (C.3): al USB vacío se le carga por Excel la lista
+    del Maestro con el stock de ese día, más un producto que no existe en el
+    Maestro. Después el dueño mueve stock desde el USB."""
+    _usar(monkeypatch, base)
+    catalogo = [f"{r['codigo']},{r['nombre']},{r['precio_venta']},{r['stock']}"
+                for r in get_connection().execute(
+                    "SELECT codigo, nombre, precio_venta, stock FROM Productos ORDER BY codigo")]
+    _usar(monkeypatch, usb)
+    _cargar_excel(usb, catalogo + ["X1,Nuevo,100,10"])
+    stock_service.restar_stock_manual("7790001", 3, usuario="dueño", origen="USB_DUENO")
+    stock_service.sumar_stock_manual("7790002", 5, usuario="dueño", origen="USB_DUENO")
+    ruta = sync_export.exportar_dueno()
+    _usar(monkeypatch, base)
+    return ruta
+
+
+def test_la_carga_del_catalogo_en_el_usb_no_suma_stock_en_el_maestro(base, usb, monkeypatch):
+    ruta = _cargar_catalogo_del_maestro_y_un_alta(base, usb, monkeypatch)
+    # mientras el USB estaba afuera, en el Maestro se dieron de baja 2
+    stock_service.restar_stock_manual("7790001", 2, usuario="dueño")
+
+    analisis = reconciliation.analizar_export_dueno(ruta)
+    assert analisis.errores == []
+    assert analisis.productos_nuevos == 1
+    assert analisis.movimientos_omitidos_carga_catalogo == 3
+    assert analisis.movimientos_aplicados == 3  # alta de X1 + la baja y la entrada a mano
+
+    resumen = reconciliation.aplicar_export_dueno(ruta, usuario_dev="dev")
+    assert resumen.errores == []
+    assert (resumen.productos_nuevos, resumen.movimientos_aplicados,
+            resumen.movimientos_omitidos_carga_catalogo) == (1, 3, 3)
+    # solo los deltas reales: 20 - 2 (Maestro) - 3 (USB), 3 + 5, 50 sin tocar
+    assert _stocks_del_maestro() == {"7790001": 15, "7790002": 8, "7790003": 50}
+    assert _stock("X1") == 10
+    excel = [r[0] for r in get_connection().execute(
+        "SELECT producto_codigo FROM Movimientos_Stock WHERE tipo = 'ENTRADA_EXCEL'")]
+    assert excel == ["X1"]
+
+
+def test_la_carga_del_catalogo_conciliada_dos_veces_tampoco_suma(base, usb, monkeypatch):
+    ruta = _cargar_catalogo_del_maestro_y_un_alta(base, usb, monkeypatch)
+    reconciliation.aplicar_export_dueno(ruta, usuario_dev="dev")
+    despues_del_primero = _stocks_del_maestro()
+
+    segundo = reconciliation.aplicar_export_dueno(ruta, usuario_dev="dev")
+    assert segundo.errores == []
+    assert (segundo.productos_nuevos, segundo.movimientos_aplicados,
+            segundo.movimientos_omitidos_duplicados, segundo.movimientos_omitidos_carga_catalogo) == (0, 0, 3, 3)
+    assert _stocks_del_maestro() == despues_del_primero == {"7790001": 17, "7790002": 8, "7790003": 50}
+    assert _stock("X1") == 10

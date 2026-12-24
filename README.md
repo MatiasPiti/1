@@ -264,6 +264,11 @@ que trae el JSON ya lo explican sus movimientos (la `ENTRADA_EXCEL` del alta y l
 después), que se reproducen en el orden en que ocurrieron. Si el stock del JSON no cierra con esos
 movimientos, la diferencia no se copia: el resumen la muestra como algo a revisar.
 
+La **carga del catálogo** en el USB Dueño (paso C.3) deja una `ENTRADA_EXCEL` por cada producto con
+el stock de ese día. Esa entrada no es mercadería nueva: si el Maestro ya tenía el producto por su
+cuenta (otro `uuid_unico`), la conciliación la omite y la cuenta aparte ("Carga del catálogo en el
+USB"); solo se reproducen los movimientos reales que el dueño hizo después desde el USB.
+
 Antes de aplicar, `analizar_export_*()` hace el mismo recorrido en modo lectura y arma el
 `ResumenConciliacion` que el panel oculto (`apps/master_dueno/panel_sync.py`, Ctrl+Shift+M)
 muestra para que el desarrollador confirme, y al aplicar se escribe tanto en

@@ -85,7 +85,10 @@ Invariantes que hay que respetar al tocar este código (romper uno corrompe dato
    `analizar_export_*()` (dry-run de solo lectura) antes de `aplicar_export_*()`. Por eso un producto
    que nace en el USB Dueño entra al Maestro con **stock 0** y sus movimientos exportados (la
    `ENTRADA_EXCEL` del alta y los posteriores, en orden de `id`) lo llevan al valor del USB; si el
-   stock del JSON no cierra con esos movimientos, no se copia: se avisa en `errores`.
+   stock del JSON no cierra con esos movimientos, no se copia: se avisa en `errores`. La excepción a
+   "reproducir todo": una `ENTRADA_EXCEL` del USB sobre un producto que el Maestro ya tenía por su
+   cuenta (otro `uuid_unico`) es la carga del catálogo en el pendrive y se omite
+   (`movimientos_omitidos_carga_catalogo`); si el uuid coincide, el producto nació en el USB y se aplica.
 6. **`Detalle_Ventas` guarda snapshot histórico** (`producto_nombre`, `precio_unitario`): un cambio de
    precio posterior **no** altera tickets ya cobrados. Un precio cambiado en un USB mientras la caja
    vendía con el viejo no es un conflicto: son eventos independientes con timestamp propio; el precio

@@ -107,6 +107,9 @@ class PanelSincronizacion(tk.Toplevel):
         self.texto.insert("end", f"Ventas duplicadas (se omiten): {resumen.ventas_omitidas_duplicadas}\n")
         self.texto.insert("end", f"Movimientos de stock a aplicar: {resumen.movimientos_aplicados}\n")
         self.texto.insert("end", f"Movimientos duplicados (se omiten): {resumen.movimientos_omitidos_duplicados}\n")
+        if resumen.movimientos_omitidos_carga_catalogo:
+            self.texto.insert("end", f"Carga del catálogo en el USB (se omite, el Maestro ya tiene "
+                                      f"esos productos): {resumen.movimientos_omitidos_carga_catalogo}\n")
         self.texto.insert("end", f"Productos nuevos: {resumen.productos_nuevos}\n")
         self.texto.insert("end", f"Precios a actualizar: {resumen.precios_actualizados}\n")
         if resumen.conflictos_precio:
@@ -141,6 +144,7 @@ class PanelSincronizacion(tk.Toplevel):
 
         msg = (f"Ventas nuevas: {resumen.ventas_nuevas}\n"
                f"Movimientos aplicados: {resumen.movimientos_aplicados}\n"
+               f"Carga del catálogo omitida: {resumen.movimientos_omitidos_carga_catalogo}\n"
                f"Precios actualizados: {resumen.precios_actualizados}\n"
                f"Productos nuevos: {resumen.productos_nuevos}\n"
                f"Errores: {len(resumen.errores)}")

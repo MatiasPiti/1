@@ -19,6 +19,15 @@ Reglas clave:
    comparando 'actualizado_en', igual que se explica en la sección de
    Proceso de Pensamiento más abajo en el informe.
 4. Nada se aplica sin mostrar antes un resumen de diferencias (dry_run).
+5. La CARGA DEL CATÁLOGO en el USB Dueño no es mercadería que entró al
+   negocio. El README pide cargarle al USB la lista de productos por Excel,
+   con el stock de ese día, y cada producto queda ahí con una ENTRADA_EXCEL
+   por esa cantidad. Reproducirla en el Maestro le sumaba otra vez el stock
+   del catálogo entero (un producto con 20 pasaba a 40). Se omite toda
+   ENTRADA_EXCEL del USB sobre un producto que el Maestro ya tenía POR SU
+   CUENTA (otro uuid_unico). Si el producto del Maestro es el mismo
+   registro que el del USB (mismo uuid: lo creó una conciliación de ese USB,
+   ahora o antes), nació en el USB y su ENTRADA_EXCEL sí se aplica (regla 2).
 """
 
 import json
@@ -37,6 +46,7 @@ class ResumenConciliacion:
     ventas_omitidas_duplicadas: int = 0
     movimientos_aplicados: int = 0
     movimientos_omitidos_duplicados: int = 0
+    movimientos_omitidos_carga_catalogo: int = 0   # ENTRADA_EXCEL de la carga del catálogo (regla 5)
     precios_actualizados: int = 0
     productos_nuevos: int = 0
     conflictos_precio: list = field(default_factory=list)   # se sobreescribió por ser más reciente
@@ -77,6 +87,40 @@ def _stock_por_movimientos(data: dict) -> dict:
             continue  # malformado: el recorrido de movimientos lo informa como error
         total[codigo] = total.get(codigo, 0) + delta
     return total
+
+
+def _uuid_en_maestro(conn, codigos) -> dict:
+    """{codigo: uuid_unico} de los productos del Maestro con esos códigos
+    (activos o no). En tandas: un catálogo puede traer miles de códigos."""
+    codigos = sorted({c for c in codigos if c})
+    encontrados = {}
+    for i in range(0, len(codigos), 500):
+        tanda = codigos[i:i + 500]
+        marcas = ",".join("?" for _ in tanda)
+        for fila in conn.execute(
+                f"SELECT codigo, uuid_unico FROM Productos WHERE codigo IN ({marcas})", tanda):
+            encontrados[fila["codigo"]] = fila["uuid_unico"]
+    return encontrados
+
+
+def _uuid_en_usb(data: dict) -> dict:
+    """{codigo: uuid_unico} de los productos que trae el export del Dueño."""
+    return {p["codigo"]: p.get("uuid_unico") for p in data.get("productos", []) if p.get("codigo")}
+
+
+def _es_carga_del_catalogo(mov: dict, uuid_maestro: dict, uuid_usb: dict) -> bool:
+    """¿Es la ENTRADA_EXCEL con la que se cargó en el USB un producto que el
+    Maestro ya tenía por su cuenta (regla 5)? En esta base de código una
+    ENTRADA_EXCEL del USB solo nace con el alta del producto en la base del
+    USB, y viaja en el mismo export que ese producto. Si el Maestro no tiene
+    el código no se omite: que salga el error de siempre."""
+    if mov.get("tipo") != "ENTRADA_EXCEL":
+        return False
+    codigo = mov.get("producto_codigo")
+    en_maestro = uuid_maestro.get(codigo)
+    if en_maestro is None:
+        return False
+    return en_maestro != uuid_usb.get(codigo)
 
 
 def _stock_sin_respaldo(prod: dict, stock_por_movimientos: dict):
@@ -229,11 +273,20 @@ def analizar_export_dueno(ruta_json: str) -> ResumenConciliacion:
                 "precio_usb": prod["precio_venta"],
                 "gana": "USB (más reciente)" if gana_usb else "Maestro (más reciente, se ignora el del USB)",
             })
-    for mov in data.get("movimientos_stock", []):
-        if not _movimiento_existe(conn, mov["uuid_unico"]):
-            resumen.movimientos_aplicados += 1
-        else:
+    # Igual que al aplicar: los productos nuevos todavía no están, pero se
+    # van a crear con el uuid del USB, así que su ENTRADA_EXCEL sí se aplica.
+    movimientos = data.get("movimientos_stock", [])
+    uuid_usb = _uuid_en_usb(data)
+    uuid_maestro = _uuid_en_maestro(conn, [m.get("producto_codigo") for m in movimientos])
+    for codigo, uuid_unico in uuid_usb.items():
+        uuid_maestro.setdefault(codigo, uuid_unico)
+    for mov in movimientos:
+        if _movimiento_existe(conn, mov["uuid_unico"]):
             resumen.movimientos_omitidos_duplicados += 1
+        elif _es_carga_del_catalogo(mov, uuid_maestro, uuid_usb):
+            resumen.movimientos_omitidos_carga_catalogo += 1
+        else:
+            resumen.movimientos_aplicados += 1
     return resumen
 
 
@@ -284,12 +337,22 @@ def aplicar_export_dueno(ruta_json: str, *, usuario_dev: str) -> ResumenConcilia
         except Exception as e:
             resumen.errores.append(f"Producto {prod.get('codigo')}: {e}")
 
-    for mov in data.get("movimientos_stock", []):
+    # Se lee DESPUÉS de crear los productos nuevos: esos ya tienen el uuid del
+    # USB y su ENTRADA_EXCEL se aplica; la de un producto que el Maestro ya
+    # tenía por su cuenta es la carga del catálogo y se omite (regla 5).
+    movimientos = data.get("movimientos_stock", [])
+    uuid_usb = _uuid_en_usb(data)
+    uuid_maestro = _uuid_en_maestro(get_connection(),
+                                    [m.get("producto_codigo") for m in movimientos])
+    for mov in movimientos:
         try:
             with transaction() as conn:
                 if _movimiento_existe(conn, mov["uuid_unico"]):
                     resumen.movimientos_omitidos_duplicados += 1
                     continue
+            if _es_carga_del_catalogo(mov, uuid_maestro, uuid_usb):
+                resumen.movimientos_omitidos_carga_catalogo += 1
+                continue
             _aplicar_movimiento_reproducido(mov, _delta(mov), usuario_dev)
             resumen.movimientos_aplicados += 1
         except Exception as e:
@@ -323,6 +386,9 @@ def _escribir_log(resumen: ResumenConciliacion, ruta_json_origen: str, origen_us
             f.write(f"Ventas nuevas: {resumen.ventas_nuevas}\n")
             f.write(f"Ventas duplicadas omitidas: {resumen.ventas_omitidas_duplicadas}\n")
             f.write(f"Movimientos de stock aplicados: {resumen.movimientos_aplicados}\n")
+            if resumen.movimientos_omitidos_carga_catalogo:
+                f.write(f"Carga del catálogo en el USB (no suma stock): "
+                        f"{resumen.movimientos_omitidos_carga_catalogo}\n")
             f.write(f"Precios actualizados: {resumen.precios_actualizados}\n")
             f.write(f"Productos nuevos: {resumen.productos_nuevos}\n")
             if resumen.errores:
