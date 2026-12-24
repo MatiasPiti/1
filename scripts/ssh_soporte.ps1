@@ -489,9 +489,13 @@ function SacarLlaveDePrueba() {
 }
 
 function Probar() {
+    # ServerAliveCountMax=24: dos minutos sin respuesta del servidor antes de cortar. La primera
+    # entrada de un usuario recien creado tarda mas de 20 s (Windows le arma el perfil) y con 4 (20 s)
+    # el cliente cortaba en silencio (el aviso del corte es INFO y LogLevel=ERROR lo tapa): la prueba
+    # daba "no entra" con todo bien. Paso en el CI el 24/12/2026, una vez si y otra no.
     $opts = @('-i', (Join-Path $dirPrueba 'llave'), '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
               '-o', 'StrictHostKeyChecking=no', '-o', ('UserKnownHostsFile=' + ((Join-Path $dirPrueba 'conocidos') -replace '\\', '/')),
-              '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=4', '-o', 'LogLevel=ERROR')
+              '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=24', '-o', 'LogLevel=ERROR')
     $destino = "$USUARIO@127.0.0.1"
     $r1 = Correr $ssh ($opts + @($destino, 'echo OTTER_OK'))
     $r2 = Correr $ssh ($opts + @($destino, 'powershell -NoProfile -Command Write-Output OTTER_PS'))

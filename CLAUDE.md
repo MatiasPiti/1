@@ -1723,6 +1723,10 @@ laptop: la misma que se instaló en el local el 13/12) y, opcional, el `.msi` of
   por defecto (uno que no existe), una regla del 22 abierta, el servicio parado en Manual y el
   vencimiento de la contraseña, y vuelve a correr el script: tiene que arreglar todo, y la vez
   siguiente no cambiar nada. Ahí Tailscale no está: esa fila da NO y es la única aceptada.
+- **La primera entrada de un usuario recién creado tarda más de 20 s** (Windows le arma el perfil):
+  la prueba de verdad cortaba a los 20 s (`ServerAliveCountMax=4`) y en silencio (el aviso del corte
+  es INFO y va con `LogLevel=ERROR`), y daba "no entra o no corre comandos" con todo bien. Le pasó al
+  CI del 24/12/2026 una vez sí y otra no. Ahora espera 2 minutos (24).
 - **No se sabe todavía por qué se cortaba el sftp en la laptop de Leo**: el `.exe` prueba los dos
   arreglos conocidos y, si ninguno sirve, deja los eventos de OpenSSH en el informe.
 - **`soporte_remoto.ps1` sigue igual** (lo usa OtterBlindaje en el local, donde el SSH anda): unir
