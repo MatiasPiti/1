@@ -114,6 +114,10 @@ class PanelSincronizacion(tk.Toplevel):
             for c in resumen.conflictos_precio:
                 self.texto.insert("end", f"  {c['codigo']}: maestro=${c['precio_maestro']} "
                                           f"usb=${c['precio_usb']} -> gana: {c['gana']}\n")
+        if resumen.errores:
+            self.texto.insert("end", "\nA revisar antes de aplicar:\n")
+            for e in resumen.errores:
+                self.texto.insert("end", f"  {e}\n")
         if resumen.detalle:
             self.texto.insert("end", "\nDetalle:\n")
             for d in resumen.detalle[:50]:

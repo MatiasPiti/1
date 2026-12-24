@@ -78,8 +78,12 @@ def exportar_dueno() -> str:
         productos = conn.execute(
             "SELECT * FROM Productos WHERE sincronizado = 0"
         ).fetchall()
+        # En el orden en que ocurrieron: un producto nacido en el USB entra al
+        # Maestro con stock 0 y la conciliación los reproduce en este orden,
+        # así que la ENTRADA del alta tiene que ir antes que cualquier SALIDA.
         movimientos = conn.execute(
-            "SELECT * FROM Movimientos_Stock WHERE origen = 'USB_DUENO' AND sincronizado = 0"
+            "SELECT * FROM Movimientos_Stock WHERE origen = 'USB_DUENO' AND sincronizado = 0 "
+            "ORDER BY id"
         ).fetchall()
         alertas = conn.execute("SELECT * FROM Configuracion_Alertas").fetchall()
 

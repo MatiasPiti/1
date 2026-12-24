@@ -259,6 +259,11 @@ def aplicar_export_caja(ruta_json: str, *, usuario_dev: str) -> ResumenConciliac
             _aplicar_movimiento_reproducido(mov, delta, usuario_dev)  # reproduce el DELTA, no un valor absoluto
 ```
 
+Un producto que **nació en el USB Dueño** (alta por Excel) entra al Maestro con stock 0: el stock
+que trae el JSON ya lo explican sus movimientos (la `ENTRADA_EXCEL` del alta y los que vinieron
+después), que se reproducen en el orden en que ocurrieron. Si el stock del JSON no cierra con esos
+movimientos, la diferencia no se copia: el resumen la muestra como algo a revisar.
+
 Antes de aplicar, `analizar_export_*()` hace el mismo recorrido en modo lectura y arma el
 `ResumenConciliacion` que el panel oculto (`apps/master_dueno/panel_sync.py`, Ctrl+Shift+M)
 muestra para que el desarrollador confirme, y al aplicar se escribe tanto en

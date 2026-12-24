@@ -10,7 +10,11 @@ Reglas clave:
    stock maestro actual (se aplica el delta, no se pisa el valor
    absoluto), así que el orden de llegada de varios USBs no importa y no
    se pierde ninguna venta concurrente hecha en la PC fija mientras el
-   USB estuvo desconectado.
+   USB estuvo desconectado. Por eso un producto que NACIÓ en el USB Dueño
+   entra al Maestro con stock 0 y no con el stock que trae el JSON: ese
+   stock ya lo explican sus movimientos (la ENTRADA_EXCEL del alta y los
+   que vinieron después), que se reproducen a continuación. Copiar el
+   stock Y reproducir los movimientos lo contaba dos veces.
 3. Los precios se resuelven por "el cambio de precio más reciente gana"
    comparando 'actualizado_en', igual que se explica en la sección de
    Proceso de Pensamiento más abajo en el informe.
@@ -55,6 +59,48 @@ def _movimiento_existe(conn, mov_uuid: str) -> bool:
 def _leer_json(ruta: str) -> dict:
     with open(ruta, "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def _delta(mov: dict) -> int:
+    """Efecto de un movimiento sobre el stock: 'cantidad' siempre es
+    positiva y el signo lo da el tipo."""
+    return -mov["cantidad"] if mov["tipo"].startswith("SALIDA") else mov["cantidad"]
+
+
+def _stock_por_movimientos(data: dict) -> dict:
+    """{codigo: suma de los deltas de los movimientos que trae el JSON}."""
+    total = {}
+    for mov in data.get("movimientos_stock", []):
+        try:
+            codigo, delta = mov["producto_codigo"], _delta(mov)
+        except (KeyError, TypeError, AttributeError):
+            continue  # malformado: el recorrido de movimientos lo informa como error
+        total[codigo] = total.get(codigo, 0) + delta
+    return total
+
+
+def _stock_sin_respaldo(prod: dict, stock_por_movimientos: dict):
+    """Para un producto NUEVO en el Maestro (entra con stock 0): si el stock
+    que trae del USB no lo explican sus movimientos exportados, devuelve el
+    aviso para el resumen; si cierra, None.
+
+    Con el código actual no pasa (el alta por Excel siempre registra su
+    ENTRADA_EXCEL, aunque sea de 0, y todo cambio posterior de stock en el
+    USB pasa por stock_service con origen USB_DUENO). Un producto nuevo sin
+    movimientos es uno que nació con stock 0, y con 0 entra. Si igual llega
+    una diferencia (JSON editado a mano, versión vieja), NO se copia ese
+    stock: no hay ningún movimiento que lo respalde. Se avisa en el dry-run y
+    en el resultado para que, si es real, se cargue a mano."""
+    try:
+        stock_usb = int(prod.get("stock"))
+    except (TypeError, ValueError):
+        return None  # sin stock legible no hay nada que comparar (y no frena el alta)
+    explicado = stock_por_movimientos.get(prod["codigo"], 0)
+    if stock_usb == explicado:
+        return None
+    return (f"Producto nuevo {prod['codigo']}: en el USB tiene stock {stock_usb} pero sus "
+            f"movimientos exportados suman {explicado}; en el Maestro queda en {explicado}. "
+            f"La diferencia no la respalda ningún movimiento: si es real, cargala a mano.")
 
 
 def analizar_export_caja(ruta_json: str) -> ResumenConciliacion:
@@ -125,8 +171,7 @@ def aplicar_export_caja(ruta_json: str, *, usuario_dev: str) -> ResumenConciliac
                 if _movimiento_existe(conn, mov["uuid_unico"]):
                     resumen.movimientos_omitidos_duplicados += 1
                     continue
-            delta = -mov["cantidad"] if mov["tipo"].startswith("SALIDA") else mov["cantidad"]
-            _aplicar_movimiento_reproducido(mov, delta, usuario_dev)
+            _aplicar_movimiento_reproducido(mov, _delta(mov), usuario_dev)
             resumen.movimientos_aplicados += 1
         except stock_service.ProductoNoEncontradoError as e:
             resumen.errores.append(f"Movimiento {mov.get('uuid_unico')}: {e}")
@@ -159,13 +204,22 @@ def analizar_export_dueno(ruta_json: str) -> ResumenConciliacion:
     data = _leer_json(ruta_json)
     resumen = ResumenConciliacion()
     conn = get_connection()
+    stock_por_movimientos = _stock_por_movimientos(data)
     for prod in data.get("productos", []):
         existente = conn.execute(
             "SELECT precio_venta, actualizado_en FROM Productos WHERE codigo = ?",
             (prod["codigo"],),
         ).fetchone()
         if existente is None:
+            # Mismo criterio que aplicar_export_dueno: entra con 0 y el stock
+            # se lo dan sus movimientos, que se cuentan más abajo.
             resumen.productos_nuevos += 1
+            resumen.detalle.append(
+                f"Producto nuevo {prod['codigo']} {prod.get('nombre', '')}: entra con stock 0 y "
+                f"sus movimientos lo llevan a {stock_por_movimientos.get(prod['codigo'], 0)}")
+            aviso = _stock_sin_respaldo(prod, stock_por_movimientos)
+            if aviso:
+                resumen.errores.append(aviso)
         elif existente["precio_venta"] != prod["precio_venta"]:
             gana_usb = prod["actualizado_en"] >= existente["actualizado_en"]
             resumen.precios_actualizados += 1
@@ -189,6 +243,7 @@ def aplicar_export_dueno(ruta_json: str, *, usuario_dev: str) -> ResumenConcilia
     reciente (last-write-wins por timestamp), nunca un pisado ciego."""
     data = _leer_json(ruta_json)
     resumen = ResumenConciliacion()
+    stock_por_movimientos = _stock_por_movimientos(data)
 
     for prod in data.get("productos", []):
         try:
@@ -198,19 +253,26 @@ def aplicar_export_dueno(ruta_json: str, *, usuario_dev: str) -> ResumenConcilia
                     (prod["codigo"],),
                 ).fetchone()
                 if existente is None:
+                    # Stock 0, NO el del JSON: ese stock ya lo explican sus
+                    # movimientos (la ENTRADA_EXCEL del alta y los que vinieron
+                    # después), que se reproducen más abajo por stock_service.
+                    # Con las dos cosas un alta de 10 llegaba con 20.
                     conn.execute(
                         """INSERT INTO Productos
                            (uuid_unico, codigo, nombre, precio_venta, precio_compra, stock,
                             stock_minimo, stock_maximo, proveedor, marca, categoria,
                             origen, sincronizado)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)""",
+                           VALUES (?,?,?,?,?,0,?,?,?,?,?,?,1)""",
                         (prod["uuid_unico"], prod["codigo"], prod["nombre"], prod["precio_venta"],
-                         prod.get("precio_compra", 0), prod.get("stock", 0),
+                         prod.get("precio_compra", 0),
                          prod.get("stock_minimo", 0), prod.get("stock_maximo", 0),
                          prod.get("proveedor"), prod.get("marca"), prod.get("categoria"),
                          "USB_DUENO"),
                     )
                     resumen.productos_nuevos += 1
+                    aviso = _stock_sin_respaldo(prod, stock_por_movimientos)
+                    if aviso:
+                        resumen.errores.append(aviso)
                 elif prod["actualizado_en"] >= existente["actualizado_en"] and \
                         prod["precio_venta"] != existente["precio_venta"]:
                     conn.execute(
@@ -228,8 +290,7 @@ def aplicar_export_dueno(ruta_json: str, *, usuario_dev: str) -> ResumenConcilia
                 if _movimiento_existe(conn, mov["uuid_unico"]):
                     resumen.movimientos_omitidos_duplicados += 1
                     continue
-            delta = -mov["cantidad"] if mov["tipo"].startswith("SALIDA") else mov["cantidad"]
-            _aplicar_movimiento_reproducido(mov, delta, usuario_dev)
+            _aplicar_movimiento_reproducido(mov, _delta(mov), usuario_dev)
             resumen.movimientos_aplicados += 1
         except Exception as e:
             resumen.errores.append(f"Movimiento {mov.get('uuid_unico')}: {e}")
