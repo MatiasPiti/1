@@ -9,6 +9,7 @@ primera línea del __init__ de la ventana principal.
 import os
 import unicodedata
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import ttk
 
 NOMBRE_PRODUCTO = "Otter"
@@ -125,6 +126,125 @@ def estriar_treeview(tree: ttk.Treeview) -> None:
 
 def tag_fila(indice: int) -> str:
     return "odd" if indice % 2 else "even"
+
+
+# Etiqueta de la fila elegida. ttk no deja cambiar la letra de la fila
+# seleccionada desde el estilo (solo colores), así que se le pone y se le
+# saca esta etiqueta cada vez que cambia la selección.
+TAG_ELEGIDA = "elegida"
+
+
+def _fuente_negrita(widget: tk.Misc):
+    """La letra de las grillas, en negrita. Una sola por ventana principal
+    (cada tkfont.Font es un objeto de Tk: crear una por grilla las juntaría)."""
+    raiz = widget._root()
+    fuente = getattr(raiz, "_fuente_fila_elegida", None)
+    if fuente is None:
+        estilo = ttk.Style(widget)
+        descripcion = estilo.lookup("Treeview", "font") or estilo.lookup(".", "font") or "TkDefaultFont"
+        try:
+            fuente = tkfont.Font(root=raiz, font=descripcion)
+        except tk.TclError:
+            fuente = tkfont.nametofont("TkDefaultFont").copy()
+        fuente.configure(weight="bold")
+        raiz._fuente_fila_elegida = fuente
+    return fuente
+
+
+def marcar_elegidas(tree: ttk.Treeview) -> None:
+    """Pone en negrita las filas seleccionadas y saca la negrita de las demás."""
+    elegidas = set(tree.selection())
+    for fila in getattr(tree, "_filas_en_negrita", set()) - elegidas:
+        if tree.exists(fila):
+            tree.item(fila, tags=[t for t in tree.item(fila, "tags") if t != TAG_ELEGIDA])
+    for fila in elegidas:
+        etiquetas = list(tree.item(fila, "tags"))
+        if TAG_ELEGIDA not in etiquetas:
+            tree.item(fila, tags=etiquetas + [TAG_ELEGIDA])
+    tree._filas_en_negrita = elegidas
+
+
+def resaltar_seleccion(tree: ttk.Treeview) -> None:
+    """Lo elegido en una grilla se ve en NEGRITA, además del color.
+
+    Pedido de Leo (24/12/2026): "en todo apartado que tenga formato de menú,
+    el producto seleccionado en negrita para una mejor visualidad". El
+    resaltado de color solo, en la pantalla de la laptop y con las filas
+    estriadas, se pierde. Se puede llamar más de una vez sobre la misma
+    grilla (no duplica nada)."""
+    if getattr(tree, "_resalta_seleccion", False):
+        return
+    tree._resalta_seleccion = True
+    tree._filas_en_negrita = set()
+    tree.tag_configure(TAG_ELEGIDA, font=_fuente_negrita(tree))
+    tree.bind("<<TreeviewSelect>>", lambda e: marcar_elegidas(tree), add="+")
+
+
+class ListaElegible(ttk.Treeview):
+    """Una lista de nombres, como un tk.Listbox, donde lo elegido se ve en
+    NEGRITA. Un tk.Listbox no puede: no deja cambiar la letra de un renglón
+    solo. Responde a la parte de tk.Listbox que usa el Panel (insert("end",
+    ...), delete(0, "end"), get(i), curselection(), selection_set(i),
+    selection_clear(), size()), así quien la usa no cambia.
+
+    El texto de cada renglón se guarda también acá: un Treeview devuelve los
+    valores convertidos ("007" vuelve como el número 7), y el nombre de un
+    filtro tiene que volver exactamente como se escribió."""
+
+    def __init__(self, master, height: int = 8, **kwargs):
+        super().__init__(master, columns=("nombre",), show="", height=height,
+                         selectmode="browse", **kwargs)
+        self.column("nombre", anchor="w")
+        self._textos = []
+        estriar_treeview(self)
+        resaltar_seleccion(self)
+
+    def insert(self, index, *textos):
+        if index not in ("end", len(self._textos)):
+            raise ValueError("ListaElegible solo agrega al final")
+        for texto in textos:
+            n = len(self._textos)
+            self._textos.append(texto)
+            super().insert("", "end", iid=str(n), values=(texto,), tags=(tag_fila(n),))
+
+    def delete(self, first, last=None):
+        def _pos(i):
+            return len(self._textos) - 1 if i == "end" else int(i)
+        primero, ultimo = _pos(first), _pos(first if last is None else last)
+        quedan = self._textos[:primero] + self._textos[ultimo + 1:]
+        hijos = self.get_children()
+        if hijos:
+            super().delete(*hijos)
+        self._textos = []
+        self._filas_en_negrita = set()
+        self.insert("end", *quedan)
+
+    def get(self, first, last=None):
+        return self._textos[int(first)]
+
+    def size(self) -> int:
+        return len(self._textos)
+
+    def curselection(self) -> tuple:
+        return tuple(sorted(int(i) for i in self.selection()))
+
+    def selection_set(self, *items):
+        super().selection_set(*[str(i) for i in items])
+        if items:
+            self.see(str(items[0]))
+
+    def selection_clear(self, first=None, last=None):
+        elegidas = self.selection()
+        if elegidas:
+            self.selection_remove(*elegidas)
+
+
+def resaltar_seleccion_en(widget: tk.Misc) -> None:
+    """resaltar_seleccion() en todas las grillas que haya adentro de widget."""
+    if isinstance(widget, ttk.Treeview):
+        resaltar_seleccion(widget)
+    for hijo in widget.winfo_children():
+        resaltar_seleccion_en(hijo)
 
 
 def celda_texto(parent, texto: str, *, font, color: str, bg: str, anchor: str = "w") -> tk.Entry:

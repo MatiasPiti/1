@@ -34,14 +34,55 @@ def validar_alta(*, codigo: str, nombre: str, precio_venta: float, stock_inicial
     return codigo, nombre
 
 
+def costos_del_alta(*, precio_venta: float, costo_sin_iva=None, precio_costo=None, margen=None) -> dict:
+    """Los tres números de costo con los que nace un producto, o ceros si
+    no se cargó ninguno (lo de siempre: con el precio de venta alcanza).
+
+    El Panel manda los cuatro números como los muestra la pantalla (la misma
+    cuenta que la hoja de Precios, con el IVA que se eligió). Si viene uno
+    solo de los dos costos, el otro sale con el IVA general. El % de
+    ganancia es el que eligió el dueño; si no lo puso, el real (venta /
+    costo), así nunca nace mintiendo (ver precios.sincronizar_margen)."""
+    from pos_core import precios
+
+    costo = precios.leer_numero(costo_sin_iva)
+    con_iva = precios.leer_numero(precio_costo)
+    ganancia = precios.leer_numero(margen)
+    for valor, nombre in ((costo, "El costo sin IVA"), (con_iva, "El precio de costo")):
+        if valor is not None and valor < 0:
+            raise ValueError(f"{nombre} no puede ser negativo.")
+    if ganancia is not None and ganancia <= -100:
+        raise ValueError("La ganancia no puede ser de -100 % o menos.")
+    factor_iva = 1 + precios.IVA_POR_DEFECTO / 100.0
+    if costo is not None and con_iva is None:
+        con_iva = costo * factor_iva
+    elif con_iva is not None and costo is None:
+        costo = con_iva / factor_iva
+    if not con_iva:
+        # Sin costo no hay ganancia que guardar: un % suelto sin costo no
+        # explica ningún precio (y el ajuste "sobre el costo" partiría de él).
+        return {"costo_sin_iva": 0.0, "precio_compra": 0.0, "margen_ganancia": 0.0}
+    if ganancia is not None and precio_venta > 0:
+        from pos_core.bulk_edit import _explica_la_venta
+        if not _explica_la_venta(precio_venta, con_iva, ganancia):
+            # Un % que no explica el precio (ni con el redondeo de siempre)
+            # quedaría mintiendo desde el primer día: va el real. En el Panel
+            # no pasa (la cadena los deja coherentes); es por si llega así.
+            ganancia = None
+    if ganancia is None:
+        ganancia = (precio_venta / con_iva - 1) * 100 if precio_venta > 0 else 0.0
+    return {"costo_sin_iva": round(costo, 2), "precio_compra": round(con_iva, 2),
+            "margen_ganancia": round(ganancia, 2)}
+
+
 def insertar_producto(conn, *, codigo: str, nombre: str, precio_venta: float, stock_inicial: int = 0,
                       proveedor: str = None, marca: str = None, categoria: str = None,
-                      usuario: str, origen: str = "MAESTRO") -> str:
+                      usuario: str, origen: str = "MAESTRO", costos: dict = None) -> str:
     """El alta propiamente dicha, ADENTRO de una transacción ya abierta (la
     de crear_producto, o la del depósito, que en la misma transacción le
     carga la cantidad al depósito: o quedan las dos cosas o ninguna).
     Devuelve el uuid_unico del producto nuevo. Los datos ya vienen
-    validados con validar_alta()."""
+    validados con validar_alta(); `costos`, si viene, con costos_del_alta()."""
     now = datetime.now().isoformat(timespec="milliseconds")
     sincronizado = 1 if origen == "MAESTRO" else 0
     existente = conn.execute("SELECT 1 FROM Productos WHERE codigo = ?", (codigo,)).fetchone()
@@ -51,12 +92,14 @@ def insertar_producto(conn, *, codigo: str, nombre: str, precio_venta: float, st
             f"Usá 'Carga Excel' o la edición masiva si querés actualizarlo.")
 
     uuid_producto = str(uuid.uuid4())
+    costos = costos or {"costo_sin_iva": 0.0, "precio_compra": 0.0, "margen_ganancia": 0.0}
     conn.execute(
         """INSERT INTO Productos
-           (uuid_unico, codigo, nombre, precio_venta, stock, proveedor, marca, categoria,
-            origen, sincronizado)
-           VALUES (?,?,?,?,?,?,?,?,?,?)""",
-        (uuid_producto, codigo, nombre, precio_venta, stock_inicial,
+           (uuid_unico, codigo, nombre, precio_venta, costo_sin_iva, precio_compra, margen_ganancia,
+            stock, proveedor, marca, categoria, origen, sincronizado)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (uuid_producto, codigo, nombre, precio_venta, costos["costo_sin_iva"], costos["precio_compra"],
+         costos["margen_ganancia"], stock_inicial,
          proveedor or None, marca or None, categoria or None, origen, sincronizado),
     )
 
@@ -74,13 +117,20 @@ def insertar_producto(conn, *, codigo: str, nombre: str, precio_venta: float, st
 
 def crear_producto(*, codigo: str, nombre: str, precio_venta: float, stock_inicial: int = 0,
                     proveedor: str = None, marca: str = None, categoria: str = None,
-                    usuario: str, origen: str = "MAESTRO") -> None:
+                    usuario: str, origen: str = "MAESTRO",
+                    costo_sin_iva=None, precio_costo=None, margen=None) -> None:
+    """Alta de un producto. Los costos son opcionales (pedido de Leo,
+    24/12/2026: cargar el costo sin IVA y la ganancia ya en el alta, sin
+    tener que ir después a Precios). El Panel los manda solo si se cargó
+    alguno: así un alta sin costos sigue andando contra un local viejo."""
     codigo, nombre = validar_alta(codigo=codigo, nombre=nombre, precio_venta=precio_venta,
                                   stock_inicial=stock_inicial)
+    costos = costos_del_alta(precio_venta=precio_venta, costo_sin_iva=costo_sin_iva,
+                             precio_costo=precio_costo, margen=margen)
     with transaction() as conn:
         insertar_producto(conn, codigo=codigo, nombre=nombre, precio_venta=precio_venta,
                           stock_inicial=stock_inicial, proveedor=proveedor, marca=marca,
-                          categoria=categoria, usuario=usuario, origen=origen)
+                          categoria=categoria, usuario=usuario, origen=origen, costos=costos)
 
 
 def listar_stock(busqueda: str = None) -> list:

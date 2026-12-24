@@ -190,6 +190,45 @@ def recalcular(*, costo_sin_iva=None, precio_costo=None, margen=None, precio_fin
     }
 
 
+def iva_implicito(costo_sin_iva, precio_costo):
+    """El % de IVA que hay entre el costo sin IVA y el precio de costo de un
+    producto, o None si falta alguno de los dos.
+
+    El IVA no se guarda aparte: es la relación entre esos dos números (casi
+    siempre 21 %, algunos 10,5 %). Se redondea a un decimal porque los dos
+    costos se guardan con centavos y la cuenta exacta da 20,99 o 21,01; y se
+    descarta lo que no puede ser un IVA (negativo, más de 100 %): datos viejos
+    cargados a mano, que no tienen que mover ninguna cuenta.
+    """
+    costo = _num(costo_sin_iva)
+    con_iva = _num(precio_costo)
+    if not costo or not con_iva or costo <= 0 or con_iva <= 0:
+        return None
+    iva = round((con_iva / costo - 1) * 100, 1)
+    if iva < 0 or iva > 100:
+        return None
+    if abs(iva - IVA_POR_DEFECTO) <= 0.1:
+        return IVA_POR_DEFECTO
+    return iva
+
+
+def resumen_costos(productos: list) -> dict:
+    """Totales de costos de los productos de un filtro, para el apartado de
+    costos de la pestaña Filtros: cuántos tienen costo cargado, la ganancia
+    REAL promedio (venta / costo, no el % guardado, que puede ser el que
+    eligió Leo con la venta redondeada arriba) y cuántos se venden por debajo
+    del costo. Recibe las filas como las devuelve filters.aplicar_filtro."""
+    con_costo = [p for p in productos if (_num(p.get("precio_compra")) or 0) > 0]
+    ganancias = [(_num(p.get("precio_venta")) / _num(p.get("precio_compra")) - 1) * 100
+                 for p in con_costo if (_num(p.get("precio_venta")) or 0) > 0]
+    return {
+        "productos": len(productos),
+        "con_costo": len(con_costo),
+        "ganancia_promedio": round(sum(ganancias) / len(ganancias), 1) if ganancias else None,
+        "bajo_costo": sum(1 for g in ganancias if g < 0),
+    }
+
+
 def sincronizar_margen(conn, codigo: str) -> None:
     """Deja el % de ganancia en el real (venta / costo) de un producto.
 

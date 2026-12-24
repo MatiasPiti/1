@@ -30,7 +30,9 @@ from pos_core import bulk_edit as bulk_edit_core
 from pos_core import arca
 from apps.theme import (COLORS, aplicar_tema, estriar_treeview, tag_fila,
                          habilitar_copiar_pegar_global, ajustar_ventana, MarcoDesplazable,
-                         buscar_con_pausa, agregar_scroll_vertical)
+                         buscar_con_pausa, agregar_scroll_vertical, resaltar_seleccion_en,
+                         ListaElegible)
+from apps.master_dueno.cadena_costos import CadenaCostos, encadenar_enter, texto_plata, texto_iva
 
 USUARIO = os.environ.get("USERNAME", "dueño")
 ORIGEN = "MAESTRO"
@@ -71,6 +73,9 @@ class AppDueno(tk.Tk):
         # masivo junto con el precio: con "sobre el costo" la venta puede no
         # cambiar (ya estaba redondeada) y sin el costo repetir lo sumaba dos veces.
         self.filtro_costos = {}
+        # codigo -> la fila completa del producto (los cuatro números de la
+        # cadena de costos), para el apartado de costos de la pestaña Filtros.
+        self.filtro_datos = {}
 
         if self.es_remoto:
             # Arranca en "conectando" y no en blanco: el primer chequeo
@@ -146,6 +151,10 @@ class AppDueno(tk.Tk):
                                      f"Cerrá y volvé a abrir el panel cuando haya conexión.",
                           justify="left", wraplength=700).pack(padx=20, pady=20, anchor="w")
         habilitar_copiar_pegar_global(self)
+        # Lo elegido en cualquier lista se ve en negrita (pedido de Leo,
+        # 24/12/2026). Como la línea de arriba: solo alcanza a las grillas que
+        # ya existen, así que va después de armar todas las pestañas.
+        resaltar_seleccion_en(self)
 
         nb.bind("<<NotebookTabChanged>>", self._on_cambio_pestana)
 
@@ -336,34 +345,52 @@ class AppDueno(tk.Tk):
 
         alta = ttk.LabelFrame(frame, text="Alta de producto nuevo (no registrado antes)", padding=12)
         alta.pack(fill="x", pady=(0, 10))
-        ttk.Label(alta, text="Código:").grid(row=0, column=0, sticky="w")
-        self.alta_codigo = ttk.Entry(alta, width=16)
+        fila_datos = ttk.Frame(alta)
+        fila_datos.pack(fill="x")
+        ttk.Label(fila_datos, text="Código:").grid(row=0, column=0, sticky="w")
+        self.alta_codigo = ttk.Entry(fila_datos, width=16)
         self.alta_codigo.grid(row=0, column=1, padx=4)
-        ttk.Label(alta, text="Nombre:").grid(row=0, column=2, sticky="w")
-        self.alta_nombre = ttk.Entry(alta, width=26)
+        ttk.Label(fila_datos, text="Nombre:").grid(row=0, column=2, sticky="w")
+        self.alta_nombre = ttk.Entry(fila_datos, width=30)
         self.alta_nombre.grid(row=0, column=3, padx=4)
-        ttk.Label(alta, text="Precio:").grid(row=0, column=4, sticky="w")
-        self.alta_precio = ttk.Entry(alta, width=10)
-        self.alta_precio.grid(row=0, column=5, padx=4)
-        ttk.Label(alta, text="Stock inicial:").grid(row=0, column=6, sticky="w")
-        self.alta_stock = ttk.Entry(alta, width=8)
+        ttk.Label(fila_datos, text="Stock inicial:").grid(row=0, column=4, sticky="w")
+        self.alta_stock = ttk.Entry(fila_datos, width=8)
         self.alta_stock.insert(0, "0")
-        self.alta_stock.grid(row=0, column=7, padx=4)
+        self.alta_stock.grid(row=0, column=5, padx=4)
+        self.lbl_alta_codigo = ttk.Label(fila_datos, text="", style="Muted.TLabel")
+        self.lbl_alta_codigo.grid(row=1, column=0, columnspan=6, sticky="w", pady=(2, 0))
 
-        ttk.Label(alta, text="Proveedor:").grid(row=1, column=0, sticky="w", pady=(6, 0))
-        self.alta_proveedor = ttk.Entry(alta, width=16)
-        self.alta_proveedor.grid(row=1, column=1, padx=4, pady=(6, 0))
-        ttk.Label(alta, text="Marca:").grid(row=1, column=2, sticky="w", pady=(6, 0))
-        self.alta_marca = ttk.Entry(alta, width=16)
-        self.alta_marca.grid(row=1, column=3, padx=4, pady=(6, 0))
-        ttk.Label(alta, text="Categoría:").grid(row=1, column=4, sticky="w", pady=(6, 0))
-        self.alta_categoria = ttk.Entry(alta, width=16)
-        self.alta_categoria.grid(row=1, column=5, padx=4, pady=(6, 0))
-        ttk.Button(alta, text="Agregar producto", style="Accent.TButton",
-                   command=self._crear_producto_nuevo).grid(row=1, column=7, padx=4, pady=(6, 0))
-        self.lbl_alta_codigo = ttk.Label(alta, text="", style="Muted.TLabel")
-        self.lbl_alta_codigo.grid(row=2, column=0, columnspan=8, sticky="w", pady=(6, 0))
+        # Los costos, como en la hoja de Precios (pedido de Leo, 24/12/2026:
+        # cargarlos ya en el alta, sin ir después a Precios). Son opcionales:
+        # con el precio de venta alcanza, como siempre.
+        fila_costos = ttk.Frame(alta)
+        fila_costos.pack(fill="x", pady=(8, 0))
+        self.alta_costos = CadenaCostos(fila_costos)
+        # El precio de venta de la cadena ES el campo de siempre del alta.
+        self.alta_precio = self.alta_costos.entradas["precio_final"]
+        ttk.Label(fila_costos, text="(los costos son opcionales: con el precio de venta alcanza)",
+                  style="Muted.TLabel").grid(row=2, column=0, columnspan=5, sticky="w", padx=4)
+
+        fila_mas = ttk.Frame(alta)
+        fila_mas.pack(fill="x", pady=(8, 0))
+        ttk.Label(fila_mas, text="Proveedor:").grid(row=0, column=0, sticky="w")
+        self.alta_proveedor = ttk.Entry(fila_mas, width=16)
+        self.alta_proveedor.grid(row=0, column=1, padx=4)
+        ttk.Label(fila_mas, text="Marca:").grid(row=0, column=2, sticky="w")
+        self.alta_marca = ttk.Entry(fila_mas, width=16)
+        self.alta_marca.grid(row=0, column=3, padx=4)
+        ttk.Label(fila_mas, text="Categoría:").grid(row=0, column=4, sticky="w")
+        self.alta_categoria = ttk.Entry(fila_mas, width=16)
+        self.alta_categoria.grid(row=0, column=5, padx=4)
+        self.btn_alta = ttk.Button(fila_mas, text="Agregar producto", style="Accent.TButton",
+                                   command=self._crear_producto_nuevo)
+        self.btn_alta.grid(row=0, column=6, padx=(12, 4))
         self._preparar_campo_codigo(self.alta_codigo, self.alta_nombre, self.lbl_alta_codigo)
+        # Enter pasa de campo, como en Precios: nombre, stock, los costos y el
+        # precio, y en "Agregar producto" un Enter más da el alta. (El Enter
+        # del lector en el código pasa al nombre y nunca da de alta nada.)
+        encadenar_enter([self.alta_nombre, self.alta_stock, *self.alta_costos.orden()], self.btn_alta,
+                        al_pasar=lambda campo: self._recalcular_si_es_costo(self.alta_costos, campo))
 
         form = ttk.LabelFrame(frame, text="Movimiento manual de stock", padding=12)
         form.pack(fill="x", pady=(0, 10))
@@ -869,34 +896,67 @@ class AppDueno(tk.Tk):
         except Exception as e:
             messagebox.showerror("Error con el lector", f"{codigo}: {e}")
 
-    def _crear_producto_nuevo(self):
+    @staticmethod
+    def _recalcular_si_es_costo(cadena, campo):
+        clave = cadena.clave_de(campo)
+        if clave is not None:
+            cadena.recalcular(clave)
+
+    def _dar_de_alta(self, *, codigo, nombre, stock_texto, cadena, proveedor="", marca="",
+                     categoria="", parent=None):
+        """El alta, con los costos de la cadena. Devuelve True si se creó (y ya
+        avisó); False si no (y ya dijo por qué). La usan el alta de la pestaña
+        Stock y el alta desde Filtros al escanear un código que no existe."""
+        cadena.recalcular()     # el último número pudo quedar sin "salir" del campo
+        malos = cadena.ilegibles()
         # "1.500" es mil quinientos (como en la pestaña Precios), no 1,5.
-        texto_precio = self.alta_precio.get().strip()
-        precio = leer_numero(texto_precio) if texto_precio else 0.0
-        try:
-            stock_inicial = int(self.alta_stock.get() or 0)
-        except ValueError:
-            stock_inicial = None
-        if precio is None or stock_inicial is None:
-            messagebox.showerror("Error", "Precio y stock inicial tienen que ser números.")
-            return
-        codigo = self.alta_codigo.get().strip()
+        valores = cadena.valores()
+        precio = valores["precio_final"] if valores["precio_final"] is not None else 0.0
+        stock_inicial = _leer_entero(stock_texto or "0")
+        if malos or stock_inicial is None:
+            que = ", ".join(malos + ([] if stock_inicial is not None else ["Stock inicial"]))
+            messagebox.showerror("Error", f"Precio y stock inicial tienen que ser números (revisá: {que}).",
+                                 parent=parent or self)
+            return False
+        extras = {}
+        if cadena.hay_costos():
+            # Solo si se cargó alguno: un alta sin costos tiene que seguir
+            # andando contra una PC del local que todavía no los conoce.
+            extras = {"costo_sin_iva": valores["costo_sin_iva"], "precio_costo": valores["precio_costo"],
+                      "margen": valores["margen"]}
         try:
             self.backend.products.crear_producto(
-                codigo=codigo, nombre=self.alta_nombre.get(),
-                precio_venta=precio, stock_inicial=stock_inicial,
-                proveedor=self.alta_proveedor.get().strip(), marca=self.alta_marca.get().strip(),
-                categoria=self.alta_categoria.get().strip(), usuario=USUARIO, origen=ORIGEN)
+                codigo=codigo, nombre=nombre, precio_venta=precio, stock_inicial=stock_inicial,
+                proveedor=proveedor, marca=marca, categoria=categoria,
+                usuario=USUARIO, origen=ORIGEN, **extras)
         except (ValueError, RemoteError) as e:
-            messagebox.showerror("No se pudo crear el producto", str(e))
+            texto = str(e)
+            if extras and ("unexpected keyword" in texto or "argumento inesperado" in texto):
+                texto = ("La PC del local todavía no tiene esta versión: no sabe guardar los costos "
+                         "en el alta. Hay que correr el Actualizador ahí. Mientras tanto, dá de alta "
+                         "el producto sin costos y cargáselos en Precios.")
+            messagebox.showerror("No se pudo crear el producto", texto, parent=parent or self)
+            return False
+        return True
+
+    def _crear_producto_nuevo(self):
+        codigo = self.alta_codigo.get().strip()
+        if not self._dar_de_alta(codigo=codigo, nombre=self.alta_nombre.get(),
+                                 stock_texto=self.alta_stock.get(), cadena=self.alta_costos,
+                                 proveedor=self.alta_proveedor.get().strip(),
+                                 marca=self.alta_marca.get().strip(),
+                                 categoria=self.alta_categoria.get().strip()):
             return
-        for entry in (self.alta_codigo, self.alta_nombre, self.alta_precio, self.alta_proveedor,
+        for entry in (self.alta_codigo, self.alta_nombre, self.alta_proveedor,
                       self.alta_marca, self.alta_categoria):
             entry.delete(0, "end")
+        self.alta_costos.limpiar()
         self.alta_stock.delete(0, "end")
         self.alta_stock.insert(0, "0")
+        self.lbl_alta_codigo.config(text="")
         self._refrescar_stock_actual()
         messagebox.showinfo("Producto creado", "El producto nuevo ya está disponible en la Caja.")
+        self.alta_codigo.focus_set()
 
     # ------------------------------------------------------------------ #
     # Filtros 100% manuales (el dueño elige producto por producto) +
@@ -921,9 +981,9 @@ class AppDueno(tk.Tk):
 
         fila = ttk.Frame(guardados)
         fila.pack(fill="x")
-        self.lista_filtros = tk.Listbox(fila, height=8, exportselection=False,
-                                         relief="flat", highlightthickness=1,
-                                         highlightbackground="#E3E6ED")
+        # Una lista que muestra el filtro elegido en negrita (un tk.Listbox no
+        # puede: no deja cambiar la letra de un renglón solo).
+        self.lista_filtros = ListaElegible(fila, height=6)
         self.lista_filtros.pack(side="left", fill="x", expand=True, padx=(0, 10))
         agregar_scroll_vertical(self.lista_filtros)
         # Doble clic = cargar: con la lista larga, ir hasta el botón cada vez
@@ -963,6 +1023,18 @@ class AppDueno(tk.Tk):
 
         der = ttk.LabelFrame(picker, text="En este filtro  (doble clic = quitar)", padding=8)
         der.pack(side="left", fill="both", expand=True, padx=(6, 0))
+        # Escanear suma el producto al filtro, sin buscarlo en la lista de la
+        # izquierda; si el código no existe, se ofrece darlo de alta (pedido
+        # de Leo, 24/12/2026).
+        escaneo_fila = ttk.Frame(der)
+        escaneo_fila.pack(fill="x", pady=(0, 6))
+        ttk.Label(escaneo_fila, text="Escaneá para agregar:").pack(side="left")
+        self.filtro_escaneo = ttk.Entry(escaneo_fila, width=18)
+        self.filtro_escaneo.pack(side="left", padx=6)
+        for tecla in ("<Return>", "<KP_Enter>"):
+            self.filtro_escaneo.bind(tecla, self._escanear_para_filtro)
+        self.lbl_filtro_escaneo = ttk.Label(escaneo_fila, text="", style="Muted.TLabel")
+        self.lbl_filtro_escaneo.pack(side="left", fill="x", expand=True)
         self.bulk_tree = ttk.Treeview(der, columns=("codigo", "nombre", "precio"), show="headings", height=8)
         for col, txt, w in [("codigo", "Código", 100), ("nombre", "Nombre", 220), ("precio", "Precio", 90)]:
             self.bulk_tree.heading(col, text=txt)
@@ -994,6 +1066,7 @@ class AppDueno(tk.Tk):
         self.bulk_fijo.grid(row=0, column=4, padx=4)
         ttk.Button(acciones, text="Aplicar $", command=self._aplicar_bulk_fijo).grid(row=0, column=5, padx=8)
 
+        self._armar_costos_filtro(frame)
         self._refrescar_picker_todos()
 
     def _refrescar_picker_todos(self):
@@ -1012,14 +1085,36 @@ class AppDueno(tk.Tk):
         for i, codigo in enumerate(self.filtro_codigos):
             nombre, precio = self.filtro_nombres.get(codigo, ("?", 0))
             self.bulk_tree.insert("", "end", values=(codigo, nombre, f"{precio:.2f}"), tags=(tag_fila(i),))
+        if hasattr(self, "tree_costos"):
+            self._refrescar_costos_filtro()
+
+    def _anotar_producto(self, p: dict):
+        """Lo que se sabe de un producto del filtro, de una fila completa."""
+        self.filtro_datos[p["codigo"]] = dict(p)
+        self.filtro_nombres[p["codigo"]] = (p["nombre"], p["precio_venta"])
+        self.filtro_costos[p["codigo"]] = p.get("precio_compra")
+
+    def _completar_datos(self, codigos):
+        """Trae la fila completa (con los costos) de los que todavía no la
+        tienen: la lista de la izquierda trae solo nombre, precio y costo."""
+        faltan = [c for c in codigos if "margen_ganancia" not in self.filtro_datos.get(c, {})]
+        if not faltan:
+            return
+        try:
+            filas = self.backend.filters.aplicar_filtro({"tipo": "manual", "codigos": faltan})
+        except Exception:
+            return    # sin conexión, el apartado de costos muestra lo que se sabe
+        for p in filas:
+            self._anotar_producto(p)
 
     def _agregar_a_filtro(self, event=None):
         sel = self.picker_todos.selection()
         if not sel:
             return
-        codigo = self.picker_todos.item(sel[0], "values")[0]
+        codigo = str(self.picker_todos.item(sel[0], "values")[0])
         if codigo not in self.filtro_codigos:
             self.filtro_codigos.append(codigo)
+            self._completar_datos([codigo])
             self._refrescar_bulk_tree()
 
     def _quitar_de_filtro(self, event=None):
@@ -1063,8 +1158,7 @@ class AppDueno(tk.Tk):
             return
         self.filtro_codigos = [p["codigo"] for p in productos]
         for p in productos:
-            self.filtro_nombres[p["codigo"]] = (p["nombre"], p["precio_venta"])
-            self.filtro_costos[p["codigo"]] = p.get("precio_compra")
+            self._anotar_producto(p)
         self.nombre_filtro.delete(0, "end")
         self.nombre_filtro.insert(0, nombre)
         self._refrescar_bulk_tree()
@@ -1360,6 +1454,7 @@ class AppDueno(tk.Tk):
                 self.filtro_nombres[r["codigo"]] = (nombre, r["precio_nuevo"])
             if "costo_nuevo" in r:
                 self.filtro_costos[r["codigo"]] = r["costo_nuevo"]
+            self._anotar_resultado_en_costos(r)
 
         if fallidos:
             # Los que no se tocaron se releen, así la grilla muestra lo que
@@ -1368,8 +1463,7 @@ class AppDueno(tk.Tk):
                 actuales = self.backend.filters.aplicar_filtro(
                     {"tipo": "manual", "codigos": [r["codigo"] for r in fallidos]})
                 for p in actuales:
-                    self.filtro_nombres[p["codigo"]] = (p["nombre"], p["precio_venta"])
-                    self.filtro_costos[p["codigo"]] = p.get("precio_compra")
+                    self._anotar_producto(p)
             except Exception:
                 pass    # sin conexión la grilla queda como estaba; el cartel avisa igual
         self._refrescar_bulk_tree()
@@ -1390,6 +1484,402 @@ class AppDueno(tk.Tk):
             "Si dice que el precio cambió mientras tanto, puede que el cambio ya estuviera "
             "aplicado. La lista ahora muestra el precio guardado: fijate antes de aplicar de nuevo."
             + (f"\n\nActualizados:\n{detalle[:800]}" if ok else ""))
+
+    # ------------------------------------------------------------------ #
+    # Filtros: escanear para agregar (y dar de alta lo que no existe) y el
+    # apartado de costos del filtro. Pedidos de Leo del 24/12/2026.
+    # ------------------------------------------------------------------ #
+    def _escanear_para_filtro(self, event=None):
+        """Lo escaneado se suma al filtro. Si el código no existe, se abre el
+        alta con ese código ya puesto; nunca se crea nada sin que Leo lo vea."""
+        codigo = self.filtro_escaneo.get().strip()
+        self.filtro_escaneo.delete(0, "end")
+        if not codigo:
+            return "break"
+        if codigo in self.filtro_codigos:
+            nombre = self.filtro_nombres.get(codigo, ("?", 0))[0]
+            self.lbl_filtro_escaneo.config(text=f"Ya estaba en el filtro: {nombre}")
+            self._mostrar_en_filtro(codigo)
+            return "break"
+        try:
+            res = self.backend.precios.buscar_para_precios(codigo)
+        except Exception as e:
+            self.lbl_filtro_escaneo.config(text=f"No se pudo buscar: {e}")
+            return "break"
+        producto = res.get("producto")
+        # buscar_para_precios resuelve también una coincidencia por nombre:
+        # acá solo vale el código exacto.
+        if producto and producto.get("codigo") == codigo:
+            self._sumar_al_filtro(producto)
+        else:
+            self.lbl_filtro_escaneo.config(text=f"— {codigo} no está cargado —")
+            self._alta_desde_filtro(codigo)
+        return "break"
+
+    def _sumar_al_filtro(self, producto: dict):
+        self._anotar_producto(producto)
+        if producto["codigo"] not in self.filtro_codigos:
+            self.filtro_codigos.append(producto["codigo"])
+        self._refrescar_bulk_tree()
+        self._mostrar_en_filtro(producto["codigo"])
+        self.lbl_filtro_escaneo.config(
+            text=f"✔ {producto['nombre']} (son {len(self.filtro_codigos)} en el filtro)")
+        self.filtro_escaneo.focus_set()
+
+    def _mostrar_en_filtro(self, codigo: str):
+        """Deja a la vista el renglón de ese código en "En este filtro"."""
+        for fila in self.bulk_tree.get_children():
+            if str(self.bulk_tree.item(fila, "values")[0]) == codigo:
+                self.bulk_tree.see(fila)
+                return
+
+    def _alta_desde_filtro(self, codigo: str):
+        """Ventanita de alta para un código escaneado que no existe: nombre,
+        stock y los costos (como el alta de la pestaña Stock). Al darlo de
+        alta se suma al filtro. Esc o Cancelar no crean nada."""
+        ventana = tk.Toplevel(self)
+        ventana.title("Producto nuevo")
+        ventana.transient(self)
+        ventana.resizable(False, False)
+        marco = ttk.Frame(ventana, padding=14)
+        marco.pack(fill="both", expand=True)
+        ttk.Label(marco, text=f"El código {codigo} no está cargado. Dalo de alta y se suma al filtro.",
+                  style="Header.TLabel").pack(anchor="w", pady=(0, 10))
+        datos = ttk.Frame(marco)
+        datos.pack(fill="x")
+        ttk.Label(datos, text="Nombre:").grid(row=0, column=0, sticky="w")
+        nombre = ttk.Entry(datos, width=34)
+        nombre.grid(row=0, column=1, sticky="w", padx=4)
+        ttk.Label(datos, text="Stock inicial:").grid(row=0, column=2, sticky="w", padx=(10, 0))
+        stock = ttk.Entry(datos, width=8)
+        stock.insert(0, "0")
+        stock.grid(row=0, column=3, sticky="w", padx=4)
+        numeros = ttk.Frame(marco)
+        numeros.pack(fill="x", pady=(10, 0))
+        cadena = CadenaCostos(numeros)
+        ttk.Label(numeros, text="(los costos son opcionales: con el precio de venta alcanza)",
+                  style="Muted.TLabel").grid(row=2, column=0, columnspan=5, sticky="w", padx=4)
+        botones = ttk.Frame(marco)
+        botones.pack(fill="x", pady=(12, 0))
+
+        def dar_de_alta():
+            if not self._dar_de_alta(codigo=codigo, nombre=nombre.get(), stock_texto=stock.get(),
+                                     cadena=cadena, parent=ventana):
+                return
+            ventana.destroy()
+            try:
+                producto = self.backend.precios.buscar_para_precios(codigo).get("producto")
+            except Exception:
+                producto = None
+            if producto and producto.get("codigo") == codigo:
+                self._sumar_al_filtro(producto)
+            else:
+                # Se creó pero no se pudo releer (un corte justo ahí): se suma
+                # igual con lo que se escribió; al cargar el filtro se completa.
+                self.filtro_codigos.append(codigo)
+                self.filtro_nombres[codigo] = (nombre.get().strip(), cadena.valores()["precio_final"] or 0)
+                self._refrescar_bulk_tree()
+            self._refrescar_picker_todos()
+
+        def cancelar(event=None):
+            ventana.destroy()
+            self.filtro_escaneo.focus_set()
+            return "break"
+
+        boton = ttk.Button(botones, text="Dar de alta y sumar al filtro", style="Accent.TButton",
+                           command=dar_de_alta)
+        boton.pack(side="left")
+        ttk.Button(botones, text="Cancelar", command=cancelar).pack(side="left", padx=8)
+        encadenar_enter([nombre, stock, *cadena.orden()], boton,
+                        al_pasar=lambda campo: self._recalcular_si_es_costo(cadena, campo))
+        ventana.bind("<Escape>", cancelar)
+        ventana.protocol("WM_DELETE_WINDOW", cancelar)
+        # Para las pruebas (y para quien lea esto): lo que hay adentro.
+        ventana.nombre, ventana.stock, ventana.cadena, ventana.boton = nombre, stock, cadena, boton
+        self._ventana_alta_filtro = ventana
+        try:
+            ventana.grab_set()
+        except tk.TclError:
+            pass    # sin grab la ventana anda igual; no puede trabar el Panel
+        nombre.focus_force()
+        return ventana
+
+    # Columnas del apartado de costos: lo que Leo quiere ver de cada producto.
+    COLUMNAS_COSTOS = (
+        ("codigo", "Código", 110, "w"), ("nombre", "Nombre", 250, "w"),
+        ("costo_sin_iva", "Costo S/IVA", 95, "e"), ("iva", "IVA", 55, "e"),
+        ("precio_costo", "Precio costo", 95, "e"), ("margen", "% Ganancia", 85, "e"),
+        ("gana", "Gana $", 80, "e"), ("precio_venta", "Precio venta", 100, "e"),
+    )
+
+    def _armar_costos_filtro(self, frame):
+        caja = ttk.LabelFrame(frame, text="Costos del filtro (IVA y ganancia)  —  elegí un producto "
+                                          "para cambiarle los números", padding=10)
+        caja.pack(fill="both", expand=True, pady=(10, 0))
+        self.lbl_costos_resumen = ttk.Label(caja, text="", anchor="w")
+        self.lbl_costos_resumen.pack(fill="x", pady=(0, 6))
+
+        marco_lista = ttk.Frame(caja)
+        marco_lista.pack(fill="both", expand=True)
+        self.tree_costos = ttk.Treeview(marco_lista, columns=[c[0] for c in self.COLUMNAS_COSTOS],
+                                        show="headings", height=7, selectmode="browse")
+        for col, titulo, ancho, lado in self.COLUMNAS_COSTOS:
+            self.tree_costos.heading(col, text=titulo)
+            self.tree_costos.column(col, width=ancho, anchor=lado)
+        estriar_treeview(self.tree_costos)
+        self.tree_costos.tag_configure("perdida", foreground=COLORS.get("danger", "#C0392B"))
+        self.tree_costos.pack(fill="both", expand=True)
+        agregar_scroll_vertical(self.tree_costos)
+        self.tree_costos.bind("<<TreeviewSelect>>", self._elegir_costo_filtro, add="+")
+        # Enter en la lista lleva al primer número del elegido: todo con teclado.
+        for tecla in ("<Return>", "<KP_Enter>"):
+            self.tree_costos.bind(tecla, lambda e: self._ir_a_editar_costo())
+
+        editar = ttk.Frame(caja)
+        editar.pack(fill="x", pady=(8, 0))
+        self.lbl_costo_elegido = ttk.Label(editar, text="", style="Header.TLabel")
+        self.lbl_costo_elegido.grid(row=0, column=0, columnspan=7, sticky="w", pady=(0, 4))
+        self.filtro_cadena = CadenaCostos(editar, fila=1)
+        self.btn_guardar_costo = ttk.Button(editar, text="Guardar en este producto", style="Accent.TButton",
+                                            command=self._guardar_costo_filtro)
+        self.btn_guardar_costo.grid(row=2, column=5, padx=(12, 4))
+        encadenar_enter(self.filtro_cadena.orden(), self.btn_guardar_costo,
+                        al_pasar=lambda campo: self._recalcular_si_es_costo(self.filtro_cadena, campo))
+
+        todos = ttk.Frame(caja)
+        todos.pack(fill="x", pady=(12, 0))
+        ttk.Label(todos, text="Misma ganancia para todo el filtro:").pack(side="left")
+        self.filtro_ganancia_todos = ttk.Entry(todos, width=8)
+        self.filtro_ganancia_todos.pack(side="left", padx=(6, 2))
+        ttk.Label(todos, text="%").pack(side="left")
+        ttk.Button(todos, text="Aplicar ganancia", command=self._fijar_ganancia_filtro
+                   ).pack(side="left", padx=8)
+        ttk.Label(todos, text="(o a los que selecciones en «En este filtro»; los que no tienen costo "
+                              "no se tocan)", style="Muted.TLabel").pack(side="left")
+
+        self._costo_elegido = None
+        self._elegir_costo_filtro()
+
+    def _fila_de(self, codigo: str) -> dict:
+        """Los números de un producto del filtro. El precio y el costo salen
+        de lo mismo que muestra "En este filtro" (y que viaja con el ajuste
+        masivo como lo que el dueño está viendo); el resto, de la fila completa."""
+        fila = dict(self.filtro_datos.get(codigo) or {"codigo": codigo})
+        if codigo in self.filtro_nombres:
+            fila["nombre"], fila["precio_venta"] = self.filtro_nombres[codigo]
+        if self.filtro_costos.get(codigo) is not None:
+            fila["precio_compra"] = self.filtro_costos[codigo]
+        return fila
+
+    @staticmethod
+    def _plata_o_raya(valor) -> str:
+        """Sin dato (o en 0, "nunca se cargó") va una raya, no "0.00"."""
+        try:
+            numero = float(valor)
+        except (TypeError, ValueError):
+            return "—"
+        return f"{numero:.2f}" if numero else "—"
+
+    def _refrescar_costos_filtro(self):
+        from pos_core import precios as precios_core
+        elegido = self.tree_costos.selection()
+        for fila in self.tree_costos.get_children():
+            self.tree_costos.delete(fila)
+        filas, vistos = [], set()
+        for codigo in self.filtro_codigos:
+            if codigo in vistos:
+                continue
+            vistos.add(codigo)
+            filas.append(self._fila_de(codigo))
+        for i, f in enumerate(filas):
+            costo = float(f.get("precio_compra") or 0)
+            venta = float(f.get("precio_venta") or 0)
+            iva = precios_core.iva_implicito(f.get("costo_sin_iva"), f.get("precio_compra"))
+            margen = f.get("margen_ganancia")
+            etiquetas = [tag_fila(i)]
+            if costo > 0 and venta < costo - 0.005:
+                etiquetas.append("perdida")
+            self.tree_costos.insert("", "end", iid=f["codigo"], tags=etiquetas, values=(
+                f["codigo"], f.get("nombre") or "?",
+                self._plata_o_raya(f.get("costo_sin_iva")),
+                f"{iva:g} %" if iva is not None else "—",
+                self._plata_o_raya(costo),
+                f"{float(margen):.2f} %" if costo > 0 and margen is not None else "—",
+                f"{venta - costo:.2f}" if costo > 0 else "—",
+                f"{venta:.2f}"))
+        r = precios_core.resumen_costos(filas)
+        partes = [f"{r['productos']} producto{'' if r['productos'] == 1 else 's'} en el filtro"]
+        if r["productos"]:
+            partes.append(f"{r['con_costo']} con costo cargado")
+            if r["productos"] > r["con_costo"]:
+                partes.append(f"{r['productos'] - r['con_costo']} sin costo")
+            if r["ganancia_promedio"] is not None:
+                partes.append(f"ganancia real promedio {r['ganancia_promedio']:g} %")
+            if r["bajo_costo"]:
+                partes.append(f"{r['bajo_costo']} POR DEBAJO DEL COSTO (en rojo)")
+        self.lbl_costos_resumen.config(text="  ·  ".join(partes))
+        # El que estaba elegido sigue elegido (y en negrita) después de guardar.
+        if elegido and self.tree_costos.exists(elegido[0]):
+            self.tree_costos.selection_set(elegido[0])
+            self.tree_costos.see(elegido[0])
+
+    def _elegir_costo_filtro(self, event=None):
+        """Carga los números del producto elegido para cambiarlos."""
+        sel = self.tree_costos.selection()
+        if not sel:
+            self._costo_elegido = None
+            self.filtro_cadena.limpiar()
+            self.filtro_cadena.habilitar(False)
+            self.btn_guardar_costo.config(state="disabled")
+            self.lbl_costo_elegido.config(text="Elegí un producto de la lista para ver y cambiar sus costos.")
+            return
+        codigo = sel[0]
+        fila = self._fila_de(codigo)
+        # Un refresco que vuelve a elegir el mismo producto no pisa lo que se
+        # estaba escribiendo si los números guardados no cambiaron.
+        if self._costo_elegido is not None and self._costo_elegido.get("codigo") == codigo \
+                and self._costo_elegido == fila:
+            return
+        self._costo_elegido = fila
+        self.filtro_cadena.habilitar(True)
+        self.filtro_cadena.cargar(fila)
+        self.btn_guardar_costo.config(state="normal")
+        self.lbl_costo_elegido.config(text=f"{fila.get('nombre') or '?'}   ({codigo})")
+
+    def _ir_a_editar_costo(self):
+        if self._costo_elegido is None:
+            return "break"
+        campo = self.filtro_cadena.entradas["costo_sin_iva"]
+        campo.focus_set()
+        campo.selection_range(0, "end")
+        return "break"
+
+    def _guardar_costo_filtro(self):
+        fila = self._costo_elegido
+        if fila is None:
+            return
+        from pos_core import precios as precios_core
+        cadena = self.filtro_cadena
+        cadena.recalcular()
+        malos = cadena.ilegibles()
+        if malos:
+            messagebox.showerror("No se pudo guardar", f"Revisá: {', '.join(malos)} (tiene que ser un número).")
+            return
+        valores = cadena.valores()
+        codigo = fila["codigo"]
+        # Lo que se estaba viendo: si otro (una factura, el celular, otra
+        # pantalla) lo cambió mientras tanto, no se pisa (ver actualizar_precios).
+        esperado = {c: float(fila.get(c) or 0) for c in precios_core.CAMPOS_ESPERADO}
+        try:
+            guardado = self.backend.precios.actualizar_precios(
+                codigo=codigo, costo_sin_iva=valores["costo_sin_iva"],
+                precio_costo=valores["precio_costo"], margen=valores["margen"],
+                precio_final=valores["precio_final"], usuario=USUARIO, origen=ORIGEN,
+                esperado=esperado)
+        except Exception as e:
+            if "cambió mientras tanto" in str(e):
+                self.filtro_datos.pop(codigo, None)
+                self.filtro_costos.pop(codigo, None)
+                self._completar_datos([codigo])
+                self._costo_elegido = None
+                self._refrescar_bulk_tree()
+                messagebox.showwarning(
+                    "Cambió mientras tanto",
+                    "Ese producto cambió mientras lo tenías abierto (una factura, el celular u otra "
+                    "pantalla). No se guardó nada: se recargó con lo que hay guardado ahora. "
+                    "Revisalo y guardá de nuevo.")
+                return
+            messagebox.showerror("No se pudo guardar", str(e))
+            return
+        self._anotar_producto(guardado)
+        self._costo_elegido = None     # que se recargue con lo guardado
+        self._refrescar_bulk_tree()
+        self.lbl_costo_elegido.config(
+            text=f"✔ Guardado: {guardado['nombre']} -> $ {float(guardado['precio_venta']):.2f}")
+        self.tree_costos.focus_set()
+
+    def _anotar_resultado_en_costos(self, r: dict):
+        """Lo que dejó un ajuste masivo, en la fila completa del producto
+        (la misma cuenta que hizo el local: el costo sin IVA sube en la misma
+        proporción que el costo)."""
+        datos = self.filtro_datos.get(r["codigo"])
+        if datos is None:
+            return
+        datos["precio_venta"] = r.get("precio_nuevo", datos.get("precio_venta"))
+        if "costo_nuevo" in r:
+            anterior = float(r.get("costo_anterior") or 0)
+            nuevo = float(r["costo_nuevo"] or 0)
+            sin_iva = float(datos.get("costo_sin_iva") or 0)
+            if anterior > 0 and sin_iva > 0 and abs(nuevo - anterior) >= 0.005:
+                datos["costo_sin_iva"] = round(sin_iva * nuevo / anterior, 2)
+            datos["precio_compra"] = nuevo
+        if "margen_nuevo" in r:
+            datos["margen_ganancia"] = r["margen_nuevo"]
+
+    def _fijar_ganancia_filtro(self):
+        codigos = self._codigos_seleccionados()
+        if not codigos:
+            messagebox.showwarning("Nada para aplicar", "Agregá productos al filtro primero.")
+            return
+        # Como el % del ajuste masivo: "40,5" es cuarenta y medio, y el punto
+        # es decimal (nadie escribe "1.500 %").
+        try:
+            margen = float(self.filtro_ganancia_todos.get().strip().replace(",", "."))
+            if not math.isfinite(margen):
+                raise ValueError
+        except ValueError:
+            messagebox.showerror("Ganancia inválida", "Poné la ganancia en números (por ejemplo 40 o 40,5).")
+            return
+        if margen <= -100:
+            messagebox.showerror("Ganancia inválida", "Una ganancia de -100 % o menos deja los precios en $ 0.")
+            return
+        try:
+            vista = self.backend.bulk_edit.previsualizar_ganancia(codigos, margen=margen)
+        except Exception as e:
+            texto = str(e)
+            if "no permitida" in texto or "has no attribute" in texto:
+                texto = ("La PC del local todavía no tiene esta versión: hay que correr el Actualizador "
+                         "ahí. Mientras tanto, la ganancia se cambia producto por producto (arriba) "
+                         "o en Precios.")
+            messagebox.showerror("No se pudo calcular", texto)
+            return
+        ok = [f for f in vista if f.get("ok")]
+        if not ok:
+            messagebox.showwarning(
+                "Nada para aplicar",
+                f"Ninguno de los {len(codigos)} tiene precio de costo cargado: sin costo no hay ganancia "
+                f"que poner. Cargáselo en la lista de costos (o en Precios).")
+            return
+        cambian = [f for f in ok if not f.get("sin_cambio")]
+        ejemplos = "\n".join(f"  {f.get('nombre') or f['codigo']}: $ {f['precio_anterior']:.0f} -> "
+                             f"$ {f['precio_nuevo']:.0f}" for f in cambian[:5])
+        partes = [f"Poner {margen:g} % de ganancia a {len(ok)} productos. El precio de venta sale del "
+                  f"costo y se redondea para arriba a la centena, como en la edición masiva."]
+        if ejemplos:
+            partes.append(f"Por ejemplo:\n{ejemplos}")
+        sin_costo = [f for f in vista if not f.get("ok")]
+        if sin_costo:
+            partes.append(f"{len(sin_costo)} no tienen precio de costo cargado: no se tocan.")
+        de_mas = [f for f in ok if f.get("sube_de_mas")]
+        if de_mas:
+            partes.append(f"{len(de_mas)} suben MÁS DEL DOBLE de lo que daría la cuenta, por el redondeo "
+                          f"a la centena (productos baratos).")
+        bajo = [f for f in ok if f.get("bajo_costo")]
+        if bajo:
+            partes.append(f"{len(bajo)} quedan POR DEBAJO DEL COSTO (ganancia negativa).")
+        if not messagebox.askyesno("Misma ganancia para el filtro", "\n\n".join(partes) + "\n\n¿Aplicar?"):
+            return
+        try:
+            resultados = self.backend.bulk_edit.fijar_ganancia(codigos, margen=margen,
+                                                              usuario=USUARIO, origen=ORIGEN)
+        except Exception as e:
+            # Poner una ganancia fija dos veces deja los mismos números: acá
+            # repetir sí es seguro (no como "sumale un %").
+            messagebox.showerror("No se pudo confirmar el cambio",
+                                 f"{e}\n\nNo se sabe si llegó a aplicarse. Repetirlo es seguro: poner "
+                                 f"la misma ganancia otra vez deja los mismos números.")
+            return
+        self._mostrar_resultado_bulk(resultados)
 
     # ------------------------------------------------------------------ #
     # PDF
