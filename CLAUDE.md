@@ -1729,9 +1729,53 @@ laptop: la misma que se instaló en el local el 13/12) y, opcional, el `.msi` of
   los dos queda pendiente. Y la laptop todavía no se actualiza por SSH: `actualizar_por_ssh.sh` es
   para el local (instalaría `MaestroDueno`, regla 2).
 
+### LO QUE PIDIÓ LEO EL 24/12/2026: COSTOS EN EL ALTA Y EN FILTROS, NEGRITA, ESCANEAR AL FILTRO
+
+Matías trajo cuatro pedidos de Leo (para el Dueño Remoto, que es el mismo Panel). **Ojo: la primera
+vez se hicieron sobre la rama vieja** (`claude/elegant-hawking-w8895y`, que salía de la rama por
+defecto de GitHub, no de `main`; ver "Cómo trabajar en este repo"): ese trabajo (`5df3f59`, con un
+`ApiDueno`) **no sirve y no se mergea**. Se rehízo sobre `main`. Lo cuida
+`tests/test_alta_costos_y_filtros.py` (por la función, la pantalla y el Dueño Remoto contra la API real).
+
+- **Alta con costos** (pestaña Stock): Costo S/IVA, IVA % (21 de entrada), Precio Costo, % Ganancia
+  y Precio Venta, con la cuenta de Precios y Enter de campo en campo hasta "Agregar producto". Los
+  costos son opcionales y **el Panel los manda solo si se cargó alguno**: así un alta sin costos anda
+  contra un local viejo; con costos, el local viejo contesta "unexpected keyword" y el cartel dice que
+  falta el Actualizador. En `pos_core`: `products.crear_producto(costo_sin_iva=, precio_costo=,
+  margen=)` y `costos_del_alta` (un % que no explica el precio no se guarda: va el real).
+- **Negrita en lo elegido**: `apps/theme.resaltar_seleccion_en(self)` después de armar las pestañas
+  (como `habilitar_copiar_pegar_global`: una grilla armada después no la tiene). ttk no deja cambiar
+  la letra de la fila seleccionada desde el estilo: se le pone y saca la etiqueta `elegida`. La lista
+  de filtros guardados era un `tk.Listbox`, que no puede poner un renglón en negrita: pasó a
+  `ListaElegible` (un Treeview con la parte de Listbox que se usa; guarda los textos aparte porque un
+  Treeview devuelve "007" como el número 7). La ventanita "¿costo o ganancia?" sigue siendo Listbox
+  (no es un producto, y sus pruebas la buscan así).
+- **Escanear en Filtros**: campo "Escaneá para agregar" arriba de "En este filtro". Lo que existe se
+  suma (si ya estaba, lo dice); un código que no existe abre el alta (con costos) y lo creado queda
+  en el filtro. Esc no crea nada. Nada se guarda en el filtro hasta "Guardar filtro", como siempre.
+- **Apartado "Costos del filtro"** (abajo de "Aplicar %"): cada producto con costo sin IVA, IVA
+  (deducido de los dos costos, `precios.iva_implicito`: el IVA no se guarda aparte), costo, % de
+  ganancia, cuánto gana y venta; en rojo los que están a pérdida; un resumen (`precios.resumen_costos`,
+  ganancia REAL promedio). Elegir uno lo carga abajo (`apps/master_dueno/cadena_costos.py`, la misma
+  regla de Precios: un campo solo recalcula si cambió) y se guarda con `actualizar_precios` mandando
+  `esperado` (si una factura lo cambió mientras tanto, no se pisa y se recarga). **"Misma ganancia
+  para todo el filtro"**: `bulk_edit.fijar_ganancia` / `previsualizar_ganancia` (nuevas en la API
+  remota): venta = costo x %, redondeo a la centena de siempre (una baja nunca sube el precio), el %
+  guardado es el elegido, sin costo no se toca. Es idempotente: no lleva el freno de `esperados`.
+- **Qué necesita el local nuevo** (primero el local, como siempre): el alta con costos y la misma
+  ganancia. Lo demás (ver costos, editar uno, escanear, negrita) anda con el `StockService` del 13/12.
+- **No tocado:** la app del celular de Leo (no está instalada todavía) ni la del depósito.
+
 ## Lo que falta hacer
 
 **Pendiente:**
+- [ ] **Desplegar lo de Leo del 24/12 (costos en el alta y en Filtros, negrita, escanear al filtro).**
+      Build completo de `main`: primero la PC del local por SSH (`scripts/actualizar_por_ssh.sh`,
+      cambian `StockService` y el Panel), después el Dueño Remoto de la laptop (por pendrive: no hay
+      camino por SSH para la laptop). Ojo: con esto en `main`, `pasar_build_al_pendrive.sh` deja de
+      aceptar el `e4b9a35` del pendrive de la laptop y pide este build (que es el que conviene que
+      lleve). Prueba en la laptop: un alta con costo + ganancia, escanear un código nuevo en Filtros,
+      cambiar un costo en "Costos del filtro" y ver la negrita al elegir.
 - [ ] **Leo no puede entrar con el Dueño Remoto aunque tiene internet (22/12/2026).** Está
       `OtterConexion.exe` (ver su sección). **En `main` desde el 22/12 (`e4b9a35`, CI en verde,
       build completo incluido).** Falta: que Matías suba el tag

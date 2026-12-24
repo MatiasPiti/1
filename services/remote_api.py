@@ -92,6 +92,10 @@ def _construir_allowlist() -> dict:
         "filters.guardar_filtro_manual": filters.guardar_filtro_manual,
         "bulk_edit.aplicar_ajuste_masivo": bulk_edit.aplicar_ajuste_masivo,
         "bulk_edit.previsualizar_ajuste": bulk_edit.previsualizar_ajuste,
+        # Misma ganancia para todo un filtro (24/12/2026). Con un StockService
+        # anterior el Dueño Remoto recibe "función no permitida" y lo dice.
+        "bulk_edit.previsualizar_ganancia": bulk_edit.previsualizar_ganancia,
+        "bulk_edit.fijar_ganancia": bulk_edit.fijar_ganancia,
         "pdf_import.parsear_factura_pdf": pdf_import.parsear_factura_pdf,
         "pdf_import.resolver_por_nombre": pdf_import.resolver_por_nombre,
         "excel_import.cargar_masivo": excel_import.cargar_masivo,

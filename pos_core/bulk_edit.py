@@ -346,3 +346,125 @@ def aplicar_ajuste_masivo(codigos: list, *, porcentaje: float = None, monto_fijo
         except Exception as e:
             resultados.append({"codigo": codigo, "ok": False, "error": str(e)})
     return resultados
+
+
+# ---------------------------------------------------------------------- #
+# Misma ganancia para todo un filtro (pedido de Leo, 24/12/2026: ver y
+# editar los costos y la ganancia desde la pestaña Filtros).
+#
+# A diferencia del ajuste de arriba, no es "sumale X": es "que todos ganen
+# X %". Por eso repetirlo da lo mismo (no hace falta el freno de
+# `esperados`: si el primer intento llegó, el segundo deja los mismos
+# números), y por eso no sirve sin costo: sin costo no hay de dónde sacar
+# la ganancia, y el producto no se toca.
+# ---------------------------------------------------------------------- #
+def validar_ganancia(margen) -> float:
+    """El % de ganancia a fijar, o ValueError con el texto para mostrar."""
+    if isinstance(margen, bool) or not isinstance(margen, (int, float)) or not math.isfinite(margen):
+        raise ValueError("La ganancia tiene que ser un número.")
+    if margen <= -100:
+        raise ValueError("Una ganancia de -100 % o menos deja los precios en $ 0.")
+    return float(margen)
+
+
+def _calcular_ganancia_fija(row, margen: float, redondear: bool) -> dict:
+    """Los números de un producto con la ganancia `margen`.
+
+    La venta sale de costo x ganancia, con el redondeo de siempre de la
+    edición masiva (a la centena, sin dar vuelta la dirección: si la
+    ganancia baja, la venta nunca sube). El % que queda guardado es el que
+    eligió Leo aunque el redondeo deje la venta unos pesos arriba: es la
+    misma regla que el ajuste "sobre el costo" (ver _calcular_fila), y lo
+    que Leo ve después en la hoja de Precios."""
+    venta = float(row["precio_venta"] or 0)
+    costo = float(row["precio_compra"] or 0)
+    margen_anterior = float(row["margen_ganancia"] or 0)
+    if costo <= 0:
+        raise ValueError("no tiene precio de costo cargado: no se tocó")
+    exacto = costo * (1 + margen / 100.0)
+    sube = exacto > venta + 0.005
+    venta_nueva = _redondear_venta(exacto, venta, sube=sube, redondear=redondear)
+    if venta_nueva <= 0:
+        raise ValueError("el precio de venta quedaría en $ 0: no se tocó")
+    sin_cambio = abs(venta_nueva - venta) < 0.005 and abs(margen - margen_anterior) < 0.005
+    pedido = exacto / venta - 1 if venta > 0 else 0.0
+    efectivo = venta_nueva / venta - 1 if venta > 0 else 0.0
+    return {
+        "costo_sin_iva": float(row["costo_sin_iva"] or 0),
+        "precio_compra": costo,
+        "margen_ganancia": round(margen, 2),
+        "precio_venta": venta_nueva,
+        "margen_anterior": margen_anterior,
+        "nota": None,
+        "sin_cambio": sin_cambio,
+        "bajo_costo": venta_nueva < costo - 0.005,
+        "sube_de_mas": pedido > 0 and efectivo > 2 * pedido + 0.005,
+        "margen_corregido": False,
+    }
+
+
+def _filas_por_codigo(conn, codigos: list) -> dict:
+    filas = {}
+    lista = list(codigos)
+    for inicio in range(0, len(lista), 500):
+        lote = lista[inicio:inicio + 500]
+        marcas = ",".join("?" * len(lote))
+        for r in conn.execute(f"SELECT {_COLUMNAS} FROM Productos WHERE activo = 1 "
+                              f"AND codigo IN ({marcas})", lote):
+            filas[r["codigo"]] = r
+    return filas
+
+
+def previsualizar_ganancia(codigos: list, *, margen: float, redondear: bool = True) -> list:
+    """Lo que haría fijar_ganancia, sin escribir nada y con la MISMA cuenta.
+    El Panel lo muestra antes de preguntar si se aplica."""
+    margen = validar_ganancia(margen)
+    filas = _filas_por_codigo(get_connection(), codigos)
+    resultado = []
+    for codigo in codigos:
+        row = filas.get(codigo)
+        if row is None:
+            resultado.append({"codigo": codigo, "ok": False, "error": "no encontrado"})
+            continue
+        try:
+            calc = _calcular_ganancia_fija(row, margen, redondear)
+        except ValueError as e:
+            resultado.append({"codigo": codigo, "nombre": row["nombre"], "ok": False, "error": str(e)})
+            continue
+        detalle = _detalle(codigo, row, calc)
+        detalle["nombre"] = row["nombre"]
+        resultado.append(detalle)
+    return resultado
+
+
+def fijar_ganancia(codigos: list, *, margen: float, usuario: str, origen: str = "MAESTRO",
+                   redondear: bool = True) -> list:
+    """Deja a todos esos productos con la ganancia `margen` %.
+
+    Cada producto en su propia transacción, como aplicar_ajuste_masivo: uno
+    que falle no frena al resto ni deja sin saber qué se aplicó. Los que no
+    tienen costo salen con ok=False y su motivo. `usuario` va por la misma
+    firma que el resto de las funciones que escriben precios."""
+    margen = validar_ganancia(margen)
+    resultados = []
+    now = datetime.now().isoformat(timespec="milliseconds")
+    for codigo in codigos:
+        try:
+            with transaction() as conn:
+                row = conn.execute(
+                    f"SELECT {_COLUMNAS} FROM Productos WHERE codigo = ? AND activo = 1", (codigo,)
+                ).fetchone()
+                if row is None:
+                    resultados.append({"codigo": codigo, "ok": False, "error": "no encontrado"})
+                    continue
+                calc = _calcular_ganancia_fija(row, margen, redondear)
+                if not calc["sin_cambio"]:
+                    conn.execute(
+                        "UPDATE Productos SET precio_venta = ?, margen_ganancia = ?, actualizado_en = ?, "
+                        "version = version + 1 WHERE codigo = ?",
+                        (calc["precio_venta"], calc["margen_ganancia"], now, codigo),
+                    )
+            resultados.append(_detalle(codigo, row, calc))
+        except Exception as e:
+            resultados.append({"codigo": codigo, "ok": False, "error": str(e)})
+    return resultados
