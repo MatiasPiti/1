@@ -1,10 +1,11 @@
+import json
 import math
 
 import pytest
 
-from pos_core import bulk_edit
+from pos_core import bulk_edit, reconciliation, sync_export
 from pos_core.bulk_edit import PRECIO_MAX, calcular_nuevo_precio, redondear_a_centena_superior
-from pos_core.db import get_connection
+from pos_core.db import get_connection, init_db, transaction
 
 
 def test_regla_del_negocio_2500_mas_3_por_ciento_da_2600():
@@ -79,3 +80,82 @@ def test_ajuste_masivo_valido_sigue_informando_no_encontrados(base):
         {"codigo": "NOEXISTE", "ok": False, "error": "no encontrado"},
     ]
     assert _precio_y_version("7790001")[0] == 2600
+
+
+# ------------------- sincronización de precios (USB Dueño) ------------------- #
+# Los productos del fixture nacen con sincronizado = 1 (DEFAULT del schema):
+# es el caso de un producto que ya viajó en una exportación anterior.
+
+CODIGOS = ("7790001", "7790002", "7790003")
+
+
+def _banderas():
+    return {c: get_connection().execute(
+        "SELECT sincronizado FROM Productos WHERE codigo = ?", (c,)).fetchone()["sincronizado"]
+        for c in CODIGOS}
+
+
+def _productos_exportados(ruta):
+    with open(ruta, encoding="utf-8") as f:
+        return {p["codigo"]: p for p in json.load(f)["productos"]}
+
+
+def test_ajuste_masivo_en_usb_dueno_queda_pendiente_y_se_exporta(base):
+    r = bulk_edit.aplicar_ajuste_masivo(["7790001", "7790002"], porcentaje=3,
+                                        usuario="test", origen="USB_DUENO")
+    assert [x["precio_nuevo"] for x in r] == [2600, 4500]  # 4429 -> centena superior
+    assert _banderas() == {"7790001": 0, "7790002": 0, "7790003": 1}
+
+    exportados = _productos_exportados(sync_export.exportar_dueno())
+    assert set(exportados) == {"7790001", "7790002"}
+    assert exportados["7790001"]["precio_venta"] == 2600
+    assert exportados["7790002"]["precio_venta"] == 4500
+
+    # ya exportados: quedan marcados y la próxima exportación no los repite
+    assert _banderas() == dict.fromkeys(CODIGOS, 1)
+    assert _productos_exportados(sync_export.exportar_dueno()) == {}
+
+
+def test_fijar_precio_en_usb_dueno_queda_pendiente_y_se_exporta(base):
+    bulk_edit.fijar_precio("7790003", 1234.5, usuario="test", origen="USB_DUENO")
+    assert _banderas() == {"7790001": 1, "7790002": 1, "7790003": 0}
+    exportados = _productos_exportados(sync_export.exportar_dueno())
+    assert set(exportados) == {"7790003"}
+    assert exportados["7790003"]["precio_venta"] == 1234.5
+
+
+@pytest.mark.parametrize("bandera", [0, 1])
+@pytest.mark.parametrize("origen", [{"origen": "MAESTRO"}, {}], ids=["MAESTRO", "default"])
+def test_en_el_maestro_los_precios_no_tocan_la_bandera(base, bandera, origen):
+    with transaction() as conn:
+        conn.execute("UPDATE Productos SET sincronizado = ?", (bandera,))
+    bulk_edit.aplicar_ajuste_masivo(["7790001"], porcentaje=3, usuario="test", **origen)
+    bulk_edit.fijar_precio("7790002", 5000, usuario="test", **origen)
+    assert _precio_y_version("7790001")[0] == 2600
+    assert _precio_y_version("7790002")[0] == 5000
+    assert _banderas() == dict.fromkeys(CODIGOS, bandera)
+
+
+def test_cambio_de_precio_en_usb_dueno_llega_al_maestro(base, monkeypatch):
+    """Ida y vuelta completa: el USB Dueño tiene una copia ya sincronizada
+    del catálogo, cambia un precio, exporta y el Maestro lo concilia."""
+    columnas = "uuid_unico, codigo, nombre, precio_venta, stock, actualizado_en"
+    catalogo = [tuple(r) for r in get_connection().execute(f"SELECT {columnas} FROM Productos")]
+
+    usb = base / "usb_dueno"
+    monkeypatch.setenv("SISTEMA_DUAL_BASE", str(usb))
+    init_db()
+    with transaction() as conn:
+        conn.executemany(f"INSERT INTO Productos ({columnas}, origen, sincronizado) "
+                         f"VALUES (?,?,?,?,?,?,'MAESTRO',1)", catalogo)
+    bulk_edit.aplicar_ajuste_masivo(["7790001"], porcentaje=3, usuario="test", origen="USB_DUENO")
+    ruta = sync_export.exportar_dueno()
+
+    monkeypatch.setenv("SISTEMA_DUAL_BASE", str(base))
+    analisis = reconciliation.analizar_export_dueno(ruta)
+    assert analisis.precios_actualizados == 1
+    assert _precio_y_version("7790001")[0] == 2500  # el dry-run no escribe
+    resumen = reconciliation.aplicar_export_dueno(ruta, usuario_dev="test")
+    assert resumen.precios_actualizados == 1 and resumen.errores == []
+    assert _precio_y_version("7790001")[0] == 2600
+    assert _precio_y_version("7790002")[0] == 4300

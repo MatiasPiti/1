@@ -48,6 +48,21 @@ def calcular_nuevo_precio(precio_actual: float, *, porcentaje: float = None,
     return resultado
 
 
+def _escribir_precio(conn, codigo: str, precio: float, ahora: str, origen: str) -> None:
+    """Único UPDATE de precio de venta de este módulo. Fuera del Maestro
+    (USB Dueño) deja el producto con `sincronizado = 0` en la misma
+    sentencia, para que `sync_export.exportar_dueno()` lo vuelva a incluir
+    aunque ya se hubiera exportado antes: si no, el cambio de precio nunca
+    llega a la conciliación. En el Maestro no se exporta nada, así que la
+    bandera queda como estaba."""
+    conn.execute(
+        "UPDATE Productos SET precio_venta = ?, actualizado_en = ?, version = version + 1, "
+        "sincronizado = CASE WHEN ? = 'MAESTRO' THEN sincronizado ELSE 0 END "
+        "WHERE codigo = ?",
+        (precio, ahora, origen, codigo),
+    )
+
+
 def previsualizar_ajuste_masivo(codigos: list, *, porcentaje: float = None, monto_fijo: float = None,
                                  redondear: bool = True) -> list:
     """Mismo cálculo que `aplicar_ajuste_masivo` pero sin escribir nada:
@@ -90,11 +105,7 @@ def fijar_precio(codigo: str, precio: float, *, usuario: str, origen: str = "MAE
         ).fetchone()
         if row is None:
             raise ProductoNoEncontradoError(f"Producto con código '{codigo}' no existe o está inactivo")
-        conn.execute(
-            "UPDATE Productos SET precio_venta = ?, actualizado_en = ?, version = version + 1 "
-            "WHERE codigo = ?",
-            (precio, now, codigo),
-        )
+        _escribir_precio(conn, codigo, precio, now, origen)
     return {"codigo": codigo, "precio_anterior": row["precio_venta"], "precio_nuevo": precio}
 
 
@@ -129,11 +140,7 @@ def aplicar_ajuste_masivo(codigos: list, *, porcentaje: float = None, monto_fijo
                 # producto: se informa y se sigue, sin cortar lo ya aplicado.
                 resultados.append({"codigo": codigo, "ok": False, "error": str(e)})
                 continue
-            conn.execute(
-                "UPDATE Productos SET precio_venta = ?, actualizado_en = ?, version = version + 1 "
-                "WHERE codigo = ?",
-                (precio_nuevo, now, codigo),
-            )
+            _escribir_precio(conn, codigo, precio_nuevo, now, origen)
             resultados.append({
                 "codigo": codigo, "ok": True,
                 "precio_anterior": precio_anterior, "precio_nuevo": precio_nuevo,

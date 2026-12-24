@@ -78,10 +78,16 @@ def cargar_masivo(ruta: str, *, usuario: str, origen: str = "MAESTRO") -> dict:
                     "SELECT id FROM Productos WHERE codigo = ?", (codigo,)
                 ).fetchone()
                 if existente:
+                    # Fuera del Maestro (USB Dueño) el producto vuelve a quedar
+                    # pendiente de exportar aunque ya se hubiera sincronizado:
+                    # si no, el precio nuevo nunca llega a la conciliación.
+                    # En el Maestro la bandera queda como estaba.
                     conn.execute(
                         """UPDATE Productos SET nombre=?, precio_venta=?, proveedor=?,
-                           actualizado_en=?, version=version+1 WHERE codigo=?""",
-                        (nombre, precio, proveedor, now, codigo),
+                           actualizado_en=?, version=version+1,
+                           sincronizado = CASE WHEN ? = 'MAESTRO' THEN sincronizado ELSE 0 END
+                           WHERE codigo=?""",
+                        (nombre, precio, proveedor, now, origen, codigo),
                     )
                     actualizados += 1
                 else:
