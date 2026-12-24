@@ -149,6 +149,15 @@ def test_precio_individual(cliente):
     assert cliente.put("/api/productos/7790002/precio", json={"precio_venta": -1}).status_code == 422
 
 
+def test_precios_desde_la_app_no_quedan_pendientes_de_exportar(cliente):
+    """La API escribe en el Maestro (ORIGEN = 'MAESTRO'): nada que exportar."""
+    cliente.post("/api/precios/aplicar", json={"codigos": ["7790001"], "porcentaje": 3})
+    cliente.put("/api/productos/7790002/precio", json={"precio_venta": 5000})
+    pendientes = get_connection().execute(
+        "SELECT COUNT(*) FROM Productos WHERE sincronizado = 0").fetchone()[0]
+    assert pendientes == 0
+
+
 # ------------------------------- alertas ------------------------------- #
 
 def test_alertas_bajo_y_sobre_stock(cliente):
