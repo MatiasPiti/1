@@ -1,22 +1,28 @@
 """Panel del Dueño - Maestro (PC fija o PC del dueño).
 
-Acceso total: dashboard, stock (manual/PDF/lector), filtros + edición
-masiva, carga Excel inicial, configuración de alertas de Telegram, y el
-módulo oculto de sincronización/conciliación (Ctrl+Shift+M) para cuando
-se conecta un USB de emergencia.
+Acceso total: dashboard, stock (manual/PDF/lector), alta de productos con
+costos, filtros + edición masiva de precios y de costos, carga Excel
+inicial, configuración de alertas de Telegram, y el módulo oculto de
+sincronización/conciliación (Ctrl+Shift+M) para cuando se conecta un USB
+de emergencia.
 """
 
 import os
 import sys
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import ttk, messagebox, filedialog
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from pos_core.db import init_db, get_connection
 from pos_core import stock_service, bulk_edit, pdf_import, excel_import, filters, config
+from pos_core import costos, panel_dueno
 from pos_core.paths import sync_dir
 from pos_core import reconciliation
+from pos_core.stock_service import ProductoNoEncontradoError
+from apps.master_dueno.formato import plata, porcentaje
+from apps.master_dueno.ventanas_costos import VentanaAltaProducto, VentanaCostosMasivo, VentanaCostosProducto
 
 USUARIO = os.environ.get("USERNAME", "dueño")
 ORIGEN = "MAESTRO"
@@ -123,6 +129,8 @@ class AppDueno(tk.Tk):
 
         ttk.Button(form, text="+ Sumar (Entrada)", command=self._sumar_stock).grid(row=0, column=4, padx=4)
         ttk.Button(form, text="- Restar (Salida)", command=self._restar_stock).grid(row=0, column=5, padx=4)
+        ttk.Button(form, text="Nuevo producto...", command=lambda: self._abrir_alta(
+            self.stock_codigo.get().strip())).grid(row=0, column=6, padx=(16, 4))
 
         lector = ttk.LabelFrame(frame, text="Lector USB (foco acá y escaneá para restar 1 unidad)", padding=10)
         lector.pack(fill="x", padx=8, pady=8)
@@ -165,12 +173,31 @@ class AppDueno(tk.Tk):
         try:
             nuevo = stock_service.restar_stock_por_lector(codigo, usuario=USUARIO, origen=ORIGEN)
             self._log_stock(f"[lector] {codigo} -> nuevo stock: {nuevo}")
+        except ProductoNoEncontradoError:
+            self._log_stock(f"[lector] {codigo} no existe en el sistema")
+            if messagebox.askyesno("Código desconocido", f"El código {codigo} no existe.\n¿Darlo de alta?"):
+                self._abrir_alta(codigo)
         except Exception as e:
             self._log_stock(f"[lector] ERROR con {codigo}: {e}")
+
+    def _abrir_alta(self, codigo="", al_crear=None):
+        def creado(producto):
+            self._log_stock(f"[alta] {producto['codigo']} {producto['nombre']} a {plata(producto['precio_venta'])}"
+                            f" (stock inicial {producto['stock']})")
+            if al_crear:
+                al_crear(producto)
+            else:
+                messagebox.showinfo("Producto dado de alta",
+                                    f"{producto['nombre']}\nPrecio de venta: {plata(producto['precio_venta'])}")
+        VentanaAltaProducto(self, usuario=USUARIO, origen=ORIGEN, codigo=codigo, al_crear=creado)
 
     # ------------------------------------------------------------------ #
     # Filtros + edición masiva
     # ------------------------------------------------------------------ #
+    COLUMNAS_FILTRO = [("codigo", "Código", 110), ("nombre", "Nombre", 300), ("stock", "Stock", 60),
+                       ("costo", "Costo s/IVA", 95), ("iva", "IVA", 60), ("costo_iva", "Costo c/IVA", 95),
+                       ("ganancia", "Ganancia", 75), ("precio", "Precio", 90), ("sugerido", "Sugerido", 90)]
+
     def _armar_bulk(self, frame):
         top = ttk.LabelFrame(frame, text="Filtro simple (campo / operador / valor)", padding=10)
         top.pack(fill="x", padx=8, pady=8)
@@ -182,15 +209,38 @@ class AppDueno(tk.Tk):
         ttk.Label(top, text="Valor:").grid(row=0, column=2)
         self.f_valor = ttk.Entry(top, width=20)
         self.f_valor.grid(row=0, column=3, padx=4)
+        self.f_valor.bind("<Return>", lambda _e: self._aplicar_filtro())
         ttk.Button(top, text="Aplicar filtro", command=self._aplicar_filtro).grid(row=0, column=4, padx=8)
 
-        self.bulk_tree = ttk.Treeview(frame, columns=("codigo", "nombre", "precio"), show="headings", height=14)
-        for col, txt, w in [("codigo", "Código", 120), ("nombre", "Nombre", 400), ("precio", "Precio", 100)]:
-            self.bulk_tree.heading(col, text=txt)
-            self.bulk_tree.column(col, width=w)
-        self.bulk_tree.pack(fill="both", expand=True, padx=8, pady=4)
+        # Sumar a la lista productos que el filtro no trajo, con el lector
+        # (o escribiendo el código). Si no existe, se ofrece el alta.
+        ttk.Label(top, text="Agregar a la lista (lector):").grid(row=0, column=5, padx=(24, 4))
+        self.f_agregar = ttk.Entry(top, width=18)
+        self.f_agregar.grid(row=0, column=6, padx=4)
+        self.f_agregar.bind("<Return>", self._agregar_a_lista)
+        ttk.Button(top, text="Agregar", command=self._agregar_a_lista).grid(row=0, column=7, padx=4)
+        ttk.Button(top, text="Nuevo producto...", command=lambda: self._abrir_alta(
+            al_crear=self._sumar_a_lista)).grid(row=0, column=8, padx=(12, 0))
 
-        acciones = ttk.LabelFrame(frame, text="Aplicar a la selección", padding=10)
+        self.bulk_tree = ttk.Treeview(frame, columns=[c for c, _, _ in self.COLUMNAS_FILTRO],
+                                      show="headings", height=14)
+        for col, txt, w in self.COLUMNAS_FILTRO:
+            self.bulk_tree.heading(col, text=txt)
+            self.bulk_tree.column(col, width=w, anchor="w" if col == "nombre" else "e")
+        # lo seleccionado se ve en negrita (además del resaltado)
+        self._fuente_elegido = tkfont.nametofont("TkDefaultFont").copy()
+        self._fuente_elegido.configure(weight="bold")
+        self.bulk_tree.tag_configure("elegido", font=self._fuente_elegido)
+        self.bulk_tree.tag_configure("sin_costo", foreground="#b9770e")
+        self.bulk_tree.bind("<<TreeviewSelect>>", self._marcar_elegidos)
+        self.bulk_tree.bind("<Double-1>", self._editar_costos_producto)
+        self.bulk_tree.pack(fill="both", expand=True, padx=8, pady=4)
+        self._extras = []   # códigos sumados con el lector: siguen en la lista al recargar
+
+        self.lbl_costos = ttk.Label(frame, text="", padding=(8, 0))
+        self.lbl_costos.pack(anchor="w")
+
+        acciones = ttk.LabelFrame(frame, text="Aplicar a la selección (sin selección: a toda la lista)", padding=10)
         acciones.pack(fill="x", padx=8, pady=8)
         ttk.Label(acciones, text="% (ej. 3 o -5):").grid(row=0, column=0)
         self.bulk_pct = ttk.Entry(acciones, width=8)
@@ -202,19 +252,132 @@ class AppDueno(tk.Tk):
         self.bulk_fijo.grid(row=0, column=4, padx=4)
         ttk.Button(acciones, text="Aplicar $", command=self._aplicar_bulk_fijo).grid(row=0, column=5, padx=8)
 
+        ttk.Button(acciones, text="Costos (IVA, ganancia)...", command=self._costos_masivo
+                   ).grid(row=0, column=6, padx=(24, 4))
+        ttk.Label(acciones, text="Doble clic en un producto: editar sus costos").grid(row=0, column=7, padx=8)
+
     def _aplicar_filtro(self):
+        """Filtro nuevo: lo sumado con el lector se descarta."""
+        self._extras = []
+        self._recargar_lista(seleccion=[])
+
+    def _recargar_lista(self, seleccion=None):
+        """Vuelve a leer el filtro (y lo sumado con el lector) conservando
+        la selección, p. ej. después de aplicar precios o costos."""
+        if seleccion is None:
+            seleccion = list(self.bulk_tree.selection())
         definicion = {"campo": self.f_campo.get(), "operador": "LIKE", "valor": self.f_valor.get()}
-        for row in self.bulk_tree.get_children():
-            self.bulk_tree.delete(row)
+        self.bulk_tree.delete(*self.bulk_tree.get_children())
         try:
-            for p in filters.aplicar_filtro(definicion):
-                self.bulk_tree.insert("", "end", values=(p["codigo"], p["nombre"], f"{p['precio_venta']:.2f}"))
+            productos = filters.aplicar_filtro(definicion)
         except Exception as e:
             messagebox.showerror("Error de filtro", str(e))
+            productos = []
+        vistos = {p["codigo"] for p in productos}
+        for p in panel_dueno.completar_productos([c for c in self._extras if c not in vistos]):
+            productos.append(p)
+        for p in productos:
+            self._insertar_fila(p)
+        presentes = [c for c in seleccion if self.bulk_tree.exists(c)]
+        self.bulk_tree.selection_set(presentes)
+        self._marcar_elegidos()
+        self._mostrar_resumen_costos(productos)
+
+    def _insertar_fila(self, p):
+        con_costo = (p.get("costo_sin_iva") or 0) > 0
+        if con_costo:
+            try:
+                sugerido = plata(costos.precio_sugerido(p["costo_sin_iva"], p["iva"], p["ganancia"]))
+            except ValueError:
+                sugerido = "—"
+        self.bulk_tree.insert("", "end", iid=p["codigo"], tags=() if con_costo else ("sin_costo",), values=(
+            p["codigo"], p["nombre"], p.get("stock", ""),
+            plata(p["costo_sin_iva"]) if con_costo else "sin costo",
+            porcentaje(p.get("iva", costos.IVA_DEFAULT)),
+            plata(p["precio_compra"]) if con_costo else "—",
+            porcentaje(p["ganancia"]) if con_costo else "—",
+            plata(p["precio_venta"]),
+            sugerido if con_costo else "—"))
+
+    def _mostrar_resumen_costos(self, productos):
+        r = costos.resumen_costos(productos)
+        margen = "—" if r["margen_promedio"] is None else porcentaje(r["margen_promedio"])
+        self.lbl_costos.config(text=(
+            f"{r['productos']} productos  ·  con costo cargado: {r['con_costo']} de {r['productos']}  ·  "
+            f"margen promedio: {margen}  ·  stock a costo: {plata(r['stock_a_costo'])}  ·  "
+            f"stock a precio de venta: {plata(r['stock_a_precio'])}"))
+
+    def _marcar_elegidos(self, _event=None):
+        elegidos = set(self.bulk_tree.selection())
+        for iid in self.bulk_tree.get_children():
+            tags = [t for t in self.bulk_tree.item(iid, "tags") if t != "elegido"]
+            if iid in elegidos:
+                tags.append("elegido")
+            self.bulk_tree.item(iid, tags=tags)
+
+    def _agregar_a_lista(self, _event=None):
+        codigo = self.f_agregar.get().strip()
+        self.f_agregar.delete(0, "end")
+        if not codigo:
+            return
+        if self.bulk_tree.exists(codigo):
+            self.bulk_tree.selection_add(codigo)
+            self.bulk_tree.see(codigo)
+            return
+        producto = panel_dueno.obtener_producto(codigo)
+        if producto is None:
+            if messagebox.askyesno("Código desconocido", f"El código {codigo} no existe.\n¿Darlo de alta?"):
+                self._abrir_alta(codigo, al_crear=self._sumar_a_lista)
+            return
+        self._sumar_a_lista(producto)
+
+    def _sumar_a_lista(self, producto):
+        """Agrega un producto a la lista (queda seleccionado y en negrita)."""
+        codigo = producto["codigo"]
+        if codigo not in self._extras:
+            self._extras.append(codigo)
+        self._recargar_lista(seleccion=list(self.bulk_tree.selection()) + [codigo])
+        if self.bulk_tree.exists(codigo):
+            self.bulk_tree.see(codigo)
+
+    def _editar_costos_producto(self, event=None):
+        iid = self.bulk_tree.identify_row(event.y) if event is not None else None
+        iid = iid or (self.bulk_tree.selection() or [None])[0]
+        if not iid:
+            return
+        producto = panel_dueno.obtener_producto(iid)
+        if producto is None:
+            messagebox.showerror("Error", f"El producto {iid} ya no existe o está inactivo")
+            return
+
+        def guardado(r):
+            self._recargar_lista()
+            messagebox.showinfo("Costos guardados",
+                                f"{r['nombre']}: {plata(r['precio_anterior'])} -> {plata(r['precio_nuevo'])}")
+        VentanaCostosProducto(self, producto, origen=ORIGEN, al_guardar=guardado)
+
+    def _costos_masivo(self):
+        codigos = self._codigos_seleccionados()
+        if not codigos:
+            messagebox.showinfo("Costos", "Primero aplicá un filtro (o agregá productos con el lector).")
+            return
+
+        def aplicado(resultados):
+            self._recargar_lista()
+            ok = [r for r in resultados if r["ok"]]
+            fallidos = [r for r in resultados if not r["ok"]]
+            detalle = "\n".join(f"{r['codigo']}: {plata(r['precio_anterior'])} -> {plata(r['precio_nuevo'])}"
+                                for r in ok if r["precio_nuevo"] != r["precio_anterior"])
+            if fallidos:
+                detalle += "\n\nNo se aplicó en:\n" + "\n".join(f"{r['codigo']}: {r['error']}" for r in fallidos)
+            messagebox.showinfo("Costos aplicados", f"{len(ok)} productos actualizados.\n\n{detalle[:1500]}")
+        VentanaCostosMasivo(self, codigos, origen=ORIGEN, al_aplicar=aplicado)
 
     def _codigos_seleccionados(self):
+        # el iid de cada fila es el código (los valores de un Treeview
+        # pasan por Tcl y "007" podría volver como 7)
         sel = self.bulk_tree.selection() or self.bulk_tree.get_children()
-        return [self.bulk_tree.item(i, "values")[0] for i in sel]
+        return list(sel)
 
     def _aplicar_bulk_pct(self):
         codigos = self._codigos_seleccionados()
@@ -231,7 +394,7 @@ class AppDueno(tk.Tk):
             messagebox.showerror("Error", str(e))
             return
         self._mostrar_resultado_bulk(resultados)
-        self._aplicar_filtro()
+        self._recargar_lista()
 
     def _aplicar_bulk_fijo(self):
         codigos = self._codigos_seleccionados()
@@ -248,7 +411,7 @@ class AppDueno(tk.Tk):
             messagebox.showerror("Error", str(e))
             return
         self._mostrar_resultado_bulk(resultados)
-        self._aplicar_filtro()
+        self._recargar_lista()
 
     def _mostrar_resultado_bulk(self, resultados):
         ok = [r for r in resultados if r["ok"]]

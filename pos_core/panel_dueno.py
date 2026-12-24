@@ -10,6 +10,7 @@ from pos_core.db import get_connection
 
 _COLUMNAS_PRODUCTO = f"""
     p.codigo, p.nombre, p.precio_venta, p.precio_compra, p.stock,
+    p.costo_sin_iva, p.iva, p.ganancia,
     p.marca, p.proveedor, p.categoria, {alertas.SQL_UMBRALES_EFECTIVOS}
 """
 

@@ -6,7 +6,7 @@ import '../estado.dart';
 import '../widgets/comunes.dart';
 import 'login.dart';
 
-const versionApp = '1.0.0';
+const versionApp = '1.1.0';
 
 class PantallaAjustes extends StatefulWidget {
   const PantallaAjustes({super.key});

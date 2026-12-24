@@ -50,9 +50,49 @@ def init_db(path: str = None) -> None:
     llamar en cada arranque (idempotente)."""
     conn = get_connection(path)
     conn.executescript(_schema_sql())
+    migrar_columnas(path)
     # Migraciones de datos idempotentes (import local: alertas importa db).
     from pos_core import alertas
     alertas.migrar_cooldown_viejo(path)
+
+
+# Columnas agregadas al esquema después de la primera instalación.
+# `CREATE TABLE IF NOT EXISTS` no toca una tabla que ya existe, así que una
+# base creada con un schema.sql anterior las recibe acá, con ALTER TABLE.
+# (tabla, columna, definición, SQL que completa las filas viejas o None)
+_COLUMNAS_AGREGADAS = [
+    ("Productos", "costo_sin_iva", "REAL NOT NULL DEFAULT 0",
+     # el costo que ya estaba cargado (precio_compra, con IVA) se desglosa
+     # con el IVA por defecto, para que costo e IVA queden coherentes
+     "UPDATE Productos SET costo_sin_iva = ROUND(precio_compra / 1.21, 2) WHERE precio_compra > 0"),
+    ("Productos", "iva", "REAL NOT NULL DEFAULT 21", None),
+    ("Productos", "ganancia", "REAL NOT NULL DEFAULT 0", None),
+]
+
+
+def _columnas(conn, tabla: str) -> set:
+    return {r["name"] for r in conn.execute(f"PRAGMA table_info({tabla})")}
+
+
+def migrar_columnas(path: str = None) -> list:
+    """Agrega las columnas de `_COLUMNAS_AGREGADAS` que le falten a la base.
+    Idempotente: en el arranque normal solo lee el esquema. Devuelve las
+    columnas que agregó ("Tabla.columna")."""
+    conn = get_connection(path)
+    if all(col in _columnas(conn, tabla) for tabla, col, _d, _s in _COLUMNAS_AGREGADAS):
+        return []
+    agregadas = []
+    with transaction(path) as conn:
+        for tabla, columna, definicion, completar in _COLUMNAS_AGREGADAS:
+            # se vuelve a mirar con el lock tomado: otro proceso (la caja, la
+            # API) pudo haber migrado mientras tanto
+            if columna in _columnas(conn, tabla):
+                continue
+            conn.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {definicion}")
+            if completar:
+                conn.execute(completar)
+            agregadas.append(f"{tabla}.{columna}")
+    return agregadas
 
 
 @contextmanager

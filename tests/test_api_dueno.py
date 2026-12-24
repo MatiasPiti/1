@@ -149,6 +149,103 @@ def test_precio_individual(cliente):
     assert cliente.put("/api/productos/7790002/precio", json={"precio_venta": -1}).status_code == 422
 
 
+# --------------------------- alta y costos ----------------------------- #
+
+def test_productos_traen_los_costos(cliente):
+    p = cliente.get("/api/productos/7790001").json()
+    assert (p["costo_sin_iva"], p["iva"], p["ganancia"]) == (0, 21, 0)
+    assert {"costo_sin_iva", "iva", "ganancia"} <= cliente.get("/api/productos").json()[0].keys()
+
+
+def test_alta_de_producto_con_costos(cliente):
+    r = cliente.post("/api/productos", json={
+        "codigo": "7791234", "nombre": "Jugo Arcor", "marca": "Arcor",
+        "costo_sin_iva": 236, "iva": 21, "ganancia": 40, "stock_inicial": 6})
+    assert r.status_code == 201, r.text
+    p = r.json()
+    assert (p["precio_venta"], p["precio_compra"], p["stock"]) == (400, 285.56, 6)
+    assert cliente.get("/api/productos", params={"q": "7791234"}).json()[0]["nombre"] == "Jugo Arcor"
+    mov = cliente.get("/api/movimientos").json()[0]
+    assert (mov["codigo"], mov["tipo"], mov["cantidad"], mov["usuario"]) == \
+        ("7791234", "ENTRADA_MANUAL", 6, "dueño (app)")
+
+
+def test_alta_con_precio_elegido_y_sin_redondeo(cliente):
+    p = cliente.post("/api/productos", json={"codigo": "A1", "nombre": "A mano", "costo_sin_iva": 236,
+                                             "ganancia": 40, "precio_venta": 450}).json()
+    assert p["precio_venta"] == 450
+    p = cliente.post("/api/productos", json={"codigo": "A2", "nombre": "Exacto", "costo_sin_iva": 236,
+                                             "ganancia": 40, "redondear": False}).json()
+    assert p["precio_venta"] == 399.78
+
+
+def test_alta_de_codigo_repetido_da_409(cliente):
+    r = cliente.post("/api/productos", json={"codigo": "7790001", "nombre": "Otra yerba"})
+    assert r.status_code == 409 and "Yerba Mate 1kg" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("cuerpo", [
+    '{"codigo": "", "nombre": "X"}',
+    '{"codigo": "X1", "nombre": ""}',
+    '{"codigo": "X1", "nombre": "X", "costo_sin_iva": -1}',
+    '{"codigo": "X1", "nombre": "X", "costo_sin_iva": NaN}',
+    '{"codigo": "X1", "nombre": "X", "iva": 101}',
+    '{"codigo": "X1", "nombre": "X", "ganancia": Infinity}',
+    '{"codigo": "X1", "nombre": "X", "stock_inicial": 2.5}',
+    '{"codigo": "X1", "nombre": "X", "precio_venta": 2e12}',
+])
+def test_alta_rechaza_datos_invalidos(cliente, cuerpo):
+    assert _post_crudo(cliente, "POST", "/api/productos", cuerpo).status_code == 422
+    assert cliente.get("/api/productos/X1").status_code == 404
+
+
+def test_alta_con_nombre_en_blanco_da_400(cliente):
+    assert cliente.post("/api/productos", json={"codigo": "X1", "nombre": "   "}).status_code == 400
+
+
+def test_editar_costos_de_un_producto(cliente):
+    r = cliente.put("/api/productos/7790001/costos", json={"costo_sin_iva": 1500, "ganancia": 50})
+    assert r.status_code == 200, r.text
+    assert r.json()["precio_anterior"] == 2500 and r.json()["precio_nuevo"] == 2800
+    p = cliente.get("/api/productos/7790001").json()
+    assert (p["costo_sin_iva"], p["precio_compra"], p["ganancia"], p["precio_venta"]) == (1500, 1815, 50, 2800)
+
+    r = cliente.put("/api/productos/7790001/costos", json={"iva": 10.5, "recalcular_precio": False})
+    assert r.json()["precio_nuevo"] == 2800 and r.json()["costo_con_iva_nuevo"] == 1657.5
+    assert cliente.put("/api/productos/NOEXISTE/costos", json={"iva": 21}).status_code == 404
+    assert cliente.put("/api/productos/7790001/costos", json={}).status_code == 400
+    assert cliente.put("/api/productos/7790001/costos", json={"ganancia": -1}).status_code == 422
+
+
+def test_costos_por_filtro_vista_previa_y_aplicar(cliente):
+    cliente.put("/api/productos/7790001/costos", json={"costo_sin_iva": 1000, "ganancia": 40,
+                                                       "recalcular_precio": False})
+    cuerpo = {"codigos": ["7790001", "7790003"], "costo_porcentaje": 10}
+    vista = cliente.post("/api/costos/previsualizar", json=cuerpo).json()
+    assert vista[0]["precio_nuevo"] == 1900 and "aviso" in vista[1]   # la Oreo no tiene costo
+    assert cliente.get("/api/productos/7790001").json()["precio_venta"] == 2500   # no escribió
+
+    r = cliente.post("/api/costos/aplicar", json=cuerpo).json()
+    assert [x["precio_nuevo"] for x in r] == [1900, 980]
+    assert cliente.get("/api/productos/7790001").json()["costo_sin_iva"] == 1100
+
+
+def test_costos_por_filtro_valida(cliente):
+    assert cliente.post("/api/costos/aplicar", json={"codigos": ["7790001"]}).status_code == 422
+    for cuerpo in ('{"codigos": ["7790001"], "costo_porcentaje": NaN}',
+                   '{"codigos": ["7790001"], "costo_porcentaje": -101}',
+                   '{"codigos": ["7790001"], "iva": Infinity}',
+                   '{"codigos": [], "ganancia": 10}'):
+        assert _post_crudo(cliente, "POST", "/api/costos/aplicar", cuerpo).status_code == 422, cuerpo
+
+
+def test_alta_y_costos_requieren_token(app_cliente):
+    assert app_cliente.post("/api/productos", json={"codigo": "X", "nombre": "X"}).status_code == 401
+    assert app_cliente.put("/api/productos/7790001/costos", json={"iva": 21}).status_code == 401
+    assert app_cliente.post("/api/costos/aplicar",
+                            json={"codigos": ["7790001"], "iva": 21}).status_code == 401
+
+
 # ------------------------------- alertas ------------------------------- #
 
 def test_alertas_bajo_y_sobre_stock(cliente):

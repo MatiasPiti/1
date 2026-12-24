@@ -121,8 +121,16 @@ class ClienteApi {
     }
   }
 
+  /// Lo que contesta FastAPI a una ruta que no existe: la PC tiene una API
+  /// más vieja que la app (p. ej. todavía sin alta de productos).
+  static const mensajeApiVieja =
+      'La PC del local tiene una versión anterior del sistema y no tiene esta función: actualizala.';
+
   String _mensajeDeError(dynamic cuerpo, int status) {
     final detalle = cuerpo is Map ? cuerpo['detail'] : null;
+    if ((status == 404 || status == 405) && (detalle == 'Not Found' || detalle == 'Method Not Allowed')) {
+      return mensajeApiVieja;
+    }
     if (detalle is String) return detalle;
     if (detalle is List && detalle.isNotEmpty && detalle.first is Map) {
       final msg = (detalle.first as Map)['msg'];
@@ -181,6 +189,57 @@ class ClienteApi {
       await _put('/api/productos/${Uri.encodeComponent(codigo)}/precio', {'precio_venta': precio})
           as Map<String, dynamic>);
 
+  /// Alta de producto. Sin [precioVenta], la PC usa el sugerido por el
+  /// costo. Un código repetido da 409: reintentar un alta que sí llegó no
+  /// crea el producto dos veces.
+  Future<Producto> altaProducto({
+    required String codigo,
+    required String nombre,
+    String? marca,
+    String? proveedor,
+    String? categoria,
+    double costoSinIva = 0,
+    double iva = 21,
+    double ganancia = 0,
+    double? precioVenta,
+    bool redondear = true,
+    int stockInicial = 0,
+  }) async {
+    String? texto(String? t) => t == null || t.trim().isEmpty ? null : t.trim();
+    return Producto.fromJson(await _post('/api/productos', {
+      'codigo': codigo.trim(),
+      'nombre': nombre.trim(),
+      'marca': ?texto(marca),
+      'proveedor': ?texto(proveedor),
+      'categoria': ?texto(categoria),
+      'costo_sin_iva': costoSinIva,
+      'iva': iva,
+      'ganancia': ganancia,
+      'precio_venta': ?precioVenta,
+      'redondear': redondear,
+      'stock_inicial': stockInicial,
+    }) as Map<String, dynamic>);
+  }
+
+  /// Cambia los costos de un producto. Lo que viene en null no se toca; con
+  /// [precioVenta] queda ese precio (si no, la PC recalcula o lo deja igual
+  /// según [recalcularPrecio]).
+  Future<CambioCostos> editarCostos(String codigo,
+          {double? costoSinIva,
+          double? iva,
+          double? ganancia,
+          double? precioVenta,
+          bool recalcularPrecio = true,
+          bool redondear = true}) async =>
+      CambioCostos.fromJson(await _put('/api/productos/${Uri.encodeComponent(codigo)}/costos', {
+        'costo_sin_iva': ?costoSinIva,
+        'iva': ?iva,
+        'ganancia': ?ganancia,
+        'precio_venta': ?precioVenta,
+        'recalcular_precio': recalcularPrecio,
+        'redondear': redondear,
+      }) as Map<String, dynamic>);
+
   // ------------------------------- stock ------------------------------ //
 
   Future<ResultadoStock> movimiento(String codigo, int cantidad, {required bool sumar, String? motivo}) async =>
@@ -220,6 +279,33 @@ class ClienteApi {
       {double? porcentaje, double? montoFijo, bool redondear = true}) async {
     final lista = await _post('/api/precios/aplicar', _ajuste(codigos, porcentaje, montoFijo, redondear)) as List;
     return [for (final c in lista) CambioPrecio.fromJson(c as Map<String, dynamic>)];
+  }
+
+  // ------------------------- costos por filtro ------------------------ //
+
+  Map<String, dynamic> _costosMasivo(List<String> codigos, double? costoPorcentaje, double? iva, double? ganancia,
+          bool recalcularPrecio, bool redondear) =>
+      {
+        'codigos': codigos,
+        'costo_porcentaje': ?costoPorcentaje,
+        'iva': ?iva,
+        'ganancia': ?ganancia,
+        'recalcular_precio': recalcularPrecio,
+        'redondear': redondear,
+      };
+
+  Future<List<CambioCostos>> previsualizarCostos(List<String> codigos,
+      {double? costoPorcentaje, double? iva, double? ganancia, bool recalcularPrecio = true, bool redondear = true}) async {
+    final lista = await _post('/api/costos/previsualizar',
+        _costosMasivo(codigos, costoPorcentaje, iva, ganancia, recalcularPrecio, redondear), escritura: false) as List;
+    return [for (final c in lista) CambioCostos.fromJson(c as Map<String, dynamic>)];
+  }
+
+  Future<List<CambioCostos>> aplicarCostos(List<String> codigos,
+      {double? costoPorcentaje, double? iva, double? ganancia, bool recalcularPrecio = true, bool redondear = true}) async {
+    final lista = await _post('/api/costos/aplicar',
+        _costosMasivo(codigos, costoPorcentaje, iva, ganancia, recalcularPrecio, redondear)) as List;
+    return [for (final c in lista) CambioCostos.fromJson(c as Map<String, dynamic>)];
   }
 
   // ------------------------------ alertas ----------------------------- //

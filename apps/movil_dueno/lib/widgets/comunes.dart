@@ -31,7 +31,7 @@ class CampoCodigo extends StatelessWidget {
   final Future<String?> Function(BuildContext)? escanearAbre;
 
   Future<void> _escanear(BuildContext context) async {
-    final codigo = await (escanearAbre ?? escanearCodigo)(context);
+    final codigo = await (escanearAbre ?? lectorDeCodigo)(context);
     if (codigo == null) return;
     controller.text = codigo;
     (alEscanear ?? alEnviar)(codigo);
@@ -58,15 +58,33 @@ class CampoCodigo extends StatelessWidget {
   }
 }
 
-void mostrarMensaje(BuildContext context, String texto, {bool error = false}) {
+void mostrarMensaje(BuildContext context, String texto, {bool error = false, SnackBarAction? accion}) {
   final esquema = Theme.of(context).colorScheme;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       content: Text(texto),
       backgroundColor: error ? esquema.error : null,
-      duration: Duration(seconds: error ? 5 : 3),
+      action: accion,
+      duration: Duration(seconds: accion != null ? 8 : (error ? 5 : 3)),
     ));
+}
+
+/// ChoiceChip con la opción elegida en negrita. (El tema no alcanza: el
+/// chip solo cambia el color de la etiqueta según el estado, no el peso.)
+class ChipOpcion extends StatelessWidget {
+  const ChipOpcion({super.key, required this.texto, required this.seleccionado, required this.alElegir});
+  final String texto;
+  final bool seleccionado;
+  final VoidCallback alElegir;
+
+  @override
+  Widget build(BuildContext context) => ChoiceChip(
+        label: Text(texto),
+        labelStyle: TextStyle(fontWeight: seleccionado ? pesoSeleccionado : pesoNoSeleccionado),
+        selected: seleccionado,
+        onSelected: (_) => alElegir(),
+      );
 }
 
 class EstadoVacio extends StatelessWidget {
@@ -171,8 +189,7 @@ class SelectorCantidad extends StatelessWidget {
       ]),
       const SizedBox(height: 8),
       Wrap(spacing: 8, children: [
-        for (final a in atajos)
-          ChoiceChip(label: Text('$a'), selected: valor == a, onSelected: (_) => alCambiar(a)),
+        for (final a in atajos) ChipOpcion(texto: '$a', seleccionado: valor == a, alElegir: () => alCambiar(a)),
       ]),
     ]);
   }

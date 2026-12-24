@@ -95,6 +95,7 @@ flowchart TB
 │   ├── stock_service.py            # único punto de escritura de stock
 │   ├── sales.py                    # cerrar_ticket()
 │   ├── bulk_edit.py                # edición masiva + redondeo a centena superior
+│   ├── costos.py                   # costo sin IVA / IVA / ganancia: alta de productos y costos por filtro
 │   ├── pdf_import.py               # parsing de facturas
 │   ├── excel_import.py             # carga masiva inicial
 │   ├── filters.py                  # filtros anidados guardables
@@ -108,6 +109,7 @@ flowchart TB
 ├── apps/
 │   ├── master_caja/main.py
 │   ├── master_dueno/main.py + panel_sync.py   (oculto, Ctrl+Shift+M)
+│   │                     + ventanas_costos.py (alta y costos) + formato.py ($ 2.500)
 │   ├── usb_caja/main.py
 │   ├── usb_dueno/main.py           # reutiliza master_dueno + banner + export
 │   ├── usb_dev/mantenimiento.py
@@ -165,7 +167,9 @@ Ver **`sql/schema.sql`** (archivo completo en el repo). Resumen de las tablas pe
 para saber qué falta exportar:
 
 - **Productos**: `codigo` (clave natural/EAN), `precio_venta`, `stock`, `version` (versionado
-  optimista), `stock_minimo`/`stock_maximo` (umbrales de alerta), `origen`, `sincronizado`.
+  optimista), `stock_minimo`/`stock_maximo` (umbrales de alerta), `origen`, `sincronizado`, y los
+  costos: `costo_sin_iva`, `iva` (% , 21 por defecto), `ganancia` (% sobre el costo con IVA) y
+  `precio_compra` = costo **con** IVA (ver "Costos" en la sección 8).
 - **Movimientos_Stock**: `uuid_unico`, `producto_codigo` (no `producto_id` — ver sección 10),
   `tipo` (`ENTRADA_MANUAL|ENTRADA_PDF|ENTRADA_EXCEL|SALIDA_MANUAL|SALIDA_VENTA|AJUSTE_BULK`),
   `stock_resultante` (auditoría), `ticket_uuid`, `origen`, `sincronizado`.
@@ -281,6 +285,33 @@ def calcular_nuevo_precio(precio_actual, *, porcentaje=None, monto_fijo=None, re
 Verificado: `calcular_nuevo_precio(2500, porcentaje=3)` → `2575` → **`2600`** (test automatizado,
 ver sección de pruebas más abajo). Soporta también `monto_fijo` positivo/negativo y porcentajes
 negativos, cada producto en su propia transacción para no bloquear el resto de la tabla.
+
+El redondeo trabaja sobre el valor ya llevado a centavos: `3000 × 1,10` da `3300.0000000000005` en
+coma flotante y antes subía a `3400`; ahora da `3300`.
+
+### Costos: costo sin IVA, IVA y ganancia (`pos_core/costos.py`)
+
+El mismo modelo que el sistema viejo (`MAS_STO.DBF`: `COS_SIV`, `IVA_STO`, `POR_STO`):
+
+```
+costo con IVA   = costo sin IVA × (1 + IVA/100)          -> se guarda en precio_compra
+precio sugerido = costo con IVA × (1 + ganancia/100)     -> redondeado a la centena superior (opcional)
+ej.: 236 + 21 % = 285,56;  + 40 % = 399,78  -> $ 400
+```
+
+- **Alta de producto** (`crear_producto`): código, nombre, costos, precio de venta (el sugerido o uno
+  puesto a mano), marca/proveedor/categoría y stock inicial (queda como `ENTRADA_MANUAL` en la misma
+  transacción). Desde el panel (Stock / Filtros → *Nuevo producto...*, o al escanear un código que no
+  existe) y desde la app.
+- **Costos de un producto** (`actualizar_costos`) y **costos de todo un filtro**
+  (`previsualizar_costos_masivo` → `aplicar_costos_masivo`): ajustar el costo sin IVA un %, cambiar
+  el IVA o la ganancia, y opcionalmente recalcular el precio de venta. Un producto **sin costo
+  cargado nunca queda con precio 0**: su precio no se toca y la vista previa lo avisa.
+- Una factura PDF que actualiza `precio_compra` (con IVA) recalcula también `costo_sin_iva` con el
+  IVA del producto.
+- **Migración automática:** `init_db()` agrega las columnas nuevas a una base existente
+  (`db.migrar_columnas`, idempotente) y estima `costo_sin_iva = precio_compra / 1,21` donde ya
+  había costo. No hay que correr nada a mano: alcanza con abrir cualquier app o la API.
 
 ---
 
@@ -403,7 +434,9 @@ python apps/master_caja/main.py        # ya se puede cobrar
 
 `apps/movil_dueno/` es una app Flutter con las mismas funciones que el Panel del Dueño: dashboard
 de ventas, stock (con **lector de código de barras por cámara** en todos los campos de código y un
-modo lector continuo), precios individuales y masivos con vista previa, facturas PDF y alertas.
+modo lector continuo), alta de productos con costos, precios y costos (IVA, ganancia) individuales
+y por filtro con vista previa, facturas PDF y alertas. Lo elegido en cada lista o menú se ve en
+**negrita**.
 Tema claro u oscuro elegido por el usuario, desbloqueo con huella/rostro.
 
 No tiene base propia: habla con **`services/api_dueno.py`** (FastAPI), que corre en la PC del local

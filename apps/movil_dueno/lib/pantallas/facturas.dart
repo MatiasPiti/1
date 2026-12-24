@@ -4,10 +4,12 @@ import 'package:provider/provider.dart';
 
 import '../api/cliente_api.dart';
 import '../api/modelos.dart';
+import '../costos.dart';
 import '../estado.dart';
 import '../formato.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
+import 'alta_producto.dart';
 import 'inicio.dart';
 
 /// Carga de facturas PDF del proveedor en dos pasos: la PC analiza el PDF,
@@ -89,6 +91,24 @@ class _PantallaFacturasState extends State<PantallaFacturas> {
       });
       mostrarMensaje(context, e.status == 404 ? 'El código $nuevo tampoco existe en el sistema.' : e.mensaje, error: true);
     }
+  }
+
+  /// Un renglón con un código que no existe: se da de alta ahí mismo (con
+  /// el nombre de la factura y el costo desglosado del precio de compra,
+  /// que en el sistema es costo con IVA) y queda tildado para sumarlo.
+  Future<void> _darDeAlta(ItemFactura item) async {
+    final costo = item.precioCompra == null ? 0.0 : aCentavos(item.precioCompra! / (1 + ivaPorDefecto / 100));
+    final p = await abrirAltaProducto(context, codigo: item.codigo, nombre: item.nombre, costoSinIva: costo);
+    if (p == null || !mounted) return;
+    setState(() {
+      item
+        ..codigo = p.codigo
+        ..existe = true
+        ..nombreSistema = p.nombre
+        ..stockActual = p.stock
+        ..seleccionado = item.cantidadValida && !item.posibleDuplicado;
+    });
+    mostrarMensaje(context, 'Producto dado de alta: ${p.nombre}');
   }
 
   Future<void> _aplicar() async {
@@ -184,6 +204,7 @@ class _PantallaFacturasState extends State<PantallaFacturas> {
             incierto: _incierto,
             alCambiar: () => setState(() {}),
             alCorregir: _corregirCodigo,
+            alDarDeAlta: _darDeAlta,
           ),
         if (_ocupado) const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator()),
       ]),
@@ -204,11 +225,13 @@ class _PantallaFacturasState extends State<PantallaFacturas> {
 }
 
 class _Revision extends StatelessWidget {
-  const _Revision({required this.factura, required this.incierto, required this.alCambiar, required this.alCorregir});
+  const _Revision({required this.factura, required this.incierto, required this.alCambiar, required this.alCorregir,
+      required this.alDarDeAlta});
   final FacturaAnalizada factura;
   final bool incierto;
   final VoidCallback alCambiar;
   final Future<void> Function(ItemFactura) alCorregir;
+  final Future<void> Function(ItemFactura) alDarDeAlta;
 
   @override
   Widget build(BuildContext context) {
@@ -228,9 +251,10 @@ class _Revision extends StatelessWidget {
       if (noExisten > 0)
         _Aviso(color: c.peligro, icono: Icons.help_outline,
             texto: '$noExisten código(s) no existen en el sistema. Tocá el código para corregirlo (podés escanearlo), '
-                'o dalo de alta en la PC.'),
+                'o dalo de alta desde acá.'),
       const SizedBox(height: 8),
-      for (final item in factura.items) _FilaItem(item: item, alCambiar: alCambiar, alCorregir: alCorregir),
+      for (final item in factura.items)
+        _FilaItem(item: item, alCambiar: alCambiar, alCorregir: alCorregir, alDarDeAlta: alDarDeAlta),
       if (factura.noReconocidas.isNotEmpty) ...[
         const SizedBox(height: 12),
         Card(
@@ -250,10 +274,11 @@ class _Revision extends StatelessWidget {
 }
 
 class _FilaItem extends StatelessWidget {
-  const _FilaItem({required this.item, required this.alCambiar, required this.alCorregir});
+  const _FilaItem({required this.item, required this.alCambiar, required this.alCorregir, required this.alDarDeAlta});
   final ItemFactura item;
   final VoidCallback alCambiar;
   final Future<void> Function(ItemFactura) alCorregir;
+  final Future<void> Function(ItemFactura) alDarDeAlta;
 
   @override
   Widget build(BuildContext context) {
@@ -275,7 +300,8 @@ class _FilaItem extends StatelessWidget {
           ),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(item.nombre.isEmpty ? '(sin descripción)' : item.nombre, style: t.textTheme.titleSmall),
+              Text(item.nombre.isEmpty ? '(sin descripción)' : item.nombre,
+                  style: estiloSeleccion(item.seleccionado, t.textTheme.titleSmall)),
               InkWell(
                 onTap: () => alCorregir(item),
                 child: Padding(
@@ -290,8 +316,18 @@ class _FilaItem extends StatelessWidget {
               if (item.existe)
                 Text('En sistema: ${item.nombreSistema} (stock ${item.stockActual})',
                     style: t.textTheme.bodySmall?.copyWith(color: c.ok))
-              else
+              else ...[
                 Text('No existe en el sistema', style: t.textTheme.bodySmall?.copyWith(color: c.peligro)),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 36)),
+                    onPressed: () => alDarDeAlta(item),
+                    icon: const Icon(Icons.add_box_outlined, size: 18),
+                    label: const Text('Dar de alta'),
+                  ),
+                ),
+              ],
               if (item.posibleDuplicado)
                 Text('¿Repetido? El lector de PDF a veces lee la misma línea dos veces.',
                     style: t.textTheme.bodySmall?.copyWith(color: c.aviso)),

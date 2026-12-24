@@ -17,7 +17,10 @@ CREATE TABLE IF NOT EXISTS Productos (
     codigo          TEXT UNIQUE NOT NULL,      -- código de barras / EAN, clave natural
     nombre          TEXT NOT NULL,
     precio_venta    REAL NOT NULL DEFAULT 0,
-    precio_compra   REAL NOT NULL DEFAULT 0,
+    precio_compra   REAL NOT NULL DEFAULT 0,      -- costo final CON IVA (= costo_sin_iva × (1 + iva/100))
+    costo_sin_iva   REAL NOT NULL DEFAULT 0,      -- costo neto del proveedor, sin IVA (pos_core/costos.py)
+    iva             REAL NOT NULL DEFAULT 21,     -- alícuota de IVA en % (21, 10.5, 27, 0)
+    ganancia        REAL NOT NULL DEFAULT 0,      -- % de ganancia sobre el costo con IVA (precio sugerido)
     stock           INTEGER NOT NULL DEFAULT 0,
     stock_minimo    INTEGER NOT NULL DEFAULT 0,   -- umbral stoploss
     stock_maximo    INTEGER NOT NULL DEFAULT 0,   -- umbral sobre-stock (0 = sin límite)

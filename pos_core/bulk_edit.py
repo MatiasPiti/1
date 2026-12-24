@@ -19,8 +19,12 @@ _PRECIO_MAX_TEXTO = f"{PRECIO_MAX:,.0f}".replace(",", ".")  # 1.000.000.000.000
 
 def redondear_a_centena_superior(valor: float) -> int:
     """math.ceil a la centena: redondea siempre hacia arriba, incluso si
-    ya es un múltiplo exacto de 100 no lo modifica (ceil(2600/100)=26)."""
-    return int(math.ceil(valor / 100.0) * 100)
+    ya es un múltiplo exacto de 100 no lo modifica (ceil(2600/100)=26).
+
+    Antes del techo se lleva a centavos: la cuenta en coma flotante deja
+    "basura" (3000 × 1,10 da 3300.0000000000005) y el techo directo la
+    convertía en 3400 en vez de dejar 3300."""
+    return int(math.ceil(round(valor, 2) / 100.0) * 100)
 
 
 def calcular_nuevo_precio(precio_actual: float, *, porcentaje: float = None,

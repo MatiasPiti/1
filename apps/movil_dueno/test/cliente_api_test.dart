@@ -119,6 +119,52 @@ void main() {
     expect(enviado.url.queryParameters, {'q': 'yerba', 'limite': '2000'});
   });
 
+  test('alta de producto manda los costos y el precio elegido', () async {
+    late http.Request enviado;
+    final api = ClienteApi(servidor: 'pc', token: 't', client: MockClient((r) async {
+      enviado = r;
+      return json({'codigo': '779', 'nombre': 'Jugo', 'precio_venta': 400, 'precio_compra': 285.56, 'stock': 6,
+          'stock_minimo': 0, 'stock_maximo': 0, 'costo_sin_iva': 236, 'iva': 21, 'ganancia': 40}, 201);
+    }));
+    final p = await api.altaProducto(codigo: ' 779 ', nombre: 'Jugo', marca: '  ', costoSinIva: 236, ganancia: 40,
+        precioVenta: 400, stockInicial: 6);
+    expect(enviado.method, 'POST');
+    expect(enviado.url.path, '/api/productos');
+    expect(jsonDecode(enviado.body), {'codigo': '779', 'nombre': 'Jugo', 'costo_sin_iva': 236, 'iva': 21,
+        'ganancia': 40, 'precio_venta': 400, 'redondear': true, 'stock_inicial': 6});
+    expect([p.costoSinIva, p.ganancia, p.costoConIva], [236, 40, 285.56]);
+  });
+
+  test('costos por filtro: vista previa no es escritura y manda solo lo elegido', () async {
+    final pedidos = <http.Request>[];
+    final api = ClienteApi(servidor: 'pc', token: 't', client: MockClient((r) async {
+      pedidos.add(r);
+      return json([
+        {'codigo': '779', 'ok': true, 'precio_anterior': 1000, 'precio_nuevo': 1100, 'costo_sin_iva_nuevo': 500},
+      ]);
+    }));
+    final v = await api.previsualizarCostos(['779'], ganancia: 45);
+    expect(pedidos.last.url.path, '/api/costos/previsualizar');
+    expect(jsonDecode(pedidos.last.body),
+        {'codigos': ['779'], 'ganancia': 45, 'recalcular_precio': true, 'redondear': true});
+    expect([v.single.precioNuevo, v.single.costoSinIvaNuevo], [1100, 500]);
+    await api.aplicarCostos(['779'], costoPorcentaje: 10, recalcularPrecio: false);
+    expect(pedidos.last.url.path, '/api/costos/aplicar');
+    expect(jsonDecode(pedidos.last.body),
+        {'codigos': ['779'], 'costo_porcentaje': 10, 'recalcular_precio': false, 'redondear': true});
+  });
+
+  test('una PC con la API vieja (ruta inexistente) da un mensaje claro', () async {
+    final api = ClienteApi(servidor: 'pc', token: 't',
+        client: MockClient((_) async => json({'detail': 'Not Found'}, 404)));
+    await expectLater(api.aplicarCostos(['779'], iva: 21),
+        throwsA(isA<ApiError>().having((e) => e.mensaje, 'mensaje', ClienteApi.mensajeApiVieja)));
+    // un 404 de producto inexistente conserva su mensaje
+    final api2 = ClienteApi(servidor: 'pc', token: 't',
+        client: MockClient((_) async => json({'detail': "Producto con código '1' no existe"}, 404)));
+    await expectLater(api2.producto('1'), throwsA(isA<ApiError>().having((e) => e.mensaje, 'mensaje', contains('no existe'))));
+  });
+
   group('cortes y timeouts', () {
     // un pedido que la PC nunca contesta
     final colgado = MockClient((_) => Completer<http.Response>().future);

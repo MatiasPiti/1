@@ -190,12 +190,20 @@ Listo. Las próximas veces se abre con la huella.
 |---|---|
 | **Inicio** | Ventas de hoy, tickets, ticket promedio, medios de pago, gráfico de los últimos 7 días y productos más vendidos (hoy / 7 días / 30 días / siempre). Se actualiza solo cada minuto. |
 | **Stock** | Buscar por código o nombre (o escanear), sumar/restar con cantidad y motivo, últimos movimientos. **Modo lector**: escaneás productos uno tras otro y cada lectura resta 1 unidad, igual que el lector USB de la PC (o suma 1, para cuando entra mercadería). |
-| **Precios** | Filtrar por código/nombre, marca, proveedor o categoría. Tocar un producto para ponerle precio exacto (muestra el margen). **Ajuste masivo** por % o $ fijo, con redondeo a la centena superior y **vista previa obligatoria** antes de aplicar. |
+| **Precios y costos** | Filtrar por código/nombre, marca, proveedor o categoría. **Agregar** a la lista, escaneando, productos que el filtro no trajo (si el código no existe, ofrece darlo de alta). Vista **Precios**: tocar un producto para ponerle precio exacto (muestra el margen); **ajuste masivo** por % o $ fijo, con redondeo a la centena superior. Vista **Costos**: costo sin IVA, IVA, costo con IVA, ganancia y precio sugerido de cada producto, con un resumen del filtro (margen promedio, stock valuado a costo y a precio); se editan de a uno o para todo el filtro (ajustar el costo un %, cambiar IVA o ganancia, recalcular el precio). Todo cambio masivo tiene **vista previa obligatoria** antes de aplicar. Botón **+** arriba: producto nuevo. |
 | **Facturas** | Elegir un PDF del proveedor (WhatsApp, mail, Drive). La PC lo lee, vos revisás y corregís códigos (escaneando) y cantidades, y recién ahí se suma al stock. |
 | **Alertas** | Productos con stock bajo o sobre-stock (con globito en la pestaña), reposición rápida, configuración de Telegram y del umbral global. Los avisos automáticos por Telegram los manda **ApiDueno** desde la PC (revisa cada 5 minutos; no repite el mismo aviso antes de 4 horas), así que llegan aunque la app esté cerrada. |
 | **Ajustes** ⚙️ | Tema **claro** u **oscuro elegante**, huella/rostro, datos de conexión, cerrar sesión. |
 
 En **todos los campos de código** hay un botón 📷 para escanear el código de barras con la cámara.
+
+**Producto nuevo** (botón + en Precios, o *Dar de alta* cuando un código no existe en Stock,
+Precios o en una factura): código, nombre, costo sin IVA, IVA (21 / 10,5 / 27 / 0 u otro),
+ganancia, y el precio de venta se calcula solo (costo + IVA + ganancia, redondeado a la centena);
+se puede pisar a mano. Opcionales: marca, proveedor, categoría y stock inicial.
+
+En todas las listas y menús (pestañas, filtros, resultados, productos tildados) **lo elegido se ve
+en negrita**.
 
 > Las facturas tienen que ser **PDF con texto**. Una foto de una factura de papel no se puede leer
 > (tampoco en la PC): esos productos se cargan desde **Stock**.
@@ -302,6 +310,7 @@ Estructura de `lib/`:
 | La API se corta sola a los 3 días | La tarea se creó con `schtasks`, que la limita a 72 horas: volver a crearla con PowerShell como en 1.3. |
 | Apareció el aviso del Firewall de Windows, o la API responde desde el Wi-Fi del local | El aviso crea reglas por programa que pasan por encima de la de Tailscale. En `cmd` como administrador: `netsh advfirewall firewall delete rule name=all program="C:\SistemaDual\ApiDueno\ApiDueno.exe"` y dejar solo la regla de 1.4. |
 | Las ventas de la caja no aparecen en la app | Con el despliegue actual MaestroCaja graba en la base de su propia carpeta (ver el aviso al principio): no es un error de la app. |
+| *La PC del local tiene una versión anterior del sistema y no tiene esta función* | La app es más nueva que ApiDueno.exe de la PC (p. ej. alta de productos y costos necesitan la API 1.1.0): actualizar primero la PC y después la app. |
 | *Sesión vencida o inválida* | Pasaron 30 días, se cambió el PIN del dueño o se reseteó el `secreto`: ingresar el PIN de nuevo. |
 | *Demasiados intentos* | 5 PIN incorrectos desde el celular, o más de 20 en 5 minutos sumando todos: esperar 5 minutos. |
 | *La app no tiene permiso para usar la cámara* | Ajustes del teléfono → Apps → Panel Dueño → Permisos → Cámara. |

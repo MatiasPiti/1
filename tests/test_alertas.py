@@ -198,13 +198,17 @@ def _panel_sin_pantalla(monkeypatch):
     ttk = types.ModuleType("tkinter.ttk")
     messagebox = types.ModuleType("tkinter.messagebox")
     filedialog = types.ModuleType("tkinter.filedialog")
-    tk.__getattr__ = ttk.__getattr__ = filedialog.__getattr__ = lambda nombre: _WidgetFalso
-    messagebox.showinfo = lambda titulo, texto: mensajes.append(("showinfo", titulo))
-    messagebox.showerror = lambda titulo, texto: mensajes.append(("showerror", titulo, texto))
-    tk.ttk, tk.messagebox, tk.filedialog = ttk, messagebox, filedialog
-    for nombre, modulo in [("tkinter", tk), ("tkinter.ttk", ttk),
-                           ("tkinter.messagebox", messagebox), ("tkinter.filedialog", filedialog)]:
+    font = types.ModuleType("tkinter.font")
+    tk.__getattr__ = ttk.__getattr__ = filedialog.__getattr__ = font.__getattr__ = lambda nombre: _WidgetFalso
+    messagebox.showinfo = lambda titulo, texto, **kw: mensajes.append(("showinfo", titulo))
+    messagebox.showerror = lambda titulo, texto, **kw: mensajes.append(("showerror", titulo, texto))
+    tk.ttk, tk.messagebox, tk.filedialog, tk.font = ttk, messagebox, filedialog, font
+    tk.__path__ = []  # es un paquete: deja importar tkinter.font y compañía
+    for nombre, modulo in [("tkinter", tk), ("tkinter.ttk", ttk), ("tkinter.messagebox", messagebox),
+                           ("tkinter.filedialog", filedialog), ("tkinter.font", font)]:
         monkeypatch.setitem(sys.modules, nombre, modulo)
+    # las ventanas de costos se importan con el tkinter falso
+    monkeypatch.delitem(sys.modules, "apps.master_dueno.ventanas_costos", raising=False)
     monkeypatch.setattr(sys, "path", list(sys.path))  # main.py agrega la raíz al path
     spec = importlib.util.spec_from_file_location(
         "_panel_dueno_sin_pantalla", os.path.join(RAIZ, "apps", "master_dueno", "main.py"))

@@ -21,6 +21,10 @@ const formatosProducto = [
 Future<String?> escanearCodigo(BuildContext context) =>
     Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const PantallaEscaner()));
 
+/// Lo que usa la app para leer un código con la cámara. Los tests lo
+/// reemplazan (no hay cámara) y después lo vuelven a [escanearCodigo].
+Future<String?> Function(BuildContext context) lectorDeCodigo = escanearCodigo;
+
 String? primerCodigo(BarcodeCapture captura) {
   final codigos = codigosDe(captura);
   return codigos.isEmpty ? null : codigos.first;

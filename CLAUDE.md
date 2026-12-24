@@ -10,8 +10,9 @@ Monorepo Python de un **Sistema Dual de Caja y Stock** para un comercio. Una sol
 compila (con PyInstaller) a **5 ejecutables Windows portables**:
 
 - **MaestroCaja** (`apps/master_caja/`) — caja de la PC fija, cobra tickets.
-- **MaestroDueno** (`apps/master_dueno/`) — panel del dueño: dashboard, stock, edición masiva,
-  facturas PDF, carga Excel, alertas de Telegram, y el panel oculto de sincronización.
+- **MaestroDueno** (`apps/master_dueno/`) — panel del dueño: dashboard, stock, alta de productos con
+  costos, edición masiva de precios y costos, facturas PDF, carga Excel, alertas de Telegram, y el
+  panel oculto de sincronización.
 - **USB_Caja** (`apps/usb_caja/`) — caja portátil de emergencia (DB propia en el pendrive).
 - **USB_Dueno** (`apps/usb_dueno/`) — panel del dueño portátil (reutiliza `master_dueno` + banner).
 - **USB_Mantenimiento** (`apps/usb_dev/`) — herramienta de reparación/diagnóstico (del desarrollador).
@@ -142,6 +143,13 @@ como en `sincronizacion_exitosa.txt` (dentro del propio USB).
   temporal + `os.replace`), y quien lo vaya a reescribir tiene que leerlo con `cargar_config(estricto=True)`,
   que ante un archivo ilegible tira `ConfigIlegibleError` en vez de pisarlo con defaults. Todo lo que escribe
   la app queda con `usuario = "<nombre> (app)"` y `origen = 'MAESTRO'`.
+- **Costos (`pos_core/costos.py`):** `costo_sin_iva`, `iva` (% , 21 por defecto) y `ganancia` (% sobre
+  el costo con IVA); `precio_compra` es el costo **con** IVA y el precio sugerido es
+  `costo con IVA × (1 + ganancia/100)` redondeado a la centena. Alta de productos (`crear_producto`, con
+  stock inicial vía `stock_service.registrar_stock_inicial`) y costos por producto o por filtro (vista
+  previa → aplicar). Sin costo cargado nunca se recalcula un precio a 0. La app repite la cuenta en
+  `lib/costos.dart` y **manda el precio que muestra**, para que la PC guarde exactamente ese.
+  Columnas nuevas en una base existente: agregarlas a `db._COLUMNAS_AGREGADAS` (las corre `init_db`).
 - **Umbrales de alerta:** el efectivo es la fila de `Configuracion_Alertas` del producto o, si no hay, la
   global (`producto_codigo IS NULL`). Usá `pos_core/alertas.py` (no `ON CONFLICT(producto_codigo)`:
   en SQLite cada NULL es distinto para el UNIQUE y eso duplicaba filas globales).
@@ -149,7 +157,8 @@ como en `sincronizacion_exitosa.txt` (dentro del propio USB).
   `/api/facturas/aplicar`). El parser puede leer la misma línea por tabla y por texto: se marca
   `posible_duplicado` y la app la deja destildada, pero no se descarta.
 - **Convenciones de la app:** todo campo donde se escribe un código usa `CampoCodigo`
-  (`lib/widgets/comunes.dart`), que trae el botón de cámara; la plata se formatea con
+  (`lib/widgets/comunes.dart`), que trae el botón de cámara (en tests se reemplaza con `lectorDeCodigo`);
+  lo elegido en listas y menús va en negrita (`tema.dart::estiloSeleccion`, `ChipOpcion`); la plata se formatea con
   `formato.moneda()` (`$ 2.500`, símbolo adelante); las pestañas viven en un `IndexedStack` con
   `TickerMode` para no animar lo que no se ve; colores en `lib/tema.dart` (paleta del logo, temas
   claro/oscuro elegibles). Textos de UI en español rioplatense.

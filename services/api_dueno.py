@@ -49,13 +49,14 @@ from pydantic import BaseModel, Field, model_validator
 from starlette.datastructures import UploadFile as ArchivoSubido
 
 import pos_core
-from pos_core import alertas, bulk_edit, config, filters, panel_dueno, pdf_import, stock_service, usuarios
+from pos_core import alertas, bulk_edit, config, costos, filters, panel_dueno, pdf_import, stock_service, usuarios
 from pos_core.config import ConfigIlegibleError
+from pos_core.costos import ProductoExistenteError
 from pos_core.db import init_db
 from pos_core.paths import config_path, get_base_path
 from pos_core.stock_service import ProductoNoEncontradoError, StockInsuficienteError
 
-API_VERSION = "1.0.0"
+API_VERSION = "1.1.0"   # 1.1: alta de productos y costos (costo sin IVA, IVA, ganancia)
 ORIGEN = "MAESTRO"   # la API escribe directo en la base del Maestro
 ROL_DUENO = "DUEÑO"
 PUERTO_DEFAULT = 8765
@@ -302,6 +303,58 @@ class PrecioIn(BaseModel):
     precio_venta: float = Field(ge=0, le=MAX_PRECIO, allow_inf_nan=False)
 
 
+def _monto(**kw):
+    return Field(ge=0, le=MAX_PRECIO, allow_inf_nan=False, **kw)
+
+
+def _iva(**kw):
+    return Field(ge=0, le=costos.IVA_MAX, allow_inf_nan=False, **kw)
+
+
+def _ganancia(**kw):
+    return Field(ge=0, le=costos.GANANCIA_MAX, allow_inf_nan=False, **kw)
+
+
+class ProductoNuevoIn(BaseModel):
+    codigo: str = Field(min_length=1, max_length=costos.MAX_CODIGO)
+    nombre: str = Field(min_length=1, max_length=costos.MAX_NOMBRE)
+    marca: Optional[str] = Field(default=None, max_length=costos.MAX_TEXTO)
+    proveedor: Optional[str] = Field(default=None, max_length=costos.MAX_TEXTO)
+    categoria: Optional[str] = Field(default=None, max_length=costos.MAX_TEXTO)
+    costo_sin_iva: float = _monto(default=0)
+    iva: float = _iva(default=costos.IVA_DEFAULT)
+    ganancia: float = _ganancia(default=0)
+    precio_venta: Optional[float] = _monto(default=None)   # None = el sugerido por el costo
+    redondear: bool = True
+    stock_inicial: int = Field(default=0, ge=0, le=costos.STOCK_INICIAL_MAX)
+
+
+class CostosIn(BaseModel):
+    """None = no cambiar ese valor."""
+    costo_sin_iva: Optional[float] = _monto(default=None)
+    iva: Optional[float] = _iva(default=None)
+    ganancia: Optional[float] = _ganancia(default=None)
+    precio_venta: Optional[float] = _monto(default=None)
+    recalcular_precio: bool = True
+    redondear: bool = True
+
+
+class CostosMasivoIn(BaseModel):
+    codigos: List[str] = Field(min_length=1, max_length=10000)
+    costo_porcentaje: Optional[float] = Field(
+        default=None, ge=costos.COSTO_PORCENTAJE_MIN, le=costos.COSTO_PORCENTAJE_MAX, allow_inf_nan=False)
+    iva: Optional[float] = _iva(default=None)
+    ganancia: Optional[float] = _ganancia(default=None)
+    recalcular_precio: bool = True
+    redondear: bool = True
+
+    @model_validator(mode="after")
+    def _algo_que_cambiar(self):
+        if self.costo_porcentaje is None and self.iva is None and self.ganancia is None:
+            raise ValueError("Indicá qué cambiar: costo (%), IVA o ganancia")
+        return self
+
+
 class TelegramIn(BaseModel):
     habilitado: bool
     chat_id_default: str = Field(default="", max_length=64)
@@ -368,6 +421,10 @@ def create_app() -> FastAPI:
     async def _config_ilegible(_req, exc):
         return JSONResponse(status_code=500, content={
             "detail": "No se pudo leer config.ini en la PC: revisalo (no se tocó ni se regeneró nada)."})
+
+    @app.exception_handler(ProductoExistenteError)
+    async def _ya_existe(_req, exc):
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
 
     @app.exception_handler(ProductoNoEncontradoError)
     async def _no_encontrado(_req, exc):
@@ -458,6 +515,16 @@ def create_app() -> FastAPI:
     def fijar_precio(codigo: str, datos: PrecioIn, usuario: str = Depends(usuario_actual)):
         return bulk_edit.fijar_precio(codigo, datos.precio_venta, usuario=autor(usuario), origen=ORIGEN)
 
+    @app.post("/api/productos", status_code=201)
+    def alta_producto(datos: ProductoNuevoIn, usuario: str = Depends(usuario_actual)):
+        """Alta con costo sin IVA, IVA y ganancia. Un código repetido da 409:
+        si la app reintenta un alta que sí llegó, no se crea dos veces."""
+        return costos.crear_producto(**datos.model_dump(), usuario=autor(usuario), origen=ORIGEN)
+
+    @app.put("/api/productos/{codigo}/costos")
+    def editar_costos(codigo: str, datos: CostosIn, _u: str = Depends(usuario_actual)):
+        return costos.actualizar_costos(codigo, **datos.model_dump(), origen=ORIGEN)
+
     # ----------------------------- stock ----------------------------- #
 
     def _respuesta_stock(codigo: str, nuevo_stock: int) -> dict:
@@ -506,6 +573,16 @@ def create_app() -> FastAPI:
         return bulk_edit.aplicar_ajuste_masivo(
             datos.codigos, porcentaje=datos.porcentaje, monto_fijo=datos.monto_fijo,
             redondear=datos.redondear, usuario=autor(usuario), origen=ORIGEN)
+
+    # ----------------------- costos por filtro ----------------------- #
+
+    @app.post("/api/costos/previsualizar")
+    def previsualizar_costos(datos: CostosMasivoIn, _u: str = Depends(usuario_actual)):
+        return costos.previsualizar_costos_masivo(**datos.model_dump())
+
+    @app.post("/api/costos/aplicar")
+    def aplicar_costos(datos: CostosMasivoIn, _u: str = Depends(usuario_actual)):
+        return costos.aplicar_costos_masivo(**datos.model_dump(), origen=ORIGEN)
 
     # ---------------------------- alertas ---------------------------- #
 

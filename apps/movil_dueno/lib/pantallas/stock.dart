@@ -7,6 +7,7 @@ import '../estado.dart';
 import '../formato.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
+import 'alta_producto.dart';
 import 'inicio.dart';
 import 'modo_lector.dart';
 
@@ -21,6 +22,7 @@ class PantallaStock extends StatefulWidget {
 class _PantallaStockState extends State<PantallaStock> {
   final _busqueda = TextEditingController();
   final _motivo = TextEditingController();
+  final _scroll = ScrollController();
   List<Producto> _resultados = [];
   Producto? _producto;
   List<Movimiento> _movimientos = [];
@@ -46,6 +48,7 @@ class _PantallaStockState extends State<PantallaStock> {
   void dispose() {
     _busqueda.dispose();
     _motivo.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -70,7 +73,10 @@ class _PantallaStockState extends State<PantallaStock> {
         _producto = exacto.isNotEmpty ? exacto.first : (r.length == 1 ? r.first : null);
         _cantidad = 1;
       });
-      if (r.isEmpty) mostrarMensaje(context, 'No se encontró ningún producto con "$texto".', error: true);
+      if (r.isEmpty) {
+        mostrarMensaje(context, 'No se encontró ningún producto con "$texto".',
+            error: true, accion: SnackBarAction(label: 'Dar de alta', onPressed: () => _darDeAlta(texto)));
+      }
     } on ApiError catch (e) {
       if (mounted) mostrarMensaje(context, e.mensaje, error: true);
     } finally {
@@ -100,6 +106,32 @@ class _PantallaStockState extends State<PantallaStock> {
     }
   }
 
+  /// Alta de lo que se buscó y no existe: si parece un código (sin espacios
+  /// y con números) va como código; si no, como nombre.
+  Future<void> _darDeAlta(String texto) async {
+    final esCodigo = RegExp(r'^\S+$').hasMatch(texto) && RegExp(r'\d').hasMatch(texto);
+    final p = await abrirAltaProducto(context, codigo: esCodigo ? texto : '', nombre: esCodigo ? '' : texto);
+    if (p == null || !mounted) return;
+    setState(() {
+      _resultados = [p];
+      _producto = p;
+      _cantidad = 1;
+    });
+    mostrarMensaje(context, 'Producto dado de alta: ${p.nombre}');
+    _cargarMovimientos();
+  }
+
+  void _elegir(Producto r) {
+    setState(() {
+      _producto = r;
+      _cantidad = 1;
+    });
+    // la tarjeta del elegido queda arriba de la lista: se sube para verla
+    if (_scroll.hasClients) {
+      _scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    }
+  }
+
   /// Después de un movimiento que no se sabe si se aplicó: trae el stock
   /// real y los últimos movimientos, para que Leo vea cómo quedó antes de repetir.
   Future<void> _refrescar(String codigo) async {
@@ -120,29 +152,13 @@ class _PantallaStockState extends State<PantallaStock> {
       body: RefreshIndicator(
         onRefresh: _cargarMovimientos,
         child: ListView(
+          controller: _scroll,
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
             CampoCodigo(controller: _busqueda, alEnviar: _buscar),
             if (_buscando) const LinearProgressIndicator(),
             const SizedBox(height: 12),
             _BotonModoLector(alVolver: _cargarMovimientos),
-            if (p == null && _resultados.length > 1) ...[
-              Seccion('${_resultados.length} resultados'),
-              Card(
-                child: Column(children: [
-                  for (final r in _resultados)
-                    ListTile(
-                      title: Text(r.nombre),
-                      subtitle: Text(r.codigo),
-                      trailing: PastillaStock(producto: r),
-                      onTap: () => setState(() {
-                        _producto = r;
-                        _cantidad = 1;
-                      }),
-                    ),
-                ]),
-              ),
-            ],
             if (p != null) ...[
               const SizedBox(height: 16),
               _TarjetaMovimiento(
@@ -153,6 +169,23 @@ class _PantallaStockState extends State<PantallaStock> {
                 alCambiarCantidad: (n) => setState(() => _cantidad = n),
                 alMover: _mover,
                 alCerrar: () => setState(() => _producto = null),
+              ),
+            ],
+            // la lista sigue a la vista con el elegido en negrita, para
+            // cambiar de producto sin volver a buscar
+            if (_resultados.length > 1) ...[
+              Seccion('${_resultados.length} resultados'),
+              Card(
+                child: Column(children: [
+                  for (final r in _resultados)
+                    ListTile(
+                      selected: r.codigo == p?.codigo,
+                      title: Text(r.nombre, style: estiloSeleccion(r.codigo == p?.codigo)),
+                      subtitle: Text(r.codigo),
+                      trailing: PastillaStock(producto: r),
+                      onTap: () => _elegir(r),
+                    ),
+                ]),
               ),
             ],
             const Seccion('Últimos movimientos'),

@@ -155,6 +155,18 @@ def _aplicar_movimiento_reproducido(mov: dict, delta: int, usuario_dev: str):
     stock_service._con_reintento_optimista(mov["producto_codigo"], delta, _mov)
 
 
+def _costos_del_export(prod: dict) -> dict:
+    """Costo sin IVA, IVA y ganancia de un producto del export del USB
+    Dueño. Un USB con una versión anterior no los manda: se desglosan del
+    precio_compra (costo con IVA) con el IVA por defecto."""
+    iva = prod.get("iva")
+    iva = 21.0 if iva is None else iva
+    costo = prod.get("costo_sin_iva")
+    if costo is None:
+        costo = round((prod.get("precio_compra") or 0) / (1 + iva / 100.0), 2)
+    return {"costo_sin_iva": costo, "iva": iva, "ganancia": prod.get("ganancia") or 0}
+
+
 def analizar_export_dueno(ruta_json: str) -> ResumenConciliacion:
     data = _leer_json(ruta_json)
     resumen = ResumenConciliacion()
@@ -197,27 +209,38 @@ def aplicar_export_dueno(ruta_json: str, *, usuario_dev: str) -> ResumenConcilia
                     "SELECT id, precio_venta, actualizado_en, version FROM Productos WHERE codigo = ?",
                     (prod["codigo"],),
                 ).fetchone()
+                costos = _costos_del_export(prod)
                 if existente is None:
                     conn.execute(
                         """INSERT INTO Productos
                            (uuid_unico, codigo, nombre, precio_venta, precio_compra, stock,
                             stock_minimo, stock_maximo, proveedor, marca, categoria,
-                            origen, sincronizado)
-                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)""",
+                            costo_sin_iva, iva, ganancia, origen, sincronizado)
+                           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)""",
                         (prod["uuid_unico"], prod["codigo"], prod["nombre"], prod["precio_venta"],
                          prod.get("precio_compra", 0), prod.get("stock", 0),
                          prod.get("stock_minimo", 0), prod.get("stock_maximo", 0),
                          prod.get("proveedor"), prod.get("marca"), prod.get("categoria"),
+                         costos["costo_sin_iva"], costos["iva"], costos["ganancia"],
                          "USB_DUENO"),
                     )
                     resumen.productos_nuevos += 1
                 elif prod["actualizado_en"] >= existente["actualizado_en"] and \
                         prod["precio_venta"] != existente["precio_venta"]:
+                    # el precio nuevo del USB viene con los costos que lo
+                    # generaron (si el export los trae: USB con versión vieja no)
                     conn.execute(
                         "UPDATE Productos SET precio_venta = ?, actualizado_en = ?, "
                         "version = version + 1 WHERE id = ?",
                         (prod["precio_venta"], prod["actualizado_en"], existente["id"]),
                     )
+                    if "costo_sin_iva" in prod:
+                        conn.execute(
+                            "UPDATE Productos SET precio_compra = ?, costo_sin_iva = ?, iva = ?, "
+                            "ganancia = ? WHERE id = ?",
+                            (prod.get("precio_compra", 0), costos["costo_sin_iva"], costos["iva"],
+                             costos["ganancia"], existente["id"]),
+                        )
                     resumen.precios_actualizados += 1
         except Exception as e:
             resumen.errores.append(f"Producto {prod.get('codigo')}: {e}")

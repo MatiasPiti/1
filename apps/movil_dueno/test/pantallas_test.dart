@@ -1,14 +1,17 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:panel_dueno/estado.dart';
+import 'package:panel_dueno/tema.dart';
 import 'package:panel_dueno/main.dart';
 import 'package:panel_dueno/pantallas/bloqueo.dart';
 import 'package:panel_dueno/pantallas/precios.dart';
 import 'package:panel_dueno/widgets/comunes.dart';
+import 'package:panel_dueno/widgets/escaner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'servidor_falso.dart';
@@ -450,6 +453,211 @@ void main() {
     await terminar(tester);
   });
 
+  /// Peso de la letra con que se dibuja un texto (el efectivo, con el tema).
+  FontWeight? peso(WidgetTester tester, Finder texto) => tester.renderObject<RenderParagraph>(texto).text.style?.fontWeight;
+
+  Finder enLista(String texto) => find.descendant(of: find.byType(ListTile), matching: find.text(texto));
+
+  String codigoEn(WidgetTester tester) => tester.widget<CampoCodigo>(find.byType(CampoCodigo)).controller.text;
+
+  /// Escribe en un campo de un formulario largo (ListView perezoso): primero lo trae a la vista.
+  Future<void> escribirEn(WidgetTester tester, String clave, String texto) async {
+    final campo = find.byKey(Key(clave));
+    await tester.scrollUntilVisible(campo, 150,
+        scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    await tester.enterText(campo, texto);
+    await tester.pumpAndSettle();
+  }
+
+  /// Saca los avisos de abajo, que tapan el botón principal mientras se ven.
+  Future<void> sinAvisos(WidgetTester tester) async {
+    tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)).clearSnackBars();
+    await tester.pumpAndSettle();
+  }
+
+  group('precios y costos', () {
+    String? codigoEscaneado;
+    setUp(() => lectorDeCodigo = (_) async => codigoEscaneado);
+    tearDown(() => lectorDeCodigo = escanearCodigo);
+
+    Future<void> abrirPrecios(WidgetTester tester) async {
+      await arrancar(tester, logueado: true);
+      await tester.tap(find.text('Precios'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 productos'), findsOneWidget);
+    }
+
+    Future<void> tocar(WidgetTester tester, Finder f) async {
+      if (f.evaluate().isEmpty) {
+        // está más abajo en una lista perezosa: todavía no se construyó
+        await tester.scrollUntilVisible(f, 150,
+            scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+      }
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('escanear un producto que no está en el filtro lo suma seleccionado y en negrita', (tester) async {
+      await abrirPrecios(tester);
+      expect(peso(tester, enLista('Café Molido 500g')), isNot(pesoSeleccionado));
+
+      codigoEscaneado = '7790001';
+      await tocar(tester, find.byKey(const Key('boton_agregar_escaneando')));
+      expect(enLista('Yerba Mate 1kg'), findsOneWidget);
+      expect(find.text('1 de 2 seleccionados'), findsOneWidget);
+      expect(find.text('Agregado a la lista: Yerba Mate 1kg'), findsOneWidget);
+      expect(peso(tester, enLista('Yerba Mate 1kg')), pesoSeleccionado);
+      await sinAvisos(tester);
+      expect(find.text('Ajustar 1 seleccionados'), findsOneWidget);
+
+      // escanear de nuevo algo que ya está solo lo selecciona
+      codigoEscaneado = '7790002';
+      await tocar(tester, find.byKey(const Key('boton_agregar_escaneando')));
+      expect(find.text('2 de 2 seleccionados'), findsOneWidget);
+      expect(peso(tester, enLista('Café Molido 500g')), pesoSeleccionado);
+      await terminar(tester);
+    });
+
+    testWidgets('escanear un código que no existe ofrece el alta con costos y queda en la lista', (tester) async {
+      await abrirPrecios(tester);
+      codigoEscaneado = '7799999';
+      await tocar(tester, find.byKey(const Key('boton_agregar_escaneando')));
+      expect(find.text('El código 7799999 no existe'), findsOneWidget);
+      await tocar(tester, find.text('Dar de alta'));
+
+      expect(find.text('Nuevo producto'), findsOneWidget);
+      expect(codigoEn(tester), '7799999');
+      await tester.enterText(find.byKey(const Key('campo_nombre')), 'Jugo Arcor');
+      await tester.enterText(find.byKey(const Key('campo_costo')), '236');
+      await tocar(tester, find.text('40 %'));
+      expect(find.text(r'$ 285,56'), findsOneWidget, reason: 'costo con IVA');
+      expect(find.text(r'$ 400'), findsOneWidget, reason: 'precio sugerido');
+      await escribirEn(tester, 'campo_stock_inicial', '6');
+      await tocar(tester, find.text(r'Dar de alta a $ 400'));
+
+      expect(servidor.altas.single, {
+        'codigo': '7799999', 'nombre': 'Jugo Arcor', 'costo_sin_iva': 236, 'iva': 21, 'ganancia': 40,
+        'precio_venta': 400, 'redondear': true, 'stock_inicial': 6,
+      });
+      expect(find.text('Nuevo producto'), findsNothing);
+      expect(enLista('Jugo Arcor'), findsOneWidget);
+      expect(find.text('1 de 2 seleccionados'), findsOneWidget);
+      await terminar(tester);
+    });
+
+    testWidgets('vista de costos: resumen del filtro y edición de un producto', (tester) async {
+      await abrirPrecios(tester);
+      await tocar(tester, find.text('Costos'));
+      expect(peso(tester, find.descendant(of: find.byType(SegmentedButton<bool>), matching: find.text('Costos'))),
+          pesoSeleccionado);
+      expect(find.text('1 de 1'), findsOneWidget, reason: 'con costo cargado');
+      expect(find.textContaining(r's/IVA $ 2.479,34 · IVA 21 % · c/IVA $ 3.000'), findsOneWidget);
+      expect(find.text(r'sugerido $ 4.200'), findsOneWidget, reason: 'el precio no coincide con costo + ganancia');
+      expect(find.text('Editar costos de los 1'), findsOneWidget);
+
+      await tocar(tester, enLista('Café Molido 500g'));
+      expect(find.textContaining('Precio puesto a mano'), findsOneWidget, reason: 'abrir la hoja no cambia el precio');
+      await tester.enterText(find.byKey(const Key('campo_ganancia')), '45');
+      await tester.pumpAndSettle();
+      await tocar(tester, find.text(r'Usar el sugerido ($ 4.400)'));
+      await tocar(tester, find.text('Guardar costos y precio'));
+
+      expect(servidor.costosEditados.single, {'costo_sin_iva': 2479.34, 'iva': 21, 'ganancia': 45,
+          'precio_venta': 4400, 'recalcular_precio': true, 'redondear': true});
+      expect(find.text(r'Café Molido 500g: $ 4.300 → $ 4.400'), findsOneWidget);
+      expect(find.text('ganancia 45 %'), findsOneWidget);
+      expect(find.text(r'sugerido $ 4.200'), findsNothing);
+      await terminar(tester);
+    });
+
+    testWidgets('editar costos de todo el filtro con vista previa; lo escaneado sigue al recargar', (tester) async {
+      await abrirPrecios(tester);
+      codigoEscaneado = '7790001';
+      await tocar(tester, find.byKey(const Key('boton_agregar_escaneando')));
+      await sinAvisos(tester);
+      await tocar(tester, find.text('Costos'));
+      await tocar(tester, find.byType(Checkbox).first); // todos
+      expect(find.text('2 de 2 seleccionados'), findsOneWidget);
+      await tocar(tester, find.text('Editar costos de 2 seleccionados'));
+
+      expect(find.text('Elegí qué cambiar'), findsOneWidget);
+      await tocar(tester, find.text('Cambiar la ganancia'));
+      await tocar(tester, find.text('50 %'));
+      await tocar(tester, find.text('Ver cómo quedan'));
+      expect(find.textContaining('ganancia 40 % → 50 %'), findsOneWidget);
+      expect(find.textContaining('Sin costo cargado: el precio de venta no se tocó'), findsOneWidget,
+          reason: 'la yerba no tiene costo');
+      await tocar(tester, find.text('Aplicar a 2 productos'));
+      await tocar(tester, find.text('Aplicar'));
+
+      expect(servidor.costosMasivos.single,
+          {'codigos': ['7790001', '7790002'], 'ganancia': 50, 'recalcular_precio': true, 'redondear': true});
+      expect(servidor.precioCafe, 4500, reason: r'$ 3.000 + 50 %');
+      expect(find.text('Listo: 2 productos actualizados.'), findsOneWidget);
+      expect(enLista('Yerba Mate 1kg'), findsOneWidget, reason: 'lo escaneado sigue en la lista al recargar');
+      await terminar(tester);
+    });
+
+    testWidgets('lo elegido se ve en negrita: pestaña de abajo, filtro y menú', (tester) async {
+      await abrirPrecios(tester);
+      Finder enBarra(String t) => find.descendant(of: find.byType(NavigationBar), matching: find.text(t));
+      expect(peso(tester, enBarra('Precios')), pesoSeleccionado);
+      expect(peso(tester, enBarra('Stock')), isNot(pesoSeleccionado));
+      Finder chip(String t) => find.descendant(of: find.byType(ChoiceChip), matching: find.text(t));
+      expect(peso(tester, chip('Código o nombre')), pesoSeleccionado);
+      expect(peso(tester, chip('Marca')), isNot(pesoSeleccionado));
+      await tocar(tester, chip('Marca'));
+      expect(peso(tester, chip('Marca')), pesoSeleccionado);
+      expect(peso(tester, chip('Código o nombre')), isNot(pesoSeleccionado));
+      await terminar(tester);
+    });
+  });
+
+  testWidgets('stock: la lista de resultados queda a la vista con el elegido en negrita', (tester) async {
+    servidor.cantidadProductos = 3;
+    await arrancar(tester, logueado: true);
+    await tester.tap(find.text('Stock'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'producto');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('2 RESULTADOS'), findsOneWidget);
+
+    await tester.tap(enLista('Producto 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Restar 1'), findsOneWidget, reason: 'se abrió el producto');
+    await tester.scrollUntilVisible(enLista('Producto 1'), 150,
+        scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    expect(enLista('Producto 1'), findsOneWidget, reason: 'la lista sigue, abajo del producto');
+    expect(peso(tester, enLista('Producto 2')), pesoSeleccionado);
+    expect(peso(tester, enLista('Producto 1')), isNot(pesoSeleccionado));
+    await terminar(tester);
+  });
+
+  testWidgets('stock: si lo buscado no existe, el aviso ofrece darlo de alta', (tester) async {
+    await arrancar(tester, logueado: true);
+    await tester.tap(find.text('Stock'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '7795555');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dar de alta'));
+    await tester.pumpAndSettle();
+
+    expect(codigoEn(tester), '7795555');
+    await tester.enterText(find.byKey(const Key('campo_nombre')), 'Fideos');
+    await escribirEn(tester, 'campo_precio_venta', '1500'); // sin costo: precio a mano
+    await tester.tap(find.text(r'Dar de alta a $ 1.500'));
+    await tester.pumpAndSettle();
+    expect(servidor.altas.single['precio_venta'], 1500);
+    expect(servidor.altas.single['costo_sin_iva'], 0);
+    expect(find.text('Fideos'), findsOneWidget, reason: 'queda abierto en Stock');
+    expect(find.text('Restar 1'), findsOneWidget);
+    await terminar(tester);
+  });
+
   group('facturas', () {
     late FilePickerPlatform selectorOriginal;
     setUp(() {
@@ -479,6 +687,31 @@ void main() {
       expect(find.textContaining('con cantidad inválida'), findsOneWidget);
       expect(find.text('¿Sumar al stock?'), findsNothing);
       expect(servidor.itemsFacturaAplicados, isEmpty);
+      await terminar(tester);
+    });
+
+    testWidgets('un código que no existe se da de alta desde la factura y queda tildado', (tester) async {
+      servidor.itemsFactura = [
+        {'codigo': '7798888', 'nombre': 'GALLETITAS X 3', 'cantidad': 24, 'precio_compra': 1210.0, 'existe': false,
+         'posible_duplicado': false},
+      ];
+      await abrirFactura(tester);
+      expect(find.text('Sumar 0 ítems al stock'), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Dar de alta'));
+      await tester.pumpAndSettle();
+
+      expect(codigoEn(tester), '7798888');
+      expect(tester.widget<TextField>(find.byKey(const Key('campo_nombre'))).controller!.text, 'GALLETITAS X 3');
+      expect(tester.widget<TextField>(find.byKey(const Key('campo_costo'))).controller!.text, '1000',
+          reason: 'el costo de la factura es con IVA: se desglosa');
+      await tester.ensureVisible(find.text('40 %'));
+      await tester.tap(find.text('40 %'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(r'Dar de alta a $ 1.700'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sumar 1 ítems al stock'), findsOneWidget, reason: 'quedó tildado');
+      expect(find.textContaining('En sistema: GALLETITAS X 3'), findsOneWidget);
       await terminar(tester);
     });
 

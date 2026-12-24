@@ -7,6 +7,9 @@ import '../estado.dart';
 import '../formato.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
+import '../widgets/escaner.dart';
+import 'alta_producto.dart';
+import 'costos.dart';
 import 'inicio.dart';
 
 /// "Buscar en": código/nombre, o los mismos campos del filtro de la PC.
@@ -18,6 +21,11 @@ const _modos = {'todo': 'Código o nombre', 'marca': 'Marca', 'proveedor': 'Prov
 const limiteProductos = 2000;
 const avisoRecorte = 'Se muestran los primeros $limiteProductos: refiná la búsqueda para ajustar el resto';
 
+/// Precios y costos de los productos de un filtro (búsqueda por código,
+/// nombre, marca, proveedor o categoría). Al filtro se le pueden sumar
+/// productos escaneándolos (y dar de alta los que no existen); la vista de
+/// costos muestra costo sin IVA, IVA, ganancia y precio, y se edita por
+/// producto o para todo el filtro.
 class PantallaPrecios extends StatefulWidget {
   const PantallaPrecios({super.key, required this.activa});
   final bool activa;
@@ -31,6 +39,11 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
   String _modo = 'todo';
   List<Producto> _productos = [];
   final _seleccion = <String>{};
+
+  /// Códigos sumados a mano (escaneados o dados de alta) que el filtro no
+  /// trae: siguen en la lista al recargar, hasta la próxima búsqueda.
+  final _extras = <String>[];
+  bool _verCostos = false;
   bool _cargando = false;
   bool _cargadoUnaVez = false;
   bool _recortado = false;
@@ -50,7 +63,10 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
     super.dispose();
   }
 
-  Future<void> _buscar(String texto) async {
+  /// [nueva]: búsqueda nueva (se descartan los agregados a mano); si no,
+  /// es recargar la misma lista (después de un cambio) y se conservan.
+  Future<void> _buscar(String texto, {bool nueva = true}) async {
+    if (nueva) _extras.clear();
     setState(() {
       _cargando = true;
       _cargadoUnaVez = true;
@@ -59,11 +75,19 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
       final r = _modo == 'todo'
           ? await _api.productos(q: texto.trim(), limite: limiteProductos)
           : await _api.productos(campo: _modo, valor: texto.trim(), limite: limiteProductos);
+      final extras = <Producto>[];
+      for (final codigo in _extras.where((c) => !r.any((p) => p.codigo == c)).toList()) {
+        try {
+          extras.add(await _api.producto(codigo));
+        } on ApiError catch (e) {
+          if (e.status != 404) rethrow; // dado de baja en el medio: deja de estar
+        }
+      }
       if (!mounted) return;
       setState(() {
-        _productos = r;
+        _productos = [...extras, ...r];
         _recortado = r.length >= limiteProductos;
-        _seleccion.removeWhere((c) => !r.any((p) => p.codigo == c));
+        _seleccion.removeWhere((c) => !_productos.any((p) => p.codigo == c));
         _error = null;
       });
     } on ApiError catch (e) {
@@ -73,8 +97,63 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
     }
   }
 
+  Future<void> _recargar() => _buscar(_busqueda.text, nueva: false);
+
   List<String> get _afectados =>
       _seleccion.isNotEmpty ? _seleccion.toList() : [for (final p in _productos) p.codigo];
+
+  /// Suma un producto a la lista (arriba de todo y seleccionado).
+  void _sumarALista(Producto p) {
+    setState(() {
+      _productos = [p, ..._productos.where((x) => x.codigo != p.codigo)];
+      if (!_extras.contains(p.codigo)) _extras.add(p.codigo);
+      _seleccion.add(p.codigo);
+      _cargadoUnaVez = true;
+      _error = null;
+    });
+  }
+
+  /// Escanea un código y lo suma al filtro: si ya estaba, lo selecciona; si
+  /// no existe en el sistema, ofrece darlo de alta.
+  Future<void> _agregarEscaneando() async {
+    final codigo = (await lectorDeCodigo(context))?.trim();
+    if (codigo == null || codigo.isEmpty || !mounted) return;
+    final i = _productos.indexWhere((p) => p.codigo == codigo);
+    if (i >= 0) {
+      setState(() => _seleccion.add(codigo));
+      mostrarMensaje(context, '${_productos[i].nombre} ya estaba en la lista: quedó seleccionado.');
+      return;
+    }
+    try {
+      final p = await _api.producto(codigo);
+      if (!mounted) return;
+      _sumarALista(p);
+      mostrarMensaje(context, 'Agregado a la lista: ${p.nombre}');
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      if (e.status != 404 || e.mensaje == ClienteApi.mensajeApiVieja) {
+        mostrarMensaje(context, e.mensaje, error: true);
+        return;
+      }
+      final alta = await confirmar(context,
+          titulo: 'El código $codigo no existe',
+          mensaje: '¿Lo das de alta? Cargás nombre, costo, IVA y ganancia, y queda en esta lista.',
+          si: 'Dar de alta');
+      if (alta && mounted) await _darDeAlta(codigo: codigo);
+    }
+  }
+
+  Future<void> _darDeAlta({String codigo = ''}) async {
+    final p = await abrirAltaProducto(context, codigo: codigo);
+    if (p == null || !mounted) return;
+    _sumarALista(p);
+    mostrarMensaje(context, 'Producto dado de alta: ${p.nombre} a ${moneda(p.precioVenta)}');
+  }
+
+  void _reemplazar(Producto p) {
+    final i = _productos.indexWhere((x) => x.codigo == p.codigo);
+    if (i >= 0) setState(() => _productos[i] = p);
+  }
 
   Future<void> _editarPrecio(Producto p) async {
     final nuevo = await showModalBottomSheet<double>(
@@ -86,39 +165,69 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
     try {
       final r = await _api.fijarPrecio(p.codigo, nuevo);
       if (!mounted) return;
-      setState(() {
-        final i = _productos.indexWhere((x) => x.codigo == p.codigo);
-        if (i >= 0) _productos[i] = p.conPrecio(r.nuevo ?? nuevo);
-      });
+      _reemplazar(p.conPrecio(r.nuevo ?? nuevo));
       mostrarMensaje(context, '${p.nombre}: ${moneda(p.precioVenta)} → ${moneda(r.nuevo ?? nuevo)}');
     } on ApiError catch (e) {
       if (!mounted) return;
       mostrarMensaje(context, e.mensaje, error: true);
-      if (e.incierto) _buscar(_busqueda.text); // que se vea el precio que quedó de verdad
+      if (e.incierto) _recargar(); // que se vea el precio que quedó de verdad
     }
   }
 
-  Future<void> _ajusteMasivo() async {
-    // vuelve la cantidad aplicada, o el ApiError si no se sabe si se aplicó
-    final resultado = await Navigator.of(context).push<Object>(
-      MaterialPageRoute(builder: (_) => PantallaAjusteMasivo(codigos: _afectados)),
+  Future<void> _editarCostos(Producto p) async {
+    final nuevos = await showModalBottomSheet<CostosElegidos>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => HojaCostos(producto: p),
     );
+    if (nuevos == null || !mounted) return;
+    try {
+      // se manda el precio que Leo vio en pantalla: la PC guarda exactamente ese
+      final r = await _api.editarCostos(p.codigo,
+          costoSinIva: nuevos.costoSinIva, iva: nuevos.iva, ganancia: nuevos.ganancia,
+          precioVenta: nuevos.precioVenta);
+      if (!mounted) return;
+      _reemplazar(p.conCostos(r));
+      mostrarMensaje(context, r.precioNuevo == r.precioAnterior
+          ? '${p.nombre}: costos guardados'
+          : '${p.nombre}: ${moneda(r.precioAnterior)} → ${moneda(r.precioNuevo)}');
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      mostrarMensaje(context, e.mensaje, error: true);
+      if (e.incierto) _recargar();
+    }
+  }
+
+  /// Ajuste masivo de precios o de costos: vuelve la cantidad aplicada, o
+  /// el ApiError si no se sabe si se aplicó.
+  Future<void> _masivo() async {
+    final codigos = _afectados;
+    final resultado = await Navigator.of(context).push<Object>(MaterialPageRoute(
+        builder: (_) => _verCostos ? PantallaCostosMasivo(codigos: codigos) : PantallaAjusteMasivo(codigos: codigos)));
     if (resultado == null || !mounted) return;
     if (resultado is ApiError) {
       mostrarMensaje(context, resultado.mensaje, error: true);
     } else {
-      mostrarMensaje(context, 'Listo: $resultado precios actualizados.');
+      mostrarMensaje(context, _verCostos ? 'Listo: $resultado productos actualizados.' : 'Listo: $resultado precios actualizados.');
     }
     _seleccion.clear();
-    _buscar(_busqueda.text);
+    _recargar();
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final todosSeleccionados = _productos.isNotEmpty && _seleccion.length == _productos.length;
+    final cantidad = _seleccion.isEmpty ? _productos.length : _seleccion.length;
     return Scaffold(
-      appBar: AppBar(title: const Text('Precios'), actions: const [BotonAjustes()]),
+      appBar: AppBar(title: const Text('Precios y costos'), actions: [
+        IconButton(
+          tooltip: 'Nuevo producto',
+          icon: const Icon(Icons.add_box_outlined),
+          onPressed: () => _darDeAlta(),
+        ),
+        const BotonAjustes(),
+      ]),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -139,10 +248,10 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
             for (final e in _modos.entries)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(e.value),
-                  selected: _modo == e.key,
-                  onSelected: (_) {
+                child: ChipOpcion(
+                  texto: e.value,
+                  seleccionado: _modo == e.key,
+                  alElegir: () {
                     setState(() => _modo = e.key);
                     if (_busqueda.text.isNotEmpty) _buscar(_busqueda.text);
                   },
@@ -150,21 +259,34 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
               ),
           ]),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, icon: Icon(Icons.sell_outlined), label: Text('Precios')),
+              ButtonSegment(value: true, icon: Icon(Icons.calculate_outlined), label: Text('Costos')),
+            ],
+            selected: {_verCostos},
+            onSelectionChanged: (s) => setState(() => _verCostos = s.first),
+          ),
+        ),
         if (_cargando) const LinearProgressIndicator(),
-        if (_productos.isNotEmpty)
+        if (_cargadoUnaVez && _error == null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
             child: Row(children: [
               Checkbox(
                 value: todosSeleccionados ? true : (_seleccion.isEmpty ? false : null),
                 tristate: true,
-                onChanged: (_) => setState(() {
-                  if (todosSeleccionados) {
-                    _seleccion.clear();
-                  } else {
-                    _seleccion.addAll(_productos.map((p) => p.codigo));
-                  }
-                }),
+                onChanged: _productos.isEmpty
+                    ? null
+                    : (_) => setState(() {
+                          if (todosSeleccionados) {
+                            _seleccion.clear();
+                          } else {
+                            _seleccion.addAll(_productos.map((p) => p.codigo));
+                          }
+                        }),
               ),
               Expanded(
                 child: Text(
@@ -173,6 +295,12 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
                       : '${_seleccion.length} de ${_productos.length} seleccionados',
                   style: t.textTheme.labelLarge,
                 ),
+              ),
+              TextButton.icon(
+                key: const Key('boton_agregar_escaneando'),
+                onPressed: _agregarEscaneando,
+                icon: const Icon(Icons.qr_code_scanner),
+                label: const Text('Agregar'),
               ),
             ]),
           ),
@@ -188,11 +316,15 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (_recortado) const Padding(padding: EdgeInsets.only(bottom: 8), child: _AvisoRecorte()),
                   FilledButton.icon(
-                    onPressed: _ajusteMasivo,
-                    icon: const Icon(Icons.trending_up),
-                    label: Text(_seleccion.isEmpty
-                        ? 'Ajustar los ${_productos.length} precios'
-                        : 'Ajustar ${_seleccion.length} seleccionados'),
+                    onPressed: _masivo,
+                    icon: Icon(_verCostos ? Icons.calculate_outlined : Icons.trending_up),
+                    label: Text(_verCostos
+                        ? (_seleccion.isEmpty
+                            ? 'Editar costos de los $cantidad'
+                            : 'Editar costos de $cantidad seleccionados')
+                        : (_seleccion.isEmpty
+                            ? 'Ajustar los $cantidad precios'
+                            : 'Ajustar $cantidad seleccionados')),
                   ),
                 ]),
               ),
@@ -200,34 +332,59 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
     );
   }
 
+  void _marcar(String codigo, bool seleccionado) =>
+      setState(() => seleccionado ? _seleccion.add(codigo) : _seleccion.remove(codigo));
+
   Widget _lista() {
     if (!_cargadoUnaVez) {
       return EstadoVacio(
         icono: Icons.sell_outlined,
-        titulo: 'Buscá productos para ver y cambiar precios',
+        titulo: 'Buscá productos para ver y cambiar precios y costos',
         detalle: 'Por código, nombre, marca, proveedor o categoría. También podés escanear.',
         accion: FilledButton.tonal(onPressed: () => _buscar(''), child: const Text('Ver todos')),
       );
     }
-    if (_error != null) return ErrorConReintento(mensaje: _error!, reintentar: () => _buscar(_busqueda.text));
+    if (_error != null) return ErrorConReintento(mensaje: _error!, reintentar: _recargar);
     if (_productos.isEmpty && !_cargando) {
-      return const EstadoVacio(icono: Icons.search_off, titulo: 'No hay productos que coincidan');
+      return EstadoVacio(
+        icono: Icons.search_off,
+        titulo: 'No hay productos que coincidan',
+        detalle: 'Podés sumar productos a la lista escaneándolos.',
+        accion: FilledButton.tonalIcon(
+            onPressed: _agregarEscaneando, icon: const Icon(Icons.qr_code_scanner), label: const Text('Escanear y agregar')),
+      );
     }
+    final conResumen = _verCostos && _productos.isNotEmpty;
     return RefreshIndicator(
-      onRefresh: () => _buscar(_busqueda.text),
+      onRefresh: _recargar,
       child: ListView.builder(
         padding: const EdgeInsets.only(bottom: 16),
-        itemCount: _productos.length,
+        itemCount: _productos.length + (conResumen ? 1 : 0),
         itemBuilder: (context, i) {
-          final p = _productos[i];
+          if (conResumen && i == 0) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: ResumenCostos(productos: _seleccion.isEmpty
+                  ? _productos
+                  : _productos.where((p) => _seleccion.contains(p.codigo)).toList()),
+            );
+          }
+          final p = _productos[conResumen ? i - 1 : i];
+          final seleccionado = _seleccion.contains(p.codigo);
+          if (_verCostos) {
+            return FilaCostos(
+              producto: p,
+              seleccionado: seleccionado,
+              alSeleccionar: (v) => _marcar(p.codigo, v),
+              alTocar: () => _editarCostos(p),
+            );
+          }
           final t = Theme.of(context);
           final margen = p.margen;
           return ListTile(
-            leading: Checkbox(
-              value: _seleccion.contains(p.codigo),
-              onChanged: (v) => setState(() => v == true ? _seleccion.add(p.codigo) : _seleccion.remove(p.codigo)),
-            ),
-            title: Text(p.nombre, maxLines: 1, overflow: TextOverflow.ellipsis),
+            selected: seleccionado,
+            leading: Checkbox(value: seleccionado, onChanged: (v) => _marcar(p.codigo, v == true)),
+            title: Text(p.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: estiloSeleccion(seleccionado)),
             subtitle: Text([p.codigo, if (p.marca != null) p.marca!].join(' · '), maxLines: 1),
             trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text(moneda(p.precioVenta), style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),

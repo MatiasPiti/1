@@ -1,3 +1,5 @@
+import '../costos.dart';
+
 double _d(dynamic v) => v == null ? 0 : (v as num).toDouble();
 int _i(dynamic v) => v == null ? 0 : (v as num).toInt();
 
@@ -34,6 +36,9 @@ class Producto {
     this.marca,
     this.proveedor,
     this.categoria,
+    this.costoSinIva = 0,
+    this.iva = ivaPorDefecto,
+    this.ganancia = 0,
   });
 
   factory Producto.fromJson(Map<String, dynamic> j) => Producto(
@@ -47,6 +52,10 @@ class Producto {
         marca: j['marca'] as String?,
         proveedor: j['proveedor'] as String?,
         categoria: j['categoria'] as String?,
+        // una PC con la API anterior (1.0) no los manda
+        costoSinIva: _d(j['costo_sin_iva']),
+        iva: j['iva'] == null ? ivaPorDefecto : _d(j['iva']),
+        ganancia: _d(j['ganancia']),
       );
 
   final String codigo;
@@ -60,6 +69,24 @@ class Producto {
   final String? proveedor;
   final String? categoria;
 
+  /// Costo neto del proveedor, sin IVA (0 = sin cargar).
+  final double costoSinIva;
+
+  /// Alícuota de IVA en %.
+  final double iva;
+
+  /// % de ganancia sobre el costo con IVA (lo que da el precio sugerido).
+  final double ganancia;
+
+  /// Costo final con IVA: es [precioCompra], lo que guarda la PC.
+  double get costoConIva => precioCompra;
+
+  bool get tieneCosto => costoSinIva > 0 || precioCompra > 0;
+
+  /// Lo que daría el precio por costo + IVA + ganancia, o null sin costo.
+  double? precioSugeridoCon({bool redondear = true}) =>
+      costoSinIva > 0 ? precioSugerido(costoSinIva, iva, ganancia, redondear: redondear) : null;
+
   /// Mismo criterio que el bot de Telegram y pos_core/alertas.py.
   EstadoStock get estado {
     if (stockMinimo > 0 && stock <= stockMinimo) return EstadoStock.bajo;
@@ -70,15 +97,78 @@ class Producto {
   /// Margen sobre el costo, o null si no hay precio de compra cargado.
   double? get margen => precioCompra > 0 ? (precioVenta / precioCompra - 1) * 100 : null;
 
-  Producto conStock(int nuevo) => Producto(
-      codigo: codigo, nombre: nombre, precioVenta: precioVenta, precioCompra: precioCompra,
-      stock: nuevo, stockMinimo: stockMinimo, stockMaximo: stockMaximo,
-      marca: marca, proveedor: proveedor, categoria: categoria);
+  Producto _copiar({int? stock, double? precioVenta, double? precioCompra, double? costoSinIva, double? iva,
+          double? ganancia}) =>
+      Producto(
+          codigo: codigo, nombre: nombre, precioVenta: precioVenta ?? this.precioVenta,
+          precioCompra: precioCompra ?? this.precioCompra, stock: stock ?? this.stock,
+          stockMinimo: stockMinimo, stockMaximo: stockMaximo, marca: marca, proveedor: proveedor,
+          categoria: categoria, costoSinIva: costoSinIva ?? this.costoSinIva, iva: iva ?? this.iva,
+          ganancia: ganancia ?? this.ganancia);
 
-  Producto conPrecio(double nuevo) => Producto(
-      codigo: codigo, nombre: nombre, precioVenta: nuevo, precioCompra: precioCompra,
-      stock: stock, stockMinimo: stockMinimo, stockMaximo: stockMaximo,
-      marca: marca, proveedor: proveedor, categoria: categoria);
+  Producto conStock(int nuevo) => _copiar(stock: nuevo);
+
+  Producto conPrecio(double nuevo) => _copiar(precioVenta: nuevo);
+
+  /// El producto como quedó después de un cambio de costos.
+  Producto conCostos(CambioCostos c) => _copiar(
+      precioVenta: c.precioNuevo, precioCompra: c.costoConIvaNuevo, costoSinIva: c.costoSinIvaNuevo,
+      iva: c.ivaNuevo, ganancia: c.gananciaNueva);
+}
+
+/// Antes -> después de un cambio de costos (un producto, o cada uno de un
+/// filtro en la vista previa / al aplicar). Ver pos_core/costos.py.
+class CambioCostos {
+  CambioCostos({
+    required this.codigo,
+    required this.ok,
+    this.nombre,
+    this.error,
+    this.aviso,
+    this.costoSinIvaAnterior = 0,
+    this.costoSinIvaNuevo = 0,
+    this.ivaAnterior = ivaPorDefecto,
+    this.ivaNuevo = ivaPorDefecto,
+    this.gananciaAnterior = 0,
+    this.gananciaNueva = 0,
+    this.costoConIvaNuevo = 0,
+    this.precioAnterior = 0,
+    this.precioNuevo = 0,
+  });
+
+  factory CambioCostos.fromJson(Map<String, dynamic> j) => CambioCostos(
+        codigo: j['codigo'] as String,
+        ok: j['ok'] as bool? ?? true,
+        nombre: j['nombre'] as String?,
+        error: j['error'] as String?,
+        aviso: j['aviso'] as String?,
+        costoSinIvaAnterior: _d(j['costo_sin_iva_anterior']),
+        costoSinIvaNuevo: _d(j['costo_sin_iva_nuevo']),
+        ivaAnterior: _d(j['iva_anterior']),
+        ivaNuevo: _d(j['iva_nuevo']),
+        gananciaAnterior: _d(j['ganancia_anterior']),
+        gananciaNueva: _d(j['ganancia_nueva']),
+        costoConIvaNuevo: _d(j['costo_con_iva_nuevo']),
+        precioAnterior: _d(j['precio_anterior']),
+        precioNuevo: _d(j['precio_nuevo']),
+      );
+
+  final String codigo;
+  final bool ok;
+  final String? nombre;
+  final String? error;
+
+  /// P. ej. "Sin costo cargado: el precio de venta no se tocó".
+  final String? aviso;
+  final double costoSinIvaAnterior;
+  final double costoSinIvaNuevo;
+  final double ivaAnterior;
+  final double ivaNuevo;
+  final double gananciaAnterior;
+  final double gananciaNueva;
+  final double costoConIvaNuevo;
+  final double precioAnterior;
+  final double precioNuevo;
 }
 
 class VentaDia {

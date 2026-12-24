@@ -101,15 +101,19 @@ class _PantallaDashboardState extends State<PantallaDashboard> {
     );
   }
 
+  static const _periodos = {'hoy': 'Hoy', '7dias': '7 días', '30dias': '30 días', 'historico': 'Siempre'};
+
   Widget _selectorPeriodo() => DropdownButton<String>(
         value: _periodo,
         underline: const SizedBox.shrink(),
         borderRadius: BorderRadius.circular(12),
-        items: const [
-          DropdownMenuItem(value: 'hoy', child: Text('Hoy')),
-          DropdownMenuItem(value: '7dias', child: Text('7 días')),
-          DropdownMenuItem(value: '30dias', child: Text('30 días')),
-          DropdownMenuItem(value: 'historico', child: Text('Siempre')),
+        // el período elegido, en negrita tanto en el botón como en el menú
+        selectedItemBuilder: (_) => [
+          for (final texto in _periodos.values) Center(child: Text(texto, style: estiloSeleccion(true))),
+        ],
+        items: [
+          for (final e in _periodos.entries)
+            DropdownMenuItem(value: e.key, child: Text(e.value, style: estiloSeleccion(e.key == _periodo))),
         ],
         onChanged: (v) {
           if (v == null) return;

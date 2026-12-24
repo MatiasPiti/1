@@ -20,6 +20,15 @@ class Paleta {
   static const peligroOscuro = Color(0xFFE57373);
 }
 
+/// Peso de lo elegido en listas y menús (pestaña, opción, producto
+/// seleccionado): Leo pidió que siempre se vea en negrita.
+const pesoSeleccionado = FontWeight.w800;
+const pesoNoSeleccionado = FontWeight.w500;
+
+/// [base] en negrita si [seleccionado]; si no, tal cual.
+TextStyle? estiloSeleccion(bool seleccionado, [TextStyle? base]) =>
+    seleccionado ? (base ?? const TextStyle()).copyWith(fontWeight: pesoSeleccionado) : base;
+
 /// Colores semánticos que no están en ColorScheme (stock ok / bajo / sobre).
 @immutable
 class ColoresEstado extends ThemeExtension<ColoresEstado> {
@@ -113,8 +122,25 @@ ThemeData _base(ColorScheme esquema, {required Color fondo, required ColoresEsta
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: esquema.surface,
       indicatorColor: esquema.primary.withValues(alpha: 0.18),
-      labelTextStyle: WidgetStatePropertyAll(
-        TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: esquema.onSurface)),
+      labelTextStyle: WidgetStateProperty.resolveWith((estados) => TextStyle(
+          fontSize: 12,
+          fontWeight: estados.contains(WidgetState.selected) ? pesoSeleccionado : pesoNoSeleccionado,
+          color: esquema.onSurface)),
+    ),
+    // la opción elegida de un SegmentedButton, en negrita
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        textStyle: WidgetStateProperty.resolveWith((estados) => TextStyle(
+            fontSize: 14,
+            letterSpacing: 0.1,
+            fontWeight: estados.contains(WidgetState.selected) ? pesoSeleccionado : pesoNoSeleccionado)),
+      ),
+    ),
+    // fila elegida de una lista (producto seleccionado): fondo suave; el
+    // texto en negrita lo pone cada lista con estiloSeleccion()
+    listTileTheme: ListTileThemeData(
+      selectedColor: esquema.onSurface,
+      selectedTileColor: esquema.primary.withValues(alpha: 0.12),
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
     bottomSheetTheme: const BottomSheetThemeData(showDragHandle: true),

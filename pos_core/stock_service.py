@@ -135,6 +135,19 @@ def restar_stock_manual(codigo: str, cantidad: int, *, usuario: str, motivo: str
     return _con_reintento_optimista(codigo, -cantidad, _mov)
 
 
+def registrar_stock_inicial(conn, codigo: str, cantidad: int, *, usuario: str,
+                            origen: str = "MAESTRO", motivo: str = "Stock inicial (alta de producto)") -> None:
+    """Movimiento de auditoría del stock con el que NACE un producto. Se
+    llama dentro de la MISMA transacción que el INSERT del producto (que ya
+    trae ese stock, como en la carga Excel): nunca queda un producto con
+    stock y sin su movimiento, ni al revés. No sirve para productos que ya
+    existían: esos cambian de stock solo con las funciones de arriba."""
+    _registrar_movimiento(
+        conn, producto_codigo=codigo, tipo="ENTRADA_MANUAL", cantidad=cantidad,
+        stock_resultante=cantidad, motivo=motivo, ticket_uuid=None,
+        usuario=usuario, origen=origen)
+
+
 def restar_stock_por_lector(codigo: str, *, usuario: str, cantidad: int = 1,
                              origen: str = "MAESTRO") -> int:
     """Atajo para el flujo 'enfocar input oculto -> leer EAN -> descontar
@@ -161,11 +174,15 @@ def sumar_stock_por_factura_pdf(items: list, *, usuario: str, factura_nombre: st
                     usuario=usuario, origen=origen),
             )
             if item.get("precio_compra"):
+                # precio_compra es el costo CON IVA: el costo sin IVA se
+                # desglosa con el IVA del producto para que no queden
+                # desparejos (ver pos_core/costos.py)
                 with transaction() as conn:
                     conn.execute(
-                        "UPDATE Productos SET precio_compra = ?, actualizado_en = ?, "
+                        "UPDATE Productos SET precio_compra = ?, "
+                        "costo_sin_iva = ROUND(? / (1 + iva / 100.0), 2), actualizado_en = ?, "
                         "version = version + 1 WHERE codigo = ?",
-                        (item["precio_compra"], _now(), item["codigo"]),
+                        (item["precio_compra"], item["precio_compra"], _now(), item["codigo"]),
                     )
             resultados.append({"codigo": item["codigo"], "ok": True, "stock_nuevo": nuevo_stock})
         except (ProductoNoEncontradoError, StockInsuficienteError) as e:

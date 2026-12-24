@@ -50,3 +50,10 @@ String inicialDia(String isoFecha) {
   if (f == null) return '';
   return const ['L', 'M', 'X', 'J', 'V', 'S', 'D'][f.weekday - 1];
 }
+
+/// Número para un campo editable: "2500", "285,56", "10,5" (sin separador
+/// de miles, que parsearNumero leería bien pero confunde al editar).
+String textoNumero(num valor) {
+  if (valor == valor.roundToDouble()) return valor.toStringAsFixed(0);
+  return valor.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '').replaceAll('.', ',');
+}
