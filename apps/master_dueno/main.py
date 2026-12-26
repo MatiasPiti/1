@@ -28,10 +28,11 @@ from pos_core.precios import leer_numero
 from pos_core.vencimientos import leer_fecha, texto_faltan
 from pos_core import bulk_edit as bulk_edit_core
 from pos_core import arca
-from apps.theme import (COLORS, aplicar_tema, estriar_treeview, tag_fila,
+from apps.theme import (aplicar_tema, estriar_treeview, tag_fila,
                          habilitar_copiar_pegar_global, ajustar_ventana, MarcoDesplazable,
                          buscar_con_pausa, agregar_scroll_vertical, resaltar_seleccion_en,
-                         ListaElegible)
+                         ListaElegible, PALETAS_OTTER, cambiar_paleta, paleta_de, pintar,
+                         pintar_etiqueta, ruta_recurso)
 from apps.master_dueno.cadena_costos import CadenaCostos, encadenar_enter, texto_plata, texto_iva
 
 USUARIO = os.environ.get("USERNAME", "dueño")
@@ -54,9 +55,15 @@ class AppDueno(tk.Tk):
     # Panel del pendrive no la tiene (lo que se anotara ahí no llega a nadie).
     MUESTRA_VENCIMIENTOS = True
 
-    def __init__(self, backend=None):
+    def __init__(self, backend=None, tema=None, guardar_tema=None):
+        """tema: None es el de siempre (el Panel del local y el del pendrive);
+        "oscuro" o "claro" es el tema Otter que usa el Dueño Remoto (ver
+        apps/theme.py), con un botón arriba para pasar de uno a otro.
+        guardar_tema(tema) guarda esa elección para la próxima vez."""
         super().__init__()
-        aplicar_tema(self)
+        self.tema = tema if tema in PALETAS_OTTER else None
+        self._guardar_tema = guardar_tema
+        aplicar_tema(self, PALETAS_OTTER[self.tema] if self.tema else None)
         self.backend = backend or LocalBackend()
         self.es_remoto = not isinstance(self.backend, LocalBackend)
         self.title("Otter Dueño")
@@ -78,14 +85,7 @@ class AppDueno(tk.Tk):
         self.filtro_datos = {}
 
         if self.es_remoto:
-            # Arranca en "conectando" y no en blanco: el primer chequeo
-            # viaja por red y tarda su tiempo, y una franja vacía arriba de
-            # todo no dice nada. Peor: el dueño podría leer los datos que ya
-            # se ven como si fueran de ahora sin saber si hay conexión.
-            self.lbl_conexion = tk.Label(self, text="⏳ Conectando con el local…",
-                                          font=("Segoe UI", 11, "bold"), pady=6,
-                                          bg="#7f8c8d", fg="white")
-            self.lbl_conexion.pack(fill="x")
+            self._armar_encabezado()
 
         nb = ttk.Notebook(self)
         nb.pack(fill="both", expand=True, padx=10, pady=10)
@@ -249,16 +249,78 @@ class AppDueno(tk.Tk):
             return
         self._actualizar_cartel_conexion(pendiente[1])
 
+    # ------------------------------------------------------------------ #
+    # Encabezado del Dueño Remoto: el logo, la conexión y el modo oscuro
+    # ------------------------------------------------------------------ #
+    TEXTO_CONECTANDO = "Conectando con el local…"
+    TEXTO_CONECTADO = "Conectado con el local en vivo"
+    TEXTO_SIN_CONEXION = "Sin conexión con el local"
+    TEXTO_FRANJA_SIN_CONEXION = ("Sin conexión con el local: lo que ves puede estar desactualizado. "
+                                 "Cuando vuelva, esto se va solo.")
+
+    def _armar_encabezado(self):
+        """La franja de arriba del Dueño Remoto.
+
+        Antes era una franja de color entera, gris, verde o roja. Ahora la
+        conexión es un punto con su texto a la derecha, y la franja roja
+        aparece SOLO cuando se corta: es lo que tiene que saltar a la vista
+        (lo que se ve puede ser de antes). Arranca en "conectando" y no en
+        blanco: el primer chequeo viaja por red y tarda.
+        """
+        enc = ttk.Frame(self, style="Encabezado.TFrame", padding=(14, 6, 10, 6))
+        enc.pack(fill="x")
+        self.encabezado = enc
+        try:
+            self._logo_chico = tk.PhotoImage(file=ruta_recurso(os.path.join("apps", "assets", "logo_otter_36.png")))
+            ttk.Label(enc, image=self._logo_chico, style="Encabezado.TLabel").pack(side="left", padx=(0, 8))
+        except Exception:
+            pass    # sin el logo el panel abre igual
+        ttk.Label(enc, text="Otter", style="Titulo.TLabel").pack(side="left")
+        ttk.Label(enc, text="Panel del dueño", style="Subtitulo.TLabel").pack(side="left", padx=(10, 0), pady=(4, 0))
+
+        if self.tema:
+            self.btn_tema = ttk.Button(enc, text="", style="Encabezado.TButton", command=self._alternar_tema)
+            self.btn_tema.pack(side="right", padx=(14, 0))
+            self._rotular_boton_tema()
+        self.lbl_conexion = ttk.Label(enc, text=self.TEXTO_CONECTANDO, style="Encabezado.TLabel")
+        self.lbl_conexion.pack(side="right")
+        self._punto_conexion = tk.Label(enc, text="●", font=("Segoe UI", 12), padx=0, pady=0)
+        pintar(self._punto_conexion, bg="header_bg", fg="estado_neutro")
+        self._punto_conexion.pack(side="right", padx=(0, 6))
+
+        self._franja_sin_conexion = tk.Label(self, text=self.TEXTO_FRANJA_SIN_CONEXION,
+                                             font=("Segoe UI", 11, "bold"), pady=6)
+        pintar(self._franja_sin_conexion, bg="alerta_bg", fg="alerta_text")
+
+    def _rotular_boton_tema(self):
+        self.btn_tema.config(text="Modo claro" if self.tema == "oscuro" else "Modo oscuro")
+
+    def _alternar_tema(self):
+        """Pasa de oscuro a claro (o al revés) con el panel abierto, y lo
+        guarda para la próxima vez. Que no se pueda guardar no frena nada:
+        queda así hasta cerrar."""
+        self.tema = "claro" if self.tema == "oscuro" else "oscuro"
+        cambiar_paleta(self, PALETAS_OTTER[self.tema])
+        self._rotular_boton_tema()
+        self._dibujar_grafico()
+        if self._guardar_tema:
+            try:
+                self._guardar_tema(self.tema)
+            except Exception:
+                pass
+
     def _actualizar_cartel_conexion(self, conectado: bool):
         if not self.winfo_exists():
             return
         if conectado:
-            self.lbl_conexion.config(text="🟢 Conectado con el local en vivo",
-                                      bg="#27ae60", fg="white")
+            self.lbl_conexion.config(text=self.TEXTO_CONECTADO)
+            pintar(self._punto_conexion, fg="estado_ok")
+            self._franja_sin_conexion.pack_forget()
         else:
-            self.lbl_conexion.config(
-                text="🔴 Sin conexión con el local — lo que ves puede estar desactualizado",
-                bg="#c0392b", fg="white")
+            self.lbl_conexion.config(text=self.TEXTO_SIN_CONEXION)
+            pintar(self._punto_conexion, fg="estado_peligro")
+            if not self._franja_sin_conexion.winfo_ismapped():
+                self._franja_sin_conexion.pack(fill="x", after=self.encabezado)
 
     def _iniciar_monitor_alertas(self):
         # El bot es "best effort": si falla al iniciar (falta una librería,
@@ -310,29 +372,39 @@ class AppDueno(tk.Tk):
             self.tree_metodos_pago.insert("", "end", values=(m["metodo_pago"], m["cantidad"],
                                                                f"${m['total']:.2f}"), tags=(tag_fila(i),))
 
-        top_productos = resumen["top_productos"]
+        self._top_productos = resumen["top_productos"]
+        self._dibujar_grafico()
 
+    def _dibujar_grafico(self):
+        """El gráfico del Dashboard con lo último que se trajo, en los
+        colores de ahora (cambiar de modo lo redibuja sin volver a pedir
+        nada al local)."""
+        if not hasattr(self, "chart_frame") or not self.chart_frame.winfo_exists():
+            return
+        top_productos = getattr(self, "_top_productos", [])
         for w in self.chart_frame.winfo_children():
             w.destroy()
+        self._figura = None
         try:
             import matplotlib
             matplotlib.use("TkAgg")
             from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
             from matplotlib.figure import Figure
-            from apps.theme import COLORS
 
-            fig = Figure(figsize=(9, 5), dpi=100, facecolor=COLORS["surface"])
-            ax = fig.add_subplot(111, facecolor=COLORS["surface"])
+            colores = paleta_de(self)
+            fig = Figure(figsize=(9, 5), dpi=100, facecolor=colores["surface"])
+            ax = fig.add_subplot(111, facecolor=colores["surface"])
             nombres = [r["producto_nombre"][:18] for r in top_productos] or ["(sin ventas aún)"]
             cantidades = [r["cant"] for r in top_productos] or [0]
-            ax.barh(nombres, cantidades, color=COLORS["accent"])
-            ax.set_title("Productos más vendidos (histórico)", color=COLORS["text"])
-            ax.tick_params(colors=COLORS["text"])
+            ax.barh(nombres, cantidades, color=colores["accent"])
+            ax.set_title("Productos más vendidos (histórico)", color=colores["text"])
+            ax.tick_params(colors=colores["text"])
             for spine in ax.spines.values():
-                spine.set_color(COLORS["border"])
+                spine.set_color(colores["border"])
             ax.invert_yaxis()
             fig.tight_layout()
             FigureCanvasTkAgg(fig, master=self.chart_frame).get_tk_widget().pack(fill="both", expand=True)
+            self._figura = fig
         except ImportError:
             ttk.Label(self.chart_frame, text="(instalá matplotlib para ver gráficos: pip install matplotlib)",
                       style="Muted.TLabel").pack(pady=20)
@@ -1627,7 +1699,7 @@ class AppDueno(tk.Tk):
             self.tree_costos.heading(col, text=titulo)
             self.tree_costos.column(col, width=ancho, anchor=lado)
         estriar_treeview(self.tree_costos)
-        self.tree_costos.tag_configure("perdida", foreground=COLORS.get("danger", "#C0392B"))
+        pintar_etiqueta(self.tree_costos, "perdida", foreground="danger")
         self.tree_costos.pack(fill="both", expand=True)
         agregar_scroll_vertical(self.tree_costos)
         self.tree_costos.bind("<<TreeviewSelect>>", self._elegir_costo_filtro, add="+")
@@ -1887,8 +1959,8 @@ class AppDueno(tk.Tk):
     def _armar_pdf(self, frame):
         ttk.Button(frame, text="Subir factura PDF...", style="Accent.TButton",
                    command=self._subir_pdf).pack(pady=(0, 10), anchor="w")
-        self.pdf_log = tk.Text(frame, height=25, bg="#FFFFFF", relief="flat",
-                                highlightthickness=1, highlightbackground="#E3E6ED", padx=8, pady=8)
+        self.pdf_log = tk.Text(frame, height=25, relief="flat", highlightthickness=1, padx=8, pady=8)
+        pintar(self.pdf_log, bg="surface", fg="text", insertbackground="text", highlightbackground="border")
         self.pdf_log.pack(fill="both", expand=True)
 
     def _subir_pdf(self):
@@ -1999,9 +2071,10 @@ class AppDueno(tk.Tk):
         for fila, p in enumerate(pendientes, start=1):
             ttk.Label(filas, text=p["nombre_factura"][:42]).grid(row=fila, column=0, sticky="w", padx=6, pady=3)
             ttk.Label(filas, text=str(p["cantidad"])).grid(row=fila, column=1, sticky="w", padx=6)
-            color = {"SEGURA": "#27ae60", "POSIBLE": "#d68910"}.get(p["confianza"], "#c0392b")
-            tk.Label(filas, text=p["confianza"], fg=color, font=("Segoe UI", 9, "bold")).grid(
-                row=fila, column=2, sticky="w", padx=6)
+            color = {"SEGURA": "estado_ok", "POSIBLE": "estado_aviso"}.get(p["confianza"], "estado_peligro")
+            certeza = tk.Label(filas, text=p["confianza"], font=("Segoe UI", 9, "bold"))
+            pintar(certeza, fg=color)
+            certeza.grid(row=fila, column=2, sticky="w", padx=6)
 
             opciones = [SIN_CARGAR] + [f"{c['nombre']}  ·  {c['codigo']}" for c in p["candidatos"]]
             var = tk.StringVar()
@@ -2073,8 +2146,8 @@ class AppDueno(tk.Tk):
                    command=self._subir_excel).pack(side="left")
         ttk.Button(botones, text="Exportar lista de precios (Excel)",
                    command=self._exportar_precios).pack(side="left", padx=8)
-        self.excel_log = tk.Text(frame, height=25, bg="#FFFFFF", relief="flat",
-                                  highlightthickness=1, highlightbackground="#E3E6ED", padx=8, pady=8)
+        self.excel_log = tk.Text(frame, height=25, relief="flat", highlightthickness=1, padx=8, pady=8)
+        pintar(self.excel_log, bg="surface", fg="text", insertbackground="text", highlightbackground="border")
         self.excel_log.pack(fill="both", expand=True)
 
     # ------------------------------------------------------------------ #
@@ -2680,10 +2753,14 @@ class AppDueno(tk.Tk):
             self.tree_ofertas.column(col, width=w)
         estriar_treeview(self.tree_ofertas)
         self.tree_ofertas.pack(fill="both", expand=True, pady=(0, 8))
-        agregar_scroll_vertical(self.tree_ofertas)
+        barra = agregar_scroll_vertical(self.tree_ofertas)
 
+        # Abajo de la lista y no a su derecha: la lista va empaquetada a la
+        # izquierda (por la barra), y lo que se empaqueta después le queda al
+        # costado, cortado.
         ttk.Button(listado, text="Cancelar oferta seleccionada", style="Danger.TButton",
-                   command=self._cancelar_oferta_seleccionada).pack(anchor="w")
+                   command=self._cancelar_oferta_seleccionada
+                   ).pack(side="bottom", anchor="w", **({"before": barra} if barra else {}))
 
         self._refrescar_ofertas()
 
@@ -2918,8 +2995,8 @@ class AppDueno(tk.Tk):
         top.pack(fill="x")
         ttk.Label(top, text="Vencimientos", style="Header.TLabel").pack(side="left")
         ttk.Button(top, text="Actualizar", command=self._refrescar_vencimientos).pack(side="right")
-        self.lbl_venc_resumen = tk.Label(frame, text="", font=("Segoe UI", 12, "bold"), anchor="w",
-                                         bg=COLORS["bg"], fg=COLORS["text"])
+        self.lbl_venc_resumen = tk.Label(frame, text="", font=("Segoe UI", 12, "bold"), anchor="w")
+        pintar(self.lbl_venc_resumen, bg="bg", fg="text")
         self.lbl_venc_resumen.pack(fill="x")
         self.lbl_venc_aviso = ttk.Label(
             frame, text="Las fechas las anota el empleado desde su celular cuando llega la mercadería (también "
@@ -2977,12 +3054,14 @@ class AppDueno(tk.Tk):
             self.tree_vencimientos.column(col, width=w)
         estriar_treeview(self.tree_vencimientos)
         # Después de las rayas: así el color del estado les gana.
-        self.tree_vencimientos.tag_configure("vencido", background="#FDE2E2", foreground=COLORS["danger_dark"])
-        self.tree_vencimientos.tag_configure("por_vencer", background="#FEF3C7")
+        pintar_etiqueta(self.tree_vencimientos, "vencido", background="vencido_bg", foreground="danger_dark")
+        pintar_etiqueta(self.tree_vencimientos, "por_vencer", background="por_vencer_bg")
         self.tree_vencimientos.pack(fill="both", expand=True, pady=(6, 6))
-        agregar_scroll_vertical(self.tree_vencimientos)
+        barra = agregar_scroll_vertical(self.tree_vencimientos)
+        # Abajo de la lista, no cortado a su derecha (ver Ofertas).
         ttk.Button(frame, text="Dar por resuelto (se vendió, se tiró o se anotó mal)",
-                   command=self._resolver_vencimiento).pack(anchor="w")
+                   command=self._resolver_vencimiento
+                   ).pack(side="bottom", anchor="w", **({"before": barra} if barra else {}))
         self._refrescar_vencimientos()
 
     def _refrescar_vencimientos(self):
@@ -2999,7 +3078,8 @@ class AppDueno(tk.Tk):
             if "no permitida" in texto or "no such table" in texto or "has no attribute" in texto:
                 texto = ("La PC del local todavía no tiene lo de los vencimientos: hay que correr el "
                          "Actualizador ahí.")
-            self.lbl_venc_resumen.config(text=texto, fg=COLORS["muted"])
+            self.lbl_venc_resumen.config(text=texto)
+            pintar(self.lbl_venc_resumen, fg="muted")
             return
         try:
             depositos = self.backend.depositos.listar_depositos()
@@ -3020,13 +3100,13 @@ class AppDueno(tk.Tk):
         if resumen["por_vencer"]:
             partes.append(f"{resumen['por_vencer']} por vencer en los próximos {resumen['dias_aviso']} días")
         if partes:
-            self.lbl_venc_resumen.config(text=" · ".join(partes),
-                                         fg=COLORS["danger"] if resumen["vencidos"] else COLORS["warning"])
+            self.lbl_venc_resumen.config(text=" · ".join(partes))
+            pintar(self.lbl_venc_resumen, fg="danger" if resumen["vencidos"] else "warning")
         else:
             self.lbl_venc_resumen.config(
                 text=f"Nada vence en los próximos {resumen['dias_aviso']} días"
-                     + (f" ({resumen['pendientes']} fechas anotadas más adelante)" if resumen["pendientes"] else ""),
-                fg=COLORS["success"])
+                     + (f" ({resumen['pendientes']} fechas anotadas más adelante)" if resumen["pendientes"] else ""))
+            pintar(self.lbl_venc_resumen, fg="success")
         # El número también en la pestaña: se ve sin entrar, y no es un cartel.
         self.nb.tab(self.tab_vencimientos, text=f"Vencimientos ({hay})" if hay else "Vencimientos")
 

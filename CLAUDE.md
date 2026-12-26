@@ -1766,16 +1766,59 @@ defecto de GitHub, no de `main`; ver "Cómo trabajar en este repo"): ese trabajo
   ganancia. Lo demás (ver costos, editar uno, escanear, negrita) anda con el `StockService` del 13/12.
 - **No tocado:** la app del celular de Leo (no está instalada todavía) ni la del depósito.
 
+### EL DUEÑO REMOTO EN MODO OSCURO (26/12/2026)
+
+Matías pidió, antes de desplegar lo del 24/12: "cambiarle la estética al Dueño Remoto, más agradable a
+la vista, similar pero no igual a la versión de celular, con el modo oscuro por defecto". Quedó el
+**tema Otter** (`apps/theme.py`: `OTTER_OSCURO`, `OTTER_CLARO`), con los colores de la app del
+celular (el caramelo, la crema y el carbón del logo, `apps/movil_comun/lib/tema.dart`) pasados a
+escritorio. Lo cuida `tests/test_dueno_remoto_tema.py`.
+
+- **Solo el Dueño Remoto.** `AppDueno(tema=...)`: sin tema es el de siempre, así que el Panel del
+  local, el del pendrive, la Caja y las herramientas no cambian (la prueba lo controla).
+  `aplicar_tema(root)` sin paleta es exactamente lo de antes; con una ventanita (`aplicar_tema(top)`)
+  usa la paleta de la ventana principal, porque el estilo de ttk es uno para todas.
+- **Oscuro de entrada**, también la pantalla de conexión. Arriba a la derecha, **"Modo claro" /
+  "Modo oscuro"** cambia con la ventana abierta y queda guardado en `[apariencia] tema` del
+  `config.ini` del Dueño Remoto. **Se guarda con `config.actualizar_config_estricto`**: si el archivo
+  no se puede leer entero (mal formado, o el antivirus lo tiene un instante) no escribe nada. Con la
+  escritura común, un `config.ini` que justo no se pudo abrir se reemplazaba por los valores por
+  defecto y se perdían la dirección y el token (regla 4). Si no se puede guardar, el modo cambia igual.
+- **Encabezado nuevo:** el logo (`apps/assets/logo_otter_36.png`), "Otter · Panel del dueño", la
+  conexión como un punto con su texto, y el botón del modo. **La franja roja de "sin conexión"
+  aparece solo cuando se corta** (antes era una franja entera siempre, gris, verde o roja).
+- **Cómo se cambia de modo en vivo:** lo de ttk lo cambia el estilo; lo de tk se pinta con
+  `pintar(widget, bg="bg", fg="danger")` / `pintar_etiqueta(tree, "vencido", ...)`, que recuerdan la
+  CLAVE de la paleta y `cambiar_paleta()` repinta con la otra. **Un color nuevo en el Panel va con
+  `pintar()` y una clave de la paleta, nunca un `#hex` suelto**: la prueba recorre cada widget después
+  de cambiar de modo y falla si queda un color del modo anterior. Las claves nuevas van en las dos
+  paletas Otter y en `COLORS` (con el valor de siempre).
+- **La letra de los títulos ahora se ve como título** en el tema Otter: `option_add("*Font")` del
+  tema de siempre también le pone la letra a cada `ttk.Label` y pisa la de su estilo (en el Panel del
+  local, `Header.TLabel` no sale ni más grande ni en negrita, y así sigue). En el Otter la letra va
+  por tipo de widget.
+- **El contraste se mide** (WCAG, 4,5 a 1) sobre los colores que de verdad tienen los estilos y los
+  widgets, en los dos modos. Dos colores del claro se oscurecieron por eso.
+- De paso, en los dos temas: "Cancelar oferta seleccionada" y "Dar por resuelto" salían a la DERECHA
+  de su lista, cortados (la lista va empaquetada a la izquierda por la barra de `agregar_scroll_vertical`
+  y lo que se empaqueta después le queda al costado). Ahora van abajo.
+- **No depende del local**: es dibujo, y alcanza con el Dueño Remoto nuevo en la laptop. Los cuadros
+  de mensaje y de elegir archivo son los de Windows y siguen claros. **Sin ver en Windows real**
+  (capturas en Linux con Selawik, ver "Cómo probar").
+
 ## Lo que falta hacer
 
 **Pendiente:**
-- [ ] **Desplegar lo de Leo del 24/12 (costos en el alta y en Filtros, negrita, escanear al filtro).**
+- [ ] **Desplegar lo de Leo del 24/12 (costos en el alta y en Filtros, negrita, escanear al filtro) y
+      el modo oscuro del Dueño Remoto (26/12).** Van en el mismo build: el modo oscuro solo cambia el
+      Dueño Remoto (y `pos_core/config.py`), así que en el local no hace nada.
       Build completo de `main`: primero la PC del local por SSH (`scripts/actualizar_por_ssh.sh`,
       cambian `StockService` y el Panel), después el Dueño Remoto de la laptop (por pendrive: no hay
       camino por SSH para la laptop). Ojo: con esto en `main`, `pasar_build_al_pendrive.sh` deja de
       aceptar el `e4b9a35` del pendrive de la laptop y pide este build (que es el que conviene que
       lleve). Prueba en la laptop: un alta con costo + ganancia, escanear un código nuevo en Filtros,
-      cambiar un costo en "Costos del filtro" y ver la negrita al elegir.
+      cambiar un costo en "Costos del filtro" y ver la negrita al elegir. Y que abra en oscuro,
+      "Modo claro" cambie todo, y al cerrar y abrir siga en claro (y conecte: el token sigue ahí).
 - [ ] **Leo no puede entrar con el Dueño Remoto aunque tiene internet (22/12/2026).** Está
       `OtterConexion.exe` (ver su sección). **En `main` desde el 22/12 (`e4b9a35`, CI en verde,
       build completo incluido).** Falta: que Matías suba el tag

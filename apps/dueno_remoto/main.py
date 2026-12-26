@@ -30,7 +30,24 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from pos_core import arranque, config
 from pos_core.dueno_backend import RemoteBackend
-from apps.theme import aplicar_tema, habilitar_copiar_pegar_global
+from apps.theme import aplicar_tema, habilitar_copiar_pegar_global, PALETAS_OTTER, TEMA_POR_DEFECTO
+
+
+def tema_guardado() -> str:
+    """El modo (oscuro o claro) que eligió el dueño la última vez. Oscuro si
+    nunca eligió, o si config.ini no se puede leer: la ventana abre igual."""
+    try:
+        valor = config.cargar_config().get("apariencia", "tema", fallback="").strip().lower()
+    except Exception:
+        return TEMA_POR_DEFECTO
+    return valor if valor in PALETAS_OTTER else TEMA_POR_DEFECTO
+
+
+def guardar_tema(tema: str) -> None:
+    """Guarda el modo elegido en el config.ini del Dueño Remoto, el mismo
+    donde está la conexión: si no se puede leer entero, no escribe nada
+    (ver config.actualizar_config_estricto)."""
+    config.actualizar_config_estricto({"apariencia": {"tema": tema}})
 
 
 class PantallaConexion(tk.Tk):
@@ -40,7 +57,7 @@ class PantallaConexion(tk.Tk):
 
     def __init__(self):
         super().__init__()
-        aplicar_tema(self)
+        aplicar_tema(self, PALETAS_OTTER[tema_guardado()])
         self.title("Otter Dueño Remoto - Conexión")
         self.geometry("520x320")
         self.resizable(False, False)
@@ -133,7 +150,7 @@ NOMBRE_APP = "Otter Dueño Remoto"
 
 def _armar_panel(backend):
     from apps.master_dueno.main import AppDueno
-    return AppDueno(backend=backend)
+    return AppDueno(backend=backend, tema=tema_guardado(), guardar_tema=guardar_tema)
 
 
 def main():

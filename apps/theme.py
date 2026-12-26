@@ -7,6 +7,7 @@ primera línea del __init__ de la ventana principal.
 """
 
 import os
+import sys
 import unicodedata
 import tkinter as tk
 import tkinter.font as tkfont
@@ -31,7 +32,107 @@ COLORS = {
     "danger_dark": "#B91C1C",
     "warning": "#D97706",
     "stripe": "#F1F2F7",
+    # Colores que el Panel del Dueño tenía escritos a mano. Viven acá para
+    # que el tema Otter (el del Dueño Remoto, abajo) los pueda cambiar; en
+    # este tema son los de siempre, así el Panel del local se ve igual.
+    "on_accent": "#FFFFFF",
+    "estado_ok": "#27ae60",
+    "estado_aviso": "#d68910",
+    "estado_peligro": "#c0392b",
+    "estado_neutro": "#7f8c8d",
+    "alerta_bg": "#c0392b",
+    "alerta_text": "#FFFFFF",
+    "header_bg": "#FFFFFF",
+    "vencido_bg": "#FDE2E2",
+    "por_vencer_bg": "#FEF3C7",
 }
+
+# ---------------------------------------------------------------------- #
+# Tema "Otter" del Dueño Remoto (pedido de Matías, 26/12/2026): "una estética
+# más agradable a la vista, similar pero no igual a la versión de celular, con
+# el modo oscuro por defecto". Los colores son los de la app del celular
+# (apps/movil_comun/lib/tema.dart: el caramelo, la crema y el carbón del logo),
+# pasados a escritorio: sin bordes redondeados (ttk no los tiene) y con la
+# letra y los espacios de siempre, para que todo siga entrando en 1366x768.
+#
+# Solo lo usa el Dueño Remoto (apps/dueno_remoto). La Caja, el Panel del local,
+# el del pendrive y las herramientas siguen con COLORS: aplicar_tema(root) sin
+# paleta es exactamente lo de antes.
+#
+# Cada clave de una paleta Otter está en la otra (el cambio de modo en vivo
+# repinta por CLAVE, ver pintar()). Lo cuida tests/test_dueno_remoto_tema.py,
+# que además mide el contraste de cada texto sobre su fondo.
+# ---------------------------------------------------------------------- #
+OTTER_OSCURO = {
+    "bg": "#17181A",            # carbón del traje
+    "header_bg": "#1F2023",
+    "surface": "#212226",
+    "stripe": "#1B1C1F",
+    "elevated": "#2B2C31",
+    "hover": "#34363C",
+    "field": "#26272C",
+    "border": "#3A3B41",
+    "text": "#ECE6DC",
+    "muted": "#A9A296",
+    "accent": "#D9A86C",        # caramelo claro
+    "accent_dark": "#E6BD88",   # al pasar el mouse: en oscuro se aclara
+    "accent_light": "#4A3826",  # fondo de lo elegido
+    "on_accent": "#2B1A0C",
+    "selected_text": "#FBEBD5",
+    "success": "#8BC48A",
+    "success_light": "#22362A",
+    "danger": "#EE8A84",
+    "danger_dark": "#F4A9A4",
+    "danger_btn": "#A8433A",
+    "danger_btn_hover": "#BC5348",
+    "on_danger": "#FFFFFF",
+    "warning": "#E3B65C",
+    "estado_ok": "#8BC48A",
+    "estado_aviso": "#E3B65C",
+    "estado_peligro": "#EE8A84",
+    "estado_neutro": "#A9A296",
+    "alerta_bg": "#7C2B25",
+    "alerta_text": "#FFE6E1",
+    "vencido_bg": "#3E2325",
+    "por_vencer_bg": "#3A3120",
+}
+
+OTTER_CLARO = {
+    "bg": "#FAF6EF",            # crema clara
+    "header_bg": "#F6EEE2",
+    "surface": "#FFFFFF",
+    "stripe": "#FBF7F1",
+    "elevated": "#F3E9DA",
+    "hover": "#EADCC6",
+    "field": "#FFFDF9",
+    "border": "#E2D4BF",
+    "text": "#2A211A",
+    "muted": "#6E604F",
+    "accent": "#8F6234",        # caramelo (un poco más oscuro que el del celular: letra blanca encima)
+    "accent_dark": "#774F27",
+    "accent_light": "#F2E2C9",
+    "on_accent": "#FFFFFF",
+    "selected_text": "#3D2A17",
+    "success": "#2F7D3A",
+    "success_light": "#E3F1E1",
+    "danger": "#B3362A",
+    "danger_dark": "#962B21",
+    "danger_btn": "#B3362A",
+    "danger_btn_hover": "#962B21",
+    "on_danger": "#FFFFFF",
+    "warning": "#9A6408",
+    "estado_ok": "#2A7034",
+    "estado_aviso": "#9A6408",
+    "estado_peligro": "#B3362A",
+    "estado_neutro": "#6E604F",
+    "alerta_bg": "#B3362A",
+    "alerta_text": "#FFFFFF",
+    "vencido_bg": "#FBE3E0",
+    "por_vencer_bg": "#FBF0D5",
+}
+
+PALETAS_OTTER = {"oscuro": OTTER_OSCURO, "claro": OTTER_CLARO}
+TEMA_POR_DEFECTO = "oscuro"
 
 FONT_FAMILY = "Segoe UI"
 
@@ -51,7 +152,156 @@ def set_icon(root: tk.Misc) -> None:
         pass
 
 
-def aplicar_tema(root: tk.Misc) -> ttk.Style:
+def ruta_recurso(relativa: str) -> str:
+    """Un archivo de apps/assets: el empaquetado en el .exe y, si no está
+    (corriendo desde el código), el del repo."""
+    try:
+        from pos_core.paths import get_resource_path
+        ruta = get_resource_path(relativa)
+        if os.path.isfile(ruta):
+            return ruta
+    except Exception:
+        pass
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), relativa)
+
+
+def paleta_de(widget: tk.Misc) -> dict:
+    """Los colores de la ventana de `widget`: la paleta Otter si se eligió
+    (Dueño Remoto), si no COLORS, los de siempre."""
+    try:
+        return getattr(widget._root(), "_paleta", None) or COLORS
+    except Exception:
+        return COLORS
+
+
+def es_tema_otter(widget: tk.Misc) -> bool:
+    return paleta_de(widget) is not COLORS
+
+
+def pintar(widget: tk.Misc, **roles) -> None:
+    """Colores de la paleta para un widget de tk (los de ttk los pone el
+    estilo), recordando qué CLAVE usó cada opción: pintar(lbl, bg="bg",
+    fg="danger"). Así, al pasar de modo oscuro a claro, cambiar_paleta()
+    sabe con qué volver a pintarlo. Llamarla de nuevo cambia solo las
+    opciones que se le pasan (un aviso que pasa de rojo a verde)."""
+    guardados = dict(getattr(widget, "_roles_color", {}))
+    guardados.update(roles)
+    widget._roles_color = guardados
+    p = paleta_de(widget)
+    widget.configure(**{opcion: p[clave] for opcion, clave in roles.items()})
+
+
+def pintar_etiqueta(widget: tk.Misc, etiqueta: str, **roles) -> None:
+    """Lo mismo que pintar() para una etiqueta de un Treeview o de un Text
+    (las filas estriadas, un vencido en rojo)."""
+    tabla = {k: dict(v) for k, v in getattr(widget, "_roles_etiquetas", {}).items()}
+    tabla.setdefault(etiqueta, {}).update(roles)
+    widget._roles_etiquetas = tabla
+    p = paleta_de(widget)
+    widget.tag_configure(etiqueta, **{opcion: p[clave] for opcion, clave in roles.items()})
+
+
+# Lo que se repinta de un widget de tk que nadie pintó con pintar() (los que
+# arma Tk o una librería: el desplegable de un Combobox, el lienzo del
+# gráfico). Con pintar() manda lo de pintar(), que va después.
+_POR_CLASE = {
+    "Tk": {"background": "bg"},
+    "Toplevel": {"background": "bg"},
+    "Frame": {"background": "bg"},
+    "Canvas": {"background": "bg"},
+    "Label": {"background": "bg"},
+    "Listbox": {"background": "field", "foreground": "text",
+                "selectbackground": "accent_light", "selectforeground": "selected_text"},
+    "Text": {"background": "surface", "foreground": "text", "insertbackground": "text"},
+    "Entry": {"background": "field", "foreground": "text", "insertbackground": "text"},
+    "Menu": {"background": "surface", "foreground": "text",
+             "activebackground": "accent_light", "activeforeground": "selected_text"},
+}
+
+
+def _repintar(widget: tk.Misc, p: dict) -> None:
+    if not isinstance(widget, ttk.Widget):
+        por_clase = _POR_CLASE.get(widget.winfo_class())
+        if por_clase:
+            try:
+                widget.configure(**{op: p[clave] for op, clave in por_clase.items()})
+            except tk.TclError:
+                pass
+    roles = getattr(widget, "_roles_color", None)
+    if roles:
+        widget.configure(**{op: p[clave] for op, clave in roles.items()})
+    for etiqueta, r in getattr(widget, "_roles_etiquetas", {}).items():
+        widget.tag_configure(etiqueta, **{op: p[clave] for op, clave in r.items()})
+    if isinstance(widget, ttk.Combobox):
+        # El desplegable es un tk.Listbox que arma Tk: el estilo no lo alcanza.
+        try:
+            lista = widget.tk.eval(f"ttk::combobox::PopdownWindow {widget}") + ".f.l"
+            for op, clave in _POR_CLASE["Listbox"].items():
+                widget.tk.call(lista, "configure", f"-{op}", p[clave])
+        except tk.TclError:
+            pass
+    for hijo in widget.winfo_children():
+        _repintar(hijo, p)
+
+
+def cambiar_paleta(root: tk.Misc, paleta: dict) -> None:
+    """Pasa una ventana abierta a otra paleta (modo oscuro <-> claro), sin
+    cerrarla: lo de ttk lo cambia el estilo; lo de tk, _repintar()."""
+    raiz = root._root()
+    aplicar_tema(raiz, paleta)
+    _repintar(raiz, paleta)
+    for ventana in [raiz] + [w for w in raiz.winfo_children() if isinstance(w, tk.Toplevel)]:
+        _barra_de_titulo(ventana, paleta is OTTER_OSCURO, ya_visible=True)
+
+
+def _barra_de_titulo(ventana: tk.Misc, oscura: bool, ya_visible: bool = False) -> None:
+    """En Windows 10 y 11, la barra de título (la de cerrar y minimizar) del
+    color del modo: si no, queda una barra blanca arriba de la ventana
+    oscura. En otro sistema, o si Windows no lo deja, no hace nada: es solo
+    dibujo y nunca puede impedir que la ventana abra."""
+    if sys.platform != "win32":
+        return
+
+    def _poner():
+        try:
+            import ctypes
+            hwnd = int(ventana.wm_frame(), 16)
+            valor = ctypes.c_int(1 if oscura else 0)
+            # 20 es el número del atributo en Windows 11 y en el 10 desde
+            # 2020; 19, en los Windows 10 anteriores.
+            for atributo in (20, 19):
+                if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                        hwnd, atributo, ctypes.byref(valor), ctypes.sizeof(valor)) == 0:
+                    break
+            if ya_visible:
+                # Windows no la repinta hasta que algo cambia en la ventana.
+                ventana.wm_attributes("-alpha", 0.99)
+                ventana.wm_attributes("-alpha", 1.0)
+        except Exception:
+            pass
+
+    if ya_visible:
+        _poner()
+    else:
+        # Recién creada, Windows todavía no le armó el marco: después de que
+        # se muestre.
+        try:
+            ventana.after(80, _poner)
+        except Exception:
+            pass
+
+
+def aplicar_tema(root: tk.Misc, paleta: dict = None) -> ttk.Style:
+    """El tema de la ventana. Sin `paleta`, la que ya tenga la ventana
+    principal (así una ventanita del Dueño Remoto no lo devuelve al tema de
+    siempre: el estilo de ttk es uno solo para todas las ventanas)."""
+    raiz = root._root()
+    if paleta is None:
+        paleta = getattr(raiz, "_paleta", None) or COLORS
+    raiz._paleta = paleta
+    if paleta is not COLORS:
+        return _aplicar_tema_otter(root, paleta)
+
     root.configure(background=COLORS["bg"])
     set_icon(root)
     style = ttk.Style(root)
@@ -118,10 +368,176 @@ def aplicar_tema(root: tk.Misc) -> ttk.Style:
     return style
 
 
+def _aplicar_tema_otter(root: tk.Misc, p: dict) -> ttk.Style:
+    """El tema del Dueño Remoto (ver OTTER_OSCURO). Los tamaños de letra y
+    los espacios son los del tema de siempre: lo que entraba en la pantalla
+    de la laptop sigue entrando."""
+    root.configure(background=p["bg"])
+    set_icon(root)
+    if isinstance(root, (tk.Tk, tk.Toplevel)):
+        _barra_de_titulo(root, p is OTTER_OSCURO)
+    style = ttk.Style(root)
+    try:
+        style.theme_use("clam")  # base que sí respeta colores custom en Windows
+    except tk.TclError:
+        pass
+
+    base_font = (FONT_FAMILY, 10)
+    # La letra por tipo de widget, y no con "*Font" como el tema de siempre:
+    # "*Font" también le pone la letra a cada ttk.Label, que así ignora la de
+    # su estilo (en el tema de siempre los Header.TLabel no salen ni más
+    # grandes ni en negrita). Acá los títulos se ven como títulos.
+    for clase in ("Label", "Text", "Listbox", "Entry", "Button", "Menu", "Checkbutton",
+                  "Radiobutton", "TEntry", "TCombobox", "TSpinbox", "TCombobox*Listbox"):
+        root.option_add(f"*{clase}.Font", base_font)
+    # Los widgets de tk que se creen de acá en adelante (el desplegable de un
+    # Combobox, una lista, un cartelito) nacen con los colores de la paleta.
+    for patron, clave in (("*TCombobox*Listbox.background", "field"),
+                          ("*TCombobox*Listbox.foreground", "text"),
+                          ("*TCombobox*Listbox.selectBackground", "accent_light"),
+                          ("*TCombobox*Listbox.selectForeground", "selected_text"),
+                          ("*Listbox.background", "field"), ("*Listbox.foreground", "text"),
+                          ("*Listbox.selectBackground", "accent_light"),
+                          ("*Listbox.selectForeground", "selected_text"),
+                          ("*Text.background", "surface"), ("*Text.foreground", "text"),
+                          ("*Text.insertBackground", "text"),
+                          ("*Label.background", "bg"), ("*Label.foreground", "text"),
+                          ("*Canvas.background", "bg"), ("*Toplevel.background", "bg"),
+                          ("*Menu.background", "surface"), ("*Menu.foreground", "text"),
+                          ("*Menu.activeBackground", "accent_light"),
+                          ("*Menu.activeForeground", "selected_text")):
+        root.option_add(patron, p[clave])
+
+    style.configure(".", background=p["bg"], foreground=p["text"], font=base_font,
+                     bordercolor=p["border"], lightcolor=p["bg"], darkcolor=p["bg"],
+                     troughcolor=p["bg"], focuscolor=p["accent"], fieldbackground=p["field"],
+                     selectbackground=p["accent_light"], selectforeground=p["selected_text"],
+                     insertcolor=p["text"], arrowcolor=p["muted"])
+    style.map(".", foreground=[("disabled", p["muted"])])
+
+    style.configure("TFrame", background=p["bg"])
+    style.configure("Card.TFrame", background=p["surface"])
+    style.configure("Encabezado.TFrame", background=p["header_bg"])
+    style.configure("Encabezado.TLabel", background=p["header_bg"], foreground=p["text"])
+    style.configure("Titulo.TLabel", background=p["header_bg"], foreground=p["accent"],
+                     font=(FONT_FAMILY, 15, "bold"))
+    style.configure("Subtitulo.TLabel", background=p["header_bg"], foreground=p["muted"],
+                     font=(FONT_FAMILY, 10))
+
+    style.configure("TLabelframe", background=p["bg"], bordercolor=p["border"],
+                     lightcolor=p["bg"], darkcolor=p["bg"], relief="solid")
+    style.configure("TLabelframe.Label", background=p["bg"], foreground=p["accent"],
+                     font=(FONT_FAMILY, 9, "bold"))
+
+    style.configure("TLabel", background=p["bg"], foreground=p["text"])
+    style.configure("Header.TLabel", background=p["bg"], foreground=p["text"],
+                     font=(FONT_FAMILY, 13, "bold"))
+    style.configure("Muted.TLabel", background=p["bg"], foreground=p["muted"], font=base_font)
+    style.configure("Total.TLabel", background=p["bg"], foreground=p["accent"],
+                     font=(FONT_FAMILY, 22, "bold"))
+    style.configure("Success.TLabel", background=p["bg"], foreground=p["success"],
+                     font=(FONT_FAMILY, 10, "bold"))
+
+    style.configure("TButton", background=p["elevated"], foreground=p["text"],
+                     bordercolor=p["border"], lightcolor=p["elevated"], darkcolor=p["elevated"],
+                     focuscolor=p["accent"], padding=(12, 7))
+    style.map("TButton", background=[("disabled", p["elevated"]), ("pressed", p["border"]),
+                                     ("active", p["hover"])],
+              lightcolor=[("active", p["hover"])], darkcolor=[("active", p["hover"])])
+
+    # Como en el tema de siempre: con foco, el anillo es del color de la
+    # letra y el fondo cambia (en Precios se llega a GUARDAR CAMBIOS con
+    # Enter: hay que VER que está ahí antes del Enter que guarda).
+    style.configure("Accent.TButton", background=p["accent"], foreground=p["on_accent"],
+                     bordercolor=p["accent"], lightcolor=p["accent"], darkcolor=p["accent"],
+                     focuscolor=p["on_accent"], padding=(18, 9), font=(FONT_FAMILY, 10, "bold"))
+    # Apagado (GUARDAR CAMBIOS sin producto cargado) no puede ser caramelo
+    # con letra gris: no se lee. Va como un botón común apagado.
+    style.map("Accent.TButton",
+              background=[("disabled", p["elevated"]), ("active", p["accent_dark"]),
+                          ("focus", p["accent_dark"])],
+              foreground=[("disabled", p["muted"])],
+              bordercolor=[("disabled", p["border"])],
+              lightcolor=[("disabled", p["elevated"]), ("active", p["accent_dark"]),
+                          ("focus", p["accent_dark"])],
+              darkcolor=[("disabled", p["elevated"]), ("active", p["accent_dark"]),
+                         ("focus", p["accent_dark"])])
+
+    style.configure("Danger.TButton", background=p["danger_btn"], foreground=p["on_danger"],
+                     bordercolor=p["danger_btn"], lightcolor=p["danger_btn"],
+                     darkcolor=p["danger_btn"], focuscolor=p["on_danger"], padding=(12, 7))
+    style.map("Danger.TButton",
+              background=[("disabled", p["elevated"]), ("active", p["danger_btn_hover"])],
+              foreground=[("disabled", p["muted"])],
+              bordercolor=[("disabled", p["border"])],
+              lightcolor=[("disabled", p["elevated"]), ("active", p["danger_btn_hover"])],
+              darkcolor=[("disabled", p["elevated"]), ("active", p["danger_btn_hover"])])
+
+    style.configure("Encabezado.TButton", background=p["header_bg"], foreground=p["text"],
+                     bordercolor=p["border"], lightcolor=p["header_bg"], darkcolor=p["header_bg"],
+                     focuscolor=p["accent"], padding=(12, 5))
+    style.map("Encabezado.TButton", background=[("active", p["hover"])],
+              lightcolor=[("active", p["hover"])], darkcolor=[("active", p["hover"])])
+
+    style.configure("TEntry", fieldbackground=p["field"], foreground=p["text"],
+                     bordercolor=p["border"], lightcolor=p["field"], darkcolor=p["field"],
+                     insertcolor=p["text"], padding=6)
+    style.map("TEntry", bordercolor=[("focus", p["accent"])], lightcolor=[("focus", p["accent"])],
+              fieldbackground=[("readonly", p["elevated"]), ("disabled", p["elevated"])],
+              foreground=[("disabled", p["muted"])])
+    for nombre in ("TCombobox", "TSpinbox"):
+        style.configure(nombre, fieldbackground=p["field"], foreground=p["text"],
+                         background=p["elevated"], bordercolor=p["border"], lightcolor=p["field"],
+                         darkcolor=p["field"], arrowcolor=p["text"], insertcolor=p["text"], padding=4)
+        style.map(nombre, bordercolor=[("focus", p["accent"])], lightcolor=[("focus", p["accent"])],
+                  fieldbackground=[("readonly", p["field"]), ("disabled", p["elevated"])],
+                  background=[("active", p["hover"])],
+                  foreground=[("disabled", p["muted"])])
+
+    style.configure("Treeview", background=p["surface"], fieldbackground=p["surface"],
+                     foreground=p["text"], rowheight=27, borderwidth=0, bordercolor=p["border"],
+                     lightcolor=p["surface"], darkcolor=p["surface"])
+    style.configure("Treeview.Heading", background=p["elevated"], foreground=p["text"],
+                     bordercolor=p["border"], lightcolor=p["elevated"], darkcolor=p["elevated"],
+                     font=(FONT_FAMILY, 9, "bold"), relief="flat", padding=(8, 6))
+    style.map("Treeview.Heading", background=[("active", p["hover"])])
+    style.map("Treeview", background=[("selected", p["accent_light"])],
+              foreground=[("selected", p["selected_text"])])
+
+    # La pestaña elegida tiene el fondo del contenido (se ve "pegada" a lo de
+    # abajo) y la letra en caramelo; las otras, más apagadas.
+    style.configure("TNotebook", background=p["bg"], borderwidth=0, bordercolor=p["border"],
+                     lightcolor=p["bg"], darkcolor=p["bg"])
+    style.configure("TNotebook.Tab", background=p["header_bg"], foreground=p["muted"],
+                     bordercolor=p["header_bg"], lightcolor=p["header_bg"],
+                     padding=(14, 8), font=(FONT_FAMILY, 10))
+    style.map("TNotebook.Tab",
+              background=[("selected", p["bg"]), ("active", p["hover"])],
+              foreground=[("selected", p["accent"]), ("active", p["text"])],
+              bordercolor=[("selected", p["border"])],
+              lightcolor=[("selected", p["bg"])])
+
+    for nombre in ("TCheckbutton", "TRadiobutton"):
+        style.configure(nombre, background=p["bg"], foreground=p["text"],
+                         indicatorbackground=p["field"], indicatorforeground=p["accent"],
+                         upperbordercolor=p["border"], lowerbordercolor=p["border"])
+        style.map(nombre, background=[("active", p["bg"])],
+                  indicatorbackground=[("pressed", p["elevated"]), ("selected", p["field"])])
+    style.configure("TSeparator", background=p["border"])
+    for nombre in ("TScrollbar", "Vertical.TScrollbar", "Horizontal.TScrollbar"):
+        style.configure(nombre, background=p["elevated"], troughcolor=p["bg"], bordercolor=p["bg"],
+                         lightcolor=p["elevated"], darkcolor=p["elevated"], arrowcolor=p["muted"],
+                         gripcount=0)
+        style.map(nombre, background=[("active", p["hover"])])
+    style.configure("TProgressbar", background=p["accent"], troughcolor=p["elevated"],
+                     bordercolor=p["border"], lightcolor=p["accent"], darkcolor=p["accent"])
+    return style
+
+
 def estriar_treeview(tree: ttk.Treeview) -> None:
     """Colores alternados por fila (ttk no lo hace solo)."""
-    tree.tag_configure("odd", background=COLORS["stripe"])
-    tree.tag_configure("even", background=COLORS["surface"])
+    pintar_etiqueta(tree, "odd", background="stripe")
+    pintar_etiqueta(tree, "even", background="surface")
 
 
 def tag_fila(indice: int) -> str:
@@ -345,7 +761,8 @@ def avisar_copiado(widget: tk.Misc, texto: str, ms: int = 1200) -> None:
             globo.attributes("-topmost", True)
         except tk.TclError:
             pass   # en algunos entornos no existe; el cartel sirve igual
-        tk.Label(globo, text=texto, bg=COLORS["accent"], fg="white",
+        colores = paleta_de(widget)
+        tk.Label(globo, text=texto, bg=colores["accent"], fg=colores["on_accent"],
                  font=("Segoe UI", 10, "bold"), padx=10, pady=5).pack()
         globo.geometry(f"+{widget.winfo_pointerx() + 14}+{widget.winfo_pointery() + 14}")
 
@@ -707,7 +1124,8 @@ class MarcoDesplazable(ttk.Frame):
 
     def __init__(self, parent, **kwargs):
         super().__init__(parent, **kwargs)
-        self._canvas = tk.Canvas(self, bg=COLORS["bg"], highlightthickness=0)
+        self._canvas = tk.Canvas(self, highlightthickness=0)
+        pintar(self._canvas, bg="bg")
         self._vsb = ttk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
         self._canvas.configure(yscrollcommand=self._on_scroll_set)
 

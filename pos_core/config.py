@@ -325,6 +325,25 @@ def actualizar_config_dict(cambios: dict) -> None:
         guardar_config(cfg)
 
 
+def actualizar_config_estricto(cambios: dict) -> None:
+    """Como actualizar_config_dict, pero si config.ini no se puede leer NO
+    escribe nada: lanza ConfigIlegibleError.
+
+    Para guardar una preferencia (el modo oscuro del Dueño Remoto). Con la
+    lectura de siempre, un config.ini que justo no se pudo abrir (el
+    antivirus mirándolo) se reemplaza por los valores por defecto, y en el
+    Dueño Remoto ahí viven la dirección y el token: un clic en "Modo claro"
+    dejaría a Leo sin conexión, y recuperarlo obliga a tipear el token."""
+    with _candado_config():
+        cfg = cargar_config(estricto=True)
+        for seccion, valores in cambios.items():
+            if seccion not in cfg:
+                cfg[seccion] = {}
+            for clave, valor in valores.items():
+                cfg.set(seccion, clave, "" if valor is None else str(valor))
+        guardar_config(cfg)
+
+
 def token_remoto() -> str:
     """Token de autenticación de la API remota. Se autogenera una sola
     vez (32 bytes al azar) y queda guardado en config.ini; el mismo token
