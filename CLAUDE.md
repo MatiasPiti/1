@@ -1811,7 +1811,8 @@ escritorio. Lo cuida `tests/test_dueno_remoto_tema.py`.
 **Pendiente:**
 - [ ] **Desplegar lo de Leo del 24/12 (costos en el alta y en Filtros, negrita, escanear al filtro) y
       el modo oscuro del Dueño Remoto (26/12).** Van en el mismo build: el modo oscuro solo cambia el
-      Dueño Remoto (y `pos_core/config.py`), así que en el local no hace nada.
+      Dueño Remoto (y `pos_core/config.py`), así que en el local no hace nada. **Todo en `main` desde el
+      26/12 (`738adde`, CI en verde; el build `otter-windows-738adde` vence el 9/1).**
       Build completo de `main`: primero la PC del local por SSH (`scripts/actualizar_por_ssh.sh`,
       cambian `StockService` y el Panel), después el Dueño Remoto de la laptop (por pendrive: no hay
       camino por SSH para la laptop). Ojo: con esto en `main`, `pasar_build_al_pendrive.sh` deja de
