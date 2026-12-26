@@ -88,7 +88,7 @@ corrió contra la base real y está descartado.
 
 | Dónde | Qué tiene hoy |
 |---|---|
-| PC del local | **El build de GitHub `3025818` (vencimientos + actualizar por SSH), desde el 13/12, instalado por SSH desde la laptop** (revisión final toda en SI, la Caja en orden). Antes, el `3a93e40` desde el 5/12 |
+| PC del local | **El build `738adde` (lo de Leo del 24/12 + modo oscuro), desde el 26/12, con el pendrive y el Actualizador en persona** (Matías: "ya hicimos la caja"; la revisión final no se reportó). Antes, el `3025818` desde el 13/12 (por SSH) y el `3a93e40` desde el 5/12 |
 | Laptop de Leo | `DuenoRemoto` del 28/11 (**confirmado el 22/12: el 13/12 no se actualizó**). Va directo el build `e4b9a35` por pendrive: desde `3025818` solo cambió cómo se conecta el Dueño Remoto (sin proxy), nada del local |
 | Pendrives `USB_Caja` y `USB_Dueno` | anteriores a la auditoría del 13/11 |
 
