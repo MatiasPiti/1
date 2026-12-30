@@ -10,7 +10,7 @@ import '../formato.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
 import 'ajuste.dart';
-import 'precios.dart' show HojaPrecios;
+import 'precios.dart' show abrirPrecios;
 
 /// Lo máximo que entra en un filtro: lo mismo que acepta un ajuste masivo.
 const maximoProductosFiltro = 5000;
@@ -537,23 +537,11 @@ class _PantallaFiltroState extends State<PantallaFiltro> {
     }
   }
 
-  Future<void> _editarPrecio(Producto p) async {
-    final cambio = await showModalBottomSheet<CambioPrecios>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => HojaPrecios(
-          codigo: p.codigo,
-          nombre: p.nombre,
-          alActualizar: (precios) {
-            if (!mounted) return;
-            final i = _productos.indexWhere((x) => x.codigo == precios.codigo);
-            if (i >= 0) setState(() => _productos[i] = _productos[i].conPrecios(precios));
-          }),
-    );
-    if (cambio == null || !mounted) return;
-    mostrarMensaje(context,
-        '${cambio.despues.nombre}: ${moneda(cambio.antes.precioVenta)} → ${moneda(cambio.despues.precioVenta)}');
-  }
+  Future<void> _editarPrecio(Producto p) => abrirPrecios(context, p, alActualizar: (precios) {
+        if (!mounted) return;
+        final i = _productos.indexWhere((x) => x.codigo == precios.codigo);
+        if (i >= 0) setState(() => _productos[i] = _productos[i].conPrecios(precios));
+      });
 
   @override
   Widget build(BuildContext context) {

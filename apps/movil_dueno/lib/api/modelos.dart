@@ -100,11 +100,14 @@ class Oferta {
   bool get esPrecioFijo => tipoDescuento == 'PRECIO_FIJO';
 
   /// "09/10": hasta qué día dura, para los carteles.
-  String get hasta {
-    final f = DateTime.tryParse(fechaFin);
-    if (f == null) return fechaFin;
-    return '${f.day.toString().padLeft(2, '0')}/${f.month.toString().padLeft(2, '0')}';
-  }
+  String get hasta => diaMes(fechaFin);
+}
+
+/// "2026-10-09" -> "09/10".
+String diaMes(String fecha) {
+  final f = DateTime.tryParse(fecha);
+  if (f == null) return fecha;
+  return '${f.day.toString().padLeft(2, '0')}/${f.month.toString().padLeft(2, '0')}';
 }
 
 enum EstadoStock { ok, bajo, sobre }

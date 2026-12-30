@@ -187,6 +187,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Café Molido 500g'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('12'));
     await tester.tap(find.text('12'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Sumar 12'));
@@ -432,6 +433,7 @@ void main() {
     await tester.pumpAndSettle();
 
     servidor.cortarEscrituras = true; // la PC aplica, pero la respuesta no llega
+    await tester.ensureVisible(find.text('12'));
     await tester.tap(find.text('12'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Sumar 12'));
@@ -648,6 +650,7 @@ void main() {
     testWidgets('con ventas sin descontar avisa cómo va a quedar el stock (12 cargadas, 6 vendidas → 6)', (tester) async {
       await arrancar(tester, logueado: true);
       await buscarEnStock(tester, '7790003');
+      await tester.ensureVisible(find.text('12'));
       await tester.tap(find.text('12'));
       await tester.pumpAndSettle();
       await tocar(tester, find.text('Sumar 12'));
@@ -662,6 +665,7 @@ void main() {
       await arrancar(tester, logueado: true);
       await buscarEnStock(tester, '7790002');
       servidor.ocupada = true;
+      await tester.ensureVisible(find.text('12'));
       await tester.tap(find.text('12'));
       await tester.pumpAndSettle();
       await tocar(tester, find.text('Sumar 12'));
@@ -924,7 +928,7 @@ void main() {
       expect(find.text('Poné 0 para no recibir ese aviso. Con 0 y 0 no llega ninguna alerta.'), findsOneWidget);
       expect(
           find.text('3 productos tienen umbral propio: a esos el global no les cambia nada '
-              '(1 de esos está apagado y no avisa)'),
+              '(1 de esos está apagado: sigue el global)'),
           findsOneWidget);
 
       await tester.enterText(find.byKey(const Key('campo_minimo')), '');

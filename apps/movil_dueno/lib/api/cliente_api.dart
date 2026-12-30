@@ -31,6 +31,9 @@ const contratoApp = 4;
 /// ([ClienteApi.contratoDeLaPc]): una PC anterior ignora los costos en silencio.
 const contratoConCostos = 4;
 
+/// Y desde este, ofertas, el umbral de cada producto y vencimientos.
+const contratoConOfertas = 4;
+
 class ApiError implements Exception {
   ApiError(
     this.mensaje, {

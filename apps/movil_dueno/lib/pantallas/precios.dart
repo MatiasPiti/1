@@ -27,6 +27,22 @@ const avisoRecorte = 'Se muestran los primeros $limiteProductos: refiná la bús
 
 String _porcentaje(double? v) => v == null ? 'sin cargar' : '${textoPrecio(v)} %';
 
+/// Abre la hoja de precios de un producto y, si se guardó, dice de cuánto a
+/// cuánto pasó. [alActualizar] se llama cada vez que la hoja trae números
+/// frescos de la PC (al abrir, al recargar tras un 409 o un corte, al guardar):
+/// quien la abrió muestra lo mismo que ella.
+Future<void> abrirPrecios(BuildContext context, Producto p,
+    {required void Function(PreciosProducto) alActualizar}) async {
+  final cambio = await showModalBottomSheet<CambioPrecios>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => HojaPrecios(codigo: p.codigo, nombre: p.nombre, alActualizar: alActualizar),
+  );
+  if (cambio == null || !context.mounted) return;
+  mostrarMensaje(context,
+      '${cambio.despues.nombre}: ${moneda(cambio.antes.precioVenta)} → ${moneda(cambio.despues.precioVenta)}');
+}
+
 class PantallaPrecios extends StatefulWidget {
   const PantallaPrecios({super.key, required this.activa});
   final bool activa;
@@ -85,25 +101,12 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
   List<String> get _afectados =>
       _seleccion.isNotEmpty ? _seleccion.toList() : [for (final p in _productos) p.codigo];
 
-  /// La hoja avisa cada vez que trae precios frescos de la PC (al abrir, al
-  /// recargar tras un 409 o un corte, al guardar): la fila queda al día.
   void _actualizarFila(PreciosProducto p) {
     if (!mounted) return;
     setState(() {
       final i = _productos.indexWhere((x) => x.codigo == p.codigo);
       if (i >= 0) _productos[i] = _productos[i].conPrecios(p);
     });
-  }
-
-  Future<void> _editarPrecio(Producto p) async {
-    final cambio = await showModalBottomSheet<CambioPrecios>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => HojaPrecios(codigo: p.codigo, nombre: p.nombre, alActualizar: _actualizarFila),
-    );
-    if (cambio == null || !mounted) return;
-    mostrarMensaje(context,
-        '${cambio.despues.nombre}: ${moneda(cambio.antes.precioVenta)} → ${moneda(cambio.despues.precioVenta)}');
   }
 
   Future<void> _abrirFiltros() async {
@@ -278,7 +281,7 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
                 Text('margen ${margen.toStringAsFixed(0)}%',
                     style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
             ]),
-            onTap: () => _editarPrecio(p),
+            onTap: () => abrirPrecios(context, p, alActualizar: _actualizarFila),
           );
         },
       ),

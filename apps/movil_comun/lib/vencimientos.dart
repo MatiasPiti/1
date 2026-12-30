@@ -282,7 +282,7 @@ class _DialogoVencimientoState extends State<_DialogoVencimiento> {
               controller: _cantidad,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(labelText: 'Cuántos vencen ese día (opcional)', errorText: _errorCantidad),
+              decoration: InputDecoration(labelText: 'Cuántos vencen (opcional)', errorText: _errorCantidad),
               onSubmitted: (_) => _listo(),
             ),
             if (lugares != null) ...[

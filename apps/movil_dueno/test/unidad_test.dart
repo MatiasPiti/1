@@ -64,7 +64,7 @@ void main() {
       expect(textoUmbralesPropios(0, 0), isNull);
       expect(textoUmbralesPropios(41, 0), '41 productos tienen umbral propio: a esos el global no les cambia nada');
       expect(textoUmbralesPropios(41, 2),
-          '41 productos tienen umbral propio: a esos el global no les cambia nada (2 de esos están apagados y no avisan)');
+          '41 productos tienen umbral propio: a esos el global no les cambia nada (2 de esos están apagados: siguen el global)');
     });
 
     test('cuándo avisó el bot', () {

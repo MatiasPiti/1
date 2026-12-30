@@ -145,7 +145,7 @@ extension _Contrato4 on ServidorFalso {
     String resto(String prefijo) => Uri.decodeComponent(ruta.substring(prefijo.length));
     if (metodo == 'PUT' && ruta.startsWith('/api/ficha/')) return _guardarFicha(resto('/api/ficha/'), d);
     if (ruta.startsWith('/api/config/umbrales-propios')) {
-      if (metodo == 'GET') return _umbralesPropios(q['q'] ?? '');
+      if (metodo == 'GET') return _umbralesPropios(q['q'] ?? '', int.tryParse(q['limite'] ?? '') ?? 500);
       final p = catalogo[resto('/api/config/umbrales-propios/')];
       if (p == null) return _noExiste(resto('/api/config/umbrales-propios/'));
       return _escritura(_umbralPropio(p, metodo == 'DELETE' ? null : d));
@@ -363,7 +363,7 @@ extension _Contrato4 on ServidorFalso {
 
   // -------------------------- umbral por producto ----------------------- //
 
-  http.Response _umbralesPropios(String texto) {
+  http.Response _umbralesPropios(String texto, int limite) {
     final lista = [
       for (final p in catalogo.values)
         if (p['umbral_propio'] == true || umbralesApagados.containsKey(p['codigo']))
@@ -377,7 +377,10 @@ extension _Contrato4 on ServidorFalso {
     final t = texto.toLowerCase();
     return respuesta({
       'total': lista.length,
-      'lista': lista.where((u) => '${u['codigo']}'.contains(t) || '${u['nombre']}'.toLowerCase().contains(t)).toList(),
+      'lista': lista
+          .where((u) => '${u['codigo']}'.contains(t) || '${u['nombre']}'.toLowerCase().contains(t))
+          .take(limite)
+          .toList(),
     });
   }
 
