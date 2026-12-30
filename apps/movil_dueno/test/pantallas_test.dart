@@ -721,8 +721,8 @@ void main() {
       await cambiarPrecioFinal(tester, '4500');
       expect(servidor.cuerpos['POST /api/precios/recalcular']!.single, {
         'cambio': 'precio_final', 'costo_sin_iva': '2.479,34', 'precio_costo': '3.000', 'margen': '43,33',
-        'precio_final': '4500',
-      });
+        'precio_final': '4500', 'codigo': '7790002',
+      }, reason: 'con el código, la PC usa el IVA de ese producto');
       expect(campo(tester, 'margen'), '50', reason: 'lo calculó la PC');
       expect(campo(tester, 'precio_final'), '4.500', reason: 'el campo tocado se reescribe como lo entendió la PC');
 
@@ -1073,7 +1073,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('100.101.102.103'), findsNothing);
     expect(find.textContaining('100.•••.•••.•••'), findsOneWidget);
-    expect(find.text('Versión 2.1.0 · compilado 4c01dfc · contrato 3'), findsOneWidget);
+    expect(find.text('Versión 2.1.0 · compilado 4c01dfc · contrato 4'), findsOneWidget);
     expect(find.textContaining('ApiCelular.exe cerrar-sesiones'), findsOneWidget);
 
     final gesto = await tester.startGesture(tester.getCenter(renglon));

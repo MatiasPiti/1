@@ -567,7 +567,7 @@ class _PantallaFiltroState extends State<PantallaFiltro> {
         conMargen(Aviso(
           color: c.aviso,
           icono: Icons.rule,
-          texto: 'Este filtro se armó en el Panel con condiciones (marca, categoría…): muestra los productos que las '
+          texto: 'Este filtro se armó en el Panel con condiciones (marca, rubro…): muestra los productos que las '
               'cumplen hoy. Si lo cambiás desde acá, queda como una lista fija con los que elijas.',
         )),
       if (_faltantes.isNotEmpty)

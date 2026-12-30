@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../api/cliente_api.dart';
 import '../api/modelos.dart';
+import '../cadena_precios.dart';
 import '../estado.dart';
 import '../formato.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
+import 'ficha.dart';
 import 'filtros.dart';
 import 'inicio.dart';
 import 'stock.dart' show ChipOferta;
 
+export '../cadena_precios.dart' show textoPrecio;
+
 /// "Buscar en": código/nombre, o los mismos campos del filtro de la PC.
-const _modos = {'todo': 'Código o nombre', 'marca': 'Marca', 'proveedor': 'Proveedor', 'categoria': 'Categoría'};
+const _modos = {'todo': 'Código o nombre', 'marca': 'Marca', 'proveedor': 'Proveedor', 'categoria': 'Rubro'};
 
 /// Lo máximo que devuelve GET /api/productos. Si una búsqueda trae
 /// exactamente esto, puede haber más productos que no se ven (y que el
@@ -24,14 +27,6 @@ const avisoRecorte = 'Se muestran los primeros $limiteProductos: refiná la bús
 /// Límites del porcentaje del ajuste masivo (los mismos que acepta la PC).
 const porcentajeMinimo = -90.0;
 const porcentajeMaximo = 500.0;
-
-final _numeroCampo = NumberFormat('#,##0.##', 'es_AR');
-
-/// Cómo se escribe un número en un campo de precio: "3.800", "2.479,34",
-/// "44,63". La PC lo vuelve a leer igual (pos_core/precios._num: el punto con
-/// tres dígitos detrás es de miles, la coma es el decimal), así que el texto
-/// que ve Leo y el número que se guarda son el mismo.
-String textoPrecio(double? v) => v == null ? '' : _numeroCampo.format(v);
 
 String _porcentaje(double? v) => v == null ? 'sin cargar' : '${textoPrecio(v)} %';
 
@@ -247,7 +242,7 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
       return EstadoVacio(
         icono: Icons.sell_outlined,
         titulo: 'Buscá productos para ver y cambiar precios',
-        detalle: 'Por código, nombre, marca, proveedor o categoría. También podés escanear.',
+        detalle: 'Por código, nombre, marca, proveedor o rubro. También podés escanear.',
         accion: FilledButton.tonal(onPressed: () => _buscar(''), child: const Text('Ver todos')),
       );
     }
@@ -309,11 +304,10 @@ class _AvisoRecorte extends StatelessWidget {
   }
 }
 
-/// La cadena de 4 precios del Panel: Costo s/IVA → Precio costo → % Ganancia
-/// → Precio final. Solo el final es obligatorio. Al confirmar un campo,
-/// la PC recalcula los otros según cuál se tocó (la cuenta no se hace acá),
-/// y al guardar se manda exactamente lo que se ve, con los 4 crudos de la
-/// base como "esperado".
+/// Los 4 precios encadenados de un producto (ver [CadenaPrecios]). Solo el
+/// final es obligatorio, y al guardar se manda exactamente lo que se ve, con
+/// los 4 crudos de la base como "esperado". Con el lápiz se corrigen el nombre
+/// y el rubro, sin perder los números que ya se hayan escrito.
 class HojaPrecios extends StatefulWidget {
   const HojaPrecios({super.key, required this.codigo, required this.nombre, this.alActualizar});
   final String codigo;
@@ -332,61 +326,49 @@ class _HojaPreciosState extends State<HojaPrecios> {
     'precio_final': 'Precio final',
   };
 
-  final _controles = {for (final c in ValoresPrecio.campos) c: TextEditingController()};
-  final _focos = {for (final c in ValoresPrecio.campos) c: FocusNode()};
+  late final _sesion = context.read<SesionEstado>();
+  ClienteApi get _api => _sesion.api;
+
+  /// Con el código, la PC usa el IVA de ESE producto (algunos van con 10,5 %).
+  late final _cadena = CadenaPrecios((cambio, textos) => _api.recalcularPrecios(
+      cambio: cambio,
+      costoSinIva: textos['costo_sin_iva'],
+      precioCosto: textos['precio_costo'],
+      margen: textos['margen'],
+      precioFinal: textos['precio_final'],
+      codigo: widget.codigo));
+
   PreciosProducto? _p;
-
-  /// Lo que se ve en los 4 campos, como números (null = vacío).
-  ValoresPrecio _valores = const ValoresPrecio();
-
-  /// Campo que Leo editó y todavía no se recalculó.
-  String? _sinRecalcular;
-  Future<bool>? _recalculando;
   bool _cargando = true;
   bool _ocupado = false;
   String? _errorCarga;
 
-  /// 409, corte o validación: se muestra adentro de la hoja (un SnackBar
-  /// quedaría tapado por ella).
-  String? _aviso;
-
-  /// Al cerrar la hoja los campos pierden el foco y avisan: no hay que
-  /// recalcular nada para una hoja que ya se va.
-  bool _cerrada = false;
-
-  late final ClienteApi _api = context.read<SesionEstado>().api;
-
   @override
   void initState() {
     super.initState();
-    for (final e in _focos.entries) {
-      e.value.addListener(() {
-        if (!_cerrada && !e.value.hasFocus) _recalcular(e.key);
-      });
-    }
+    _cadena.addListener(_redibujar);
     _cargar();
+  }
+
+  void _redibujar() {
+    if (mounted) setState(() {});
   }
 
   @override
   void deactivate() {
-    _cerrada = true;
+    _cadena.cerrada = true;
     super.deactivate();
   }
 
   @override
   void activate() {
     super.activate();
-    _cerrada = false;
+    _cadena.cerrada = false;
   }
 
   @override
   void dispose() {
-    for (final c in _controles.values) {
-      c.dispose();
-    }
-    for (final f in _focos.values) {
-      f.dispose();
-    }
+    _cadena.dispose();
     super.dispose();
   }
 
@@ -398,13 +380,9 @@ class _HojaPreciosState extends State<HojaPrecios> {
       widget.alActualizar?.call(p);
       setState(() {
         _p = p;
-        _valores = p.valores;
-        _sinRecalcular = null;
         _errorCarga = null;
-        for (final c in ValoresPrecio.campos) {
-          _controles[c]!.text = textoPrecio(p.valores.valor(c));
-        }
       });
+      _cadena.mostrar(p.valores);
     } on ApiError catch (e) {
       if (mounted) setState(() => _errorCarga = e.mensaje);
     } finally {
@@ -412,79 +390,30 @@ class _HojaPreciosState extends State<HojaPrecios> {
     }
   }
 
-  /// Pide a la PC la cadena a partir de [campo], si ese campo tiene una
-  /// edición sin recalcular (enviar y perder el foco llegan los dos: se
-  /// recalcula una sola vez). Los pedidos van de a uno y en orden.
-  Future<bool> _recalcular(String campo) {
-    if (_sinRecalcular != campo) return _recalculando ?? Future.value(true);
-    _sinRecalcular = null;
-    final anterior = _recalculando;
-    final f = () async {
-      if (anterior != null) await anterior;
-      return _pedirRecalculo(campo);
-    }();
-    _recalculando = f;
-    f.whenComplete(() {
-      if (identical(_recalculando, f)) _recalculando = null;
-    });
-    return f;
-  }
-
-  Future<bool> _pedirRecalculo(String campo) async {
-    final textos = {for (final c in ValoresPrecio.campos) c: _controles[c]!.text};
-    try {
-      final r = await _api.recalcularPrecios(
-        cambio: campo,
-        costoSinIva: textos['costo_sin_iva'],
-        precioCosto: textos['precio_costo'],
-        margen: textos['margen'],
-        precioFinal: textos['precio_final'],
-      );
-      if (!mounted) return false;
-      setState(() {
-        for (final c in ValoresPrecio.campos) {
-          // Leo ya volvió a escribir en ese campo mientras tanto: no se le pisa.
-          if (_sinRecalcular == c) continue;
-          final v = r.valor(c);
-          // Como el Panel: el campo tocado se reescribe siempre (así se ve
-          // cómo se entendió "1.500") y los demás solo si la PC les dio valor.
-          if (c == campo || v != null) {
-            final texto = textoPrecio(v);
-            if (_controles[c]!.text.trim() != texto) _controles[c]!.text = texto;
-            _valores = _valores.con(c, v);
-          }
-        }
-        _aviso = null;
-      });
-      return true;
-    } on ApiError catch (e) {
-      if (mounted) {
-        setState(() {
-          _sinRecalcular ??= campo; // queda pendiente: Guardar lo vuelve a intentar
-          _aviso = e.mensaje;
-        });
-      }
-      return false;
-    }
+  /// El nombre y el rubro se cambian aparte: los precios escritos quedan.
+  Future<void> _editarFicha() async {
+    final p = _p;
+    if (p == null) return;
+    final guardado = await Navigator.of(context).push<Producto>(
+        MaterialPageRoute(builder: (_) => PantallaFicha(codigo: p.codigo, ficha: p.ficha)));
+    if (guardado == null || !mounted) return;
+    final nuevo = _p!.conFicha(guardado);
+    setState(() => _p = nuevo);
+    widget.alActualizar?.call(nuevo);
   }
 
   Future<void> _guardar() async {
     final p = _p;
     if (p == null || _ocupado) return;
-    setState(() {
-      _ocupado = true;
-      _aviso = null;
-    });
+    setState(() => _ocupado = true);
+    _cadena.avisar(null);
     try {
       // si quedó un campo editado sin recalcular, primero se recalcula
-      if (_recalculando != null && !await _recalculando!) return;
-      final pendiente = _sinRecalcular;
-      if (pendiente != null && !await _recalcular(pendiente)) return;
-      if (!mounted) return;
-      final v = _valores;
-      final problema = _problema(v);
+      if (!await _cadena.alDia() || !mounted) return;
+      final v = _cadena.valores;
+      final problema = CadenaPrecios.problema(v);
       if (problema != null) {
-        setState(() => _aviso = problema);
+        _cadena.avisar(problema);
         return;
       }
       setState(() => _ocupado = false); // mientras Leo lee la confirmación no hay nada en curso
@@ -501,20 +430,10 @@ class _HojaPreciosState extends State<HojaPrecios> {
         // guardado con los viejos daría 409, no un doble cambio.
         await _cargar();
       }
-      if (mounted) setState(() => _aviso = e.mensaje);
+      if (mounted) _cadena.avisar(e.mensaje);
     } finally {
       if (mounted) setState(() => _ocupado = false);
     }
-  }
-
-  static String? _problema(ValoresPrecio v) {
-    final f = v.precioFinal;
-    if (f == null || f <= 0) return 'Falta el precio final: es lo que cobra la Caja.';
-    if (f > 1e9) return 'El precio final es demasiado grande.';
-    final m = v.margen;
-    if (m != null && (m <= -100 || m > 10000)) return 'El % de ganancia tiene que estar entre −100 y 10.000.';
-    if ((v.costoSinIva ?? 0) < 0 || (v.precioCosto ?? 0) < 0) return 'Los costos no pueden ser negativos.';
-    return null;
   }
 
   Future<bool> _confirmar(PreciosProducto p, ValoresPrecio v) async {
@@ -551,8 +470,8 @@ class _HojaPreciosState extends State<HojaPrecios> {
     final t = Theme.of(context);
     return TextField(
       key: Key('campo_$clave'),
-      controller: _controles[clave],
-      focusNode: _focos[clave],
+      controller: _cadena.controles[clave],
+      focusNode: _cadena.focos[clave],
       autofocus: clave == 'precio_final', // como el Panel: lo primero que se cambia
       keyboardType: TextInputType.numberWithOptions(decimal: true, signed: clave == 'margen'),
       textInputAction: TextInputAction.done,
@@ -562,11 +481,8 @@ class _HojaPreciosState extends State<HojaPrecios> {
         prefixText: clave == 'margen' ? null : r'$ ',
         suffixText: clave == 'margen' ? '%' : null,
       ),
-      onChanged: (_) => setState(() {
-        _sinRecalcular = clave;
-        _aviso = null;
-      }),
-      onSubmitted: (_) => _recalcular(clave),
+      onChanged: (_) => _cadena.editado(clave),
+      onSubmitted: (_) => _cadena.recalcular(clave),
     );
   }
 
@@ -575,11 +491,27 @@ class _HojaPreciosState extends State<HojaPrecios> {
     final t = Theme.of(context);
     final c = ColoresEstado.de(context);
     final p = _p;
+    final aviso = _cadena.aviso;
+    final gris = t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant);
+    final rubro = [p?.categoria, p?.subrubro].nonNulls.join(' / ');
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(context).viewInsets.bottom + 24),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(p?.nombre ?? widget.nombre, style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-        Text(widget.codigo, style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(p?.nombre ?? widget.nombre, style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+              Text([widget.codigo, if (rubro.isNotEmpty) rubro].join(' · '), style: gris),
+            ]),
+          ),
+          if (p != null)
+            IconButton(
+              key: const Key('boton_ficha'),
+              tooltip: 'Cambiar el nombre o el rubro',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _ocupado ? null : _editarFicha,
+            ),
+        ]),
         const SizedBox(height: 12),
         if (p == null && _cargando)
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
@@ -612,10 +544,10 @@ class _HojaPreciosState extends State<HojaPrecios> {
           const SizedBox(height: 8),
           Text('Solo el precio final es obligatorio. Al pasar de campo, la PC recalcula los demás.',
               style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
-          if (_aviso != null)
+          if (aviso != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Text(_aviso!, style: TextStyle(color: c.peligro, fontWeight: FontWeight.w600)),
+              child: Text(aviso, style: TextStyle(color: c.peligro, fontWeight: FontWeight.w600)),
             ),
           const SizedBox(height: 16),
           FilledButton(

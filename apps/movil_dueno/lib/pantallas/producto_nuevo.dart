@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 
 import '../api/cliente_api.dart';
 import '../api/modelos.dart';
+import '../cadena_precios.dart';
 import '../estado.dart';
 import '../formato.dart';
 import '../tema.dart';
+import '../widgets/campo_sugerido.dart';
 import '../widgets/comunes.dart';
 
 /// Lo que está mal en el código de un producto nuevo (null = está bien). Las
@@ -70,8 +72,13 @@ Future<AltaProducto?> abrirAltaProducto(BuildContext context, {String codigo = '
     Navigator.of(context).push<AltaProducto>(
         MaterialPageRoute(builder: (_) => PantallaProductoNuevo(codigo: codigo, nombre: nombre)));
 
+/// El IVA general: el que se usa si no se escribe otro (o se escribe mal).
+const ivaPorDefecto = 21.0;
+
 /// Alta de un producto que no estaba en el sistema: los mismos campos que el
-/// alta del Panel de la PC. Queda en la Caja apenas se guarda.
+/// alta del Panel de la PC. Queda en la Caja apenas se guarda. Con el nombre y
+/// el precio alcanza; el costo y la ganancia se abren aparte, y ahí los cuatro
+/// números se encadenan como en la hoja de precios.
 class PantallaProductoNuevo extends StatefulWidget {
   const PantallaProductoNuevo({super.key, this.codigo = '', this.nombre = ''});
   final String codigo;
@@ -84,14 +91,32 @@ class PantallaProductoNuevo extends StatefulWidget {
 class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
   late final _codigo = TextEditingController(text: widget.codigo);
   late final _nombre = TextEditingController(text: widget.nombre);
-  final _precio = TextEditingController();
   final _stock = TextEditingController(text: '0');
   final _marca = TextEditingController();
   final _proveedor = TextEditingController();
   final _categoria = TextEditingController();
+  final _iva = TextEditingController(text: textoPrecio(ivaPorDefecto));
   final _focoNombre = FocusNode();
-  final _focoPrecio = FocusNode();
+  final _focoIva = FocusNode();
   final _focoStock = FocusNode();
+
+  /// El costo, la ganancia y el precio. Sin costos es un campo de precio común;
+  /// con ellos, la PC calcula lo que falta con el IVA elegido.
+  late final _cadena = CadenaPrecios((cambio, textos) => _api.recalcularPrecios(
+      cambio: cambio,
+      costoSinIva: textos['costo_sin_iva'],
+      precioCosto: textos['precio_costo'],
+      margen: textos['margen'],
+      precioFinal: textos['precio_final'],
+      iva: _ivaUsado))
+    ..encadenada = false;
+  late final _precio = _cadena.controles['precio_final']!;
+  double _ivaUsado = ivaPorDefecto;
+
+  /// Se tocó "Cargar costo y ganancia" y la PC sabe guardarlos.
+  bool _conCostos = false;
+  bool _abriendoCostos = false;
+  String? _avisoCostos;
 
   /// Los errores de cada campo se muestran recién después del primer intento.
   bool _intentado = false;
@@ -108,12 +133,11 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
   /// ya existe con estos mismos datos, es que aquel intento sí llegó.
   bool _incierto = false;
 
-  /// Sugerencias ya pedidas, por "campo|texto": cada letra no viaja dos veces.
-  final _sugerencias = <String, List<String>>{};
+  late final _sesion = context.read<SesionEstado>();
+  ClienteApi get _api => _sesion.api;
+  late final _sugerencias = SugerenciasCatalogo(() => _sesion.api);
 
-  ClienteApi get _api => context.read<SesionEstado>().api;
-
-  List<TextEditingController> get _campos => [_codigo, _nombre, _precio, _stock, _marca, _proveedor, _categoria];
+  List<TextEditingController> get _campos => [_codigo, _nombre, _stock, _marca, _proveedor, _categoria, _iva];
 
   @override
   void initState() {
@@ -124,6 +148,10 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
     for (final c in _campos) {
       c.addListener(_redibujar);
     }
+    _cadena.addListener(_redibujar);
+    _focoIva.addListener(() {
+      if (!_cadena.cerrada && !_focoIva.hasFocus) _aplicarIva();
+    });
   }
 
   void _redibujar() {
@@ -131,33 +159,75 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
   }
 
   @override
+  void deactivate() {
+    _cadena.cerrada = true;
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _cadena.cerrada = false;
+  }
+
+  @override
   void dispose() {
     for (final c in _campos) {
       c.dispose();
     }
-    for (final f in [_focoNombre, _focoPrecio, _focoStock]) {
+    for (final f in [_focoNombre, _focoIva, _focoStock]) {
       f.dispose();
     }
+    _cadena.dispose();
     super.dispose();
   }
 
   bool get _hayCambios =>
       _codigo.text.trim() != widget.codigo.trim() ||
       _nombre.text.trim() != widget.nombre.trim() ||
-      _precio.text.trim().isNotEmpty ||
+      _cadena.controles.values.any((c) => c.text.trim().isNotEmpty) ||
       !['', '0'].contains(_stock.text.trim()) ||
       [_marca, _proveedor, _categoria].any((c) => c.text.trim().isNotEmpty);
 
-  Future<List<String>> _sugerir(String campo, String texto) async {
-    final clave = '$campo|${texto.toLowerCase()}';
-    final ya = _sugerencias[clave];
-    if (ya != null) return ya;
+  /// Una PC anterior al contrato 4 no guarda los costos del alta (los ignora
+  /// sin decir nada): antes de mostrar los campos se le pregunta.
+  Future<void> _abrirCostos() async {
+    setState(() {
+      _abriendoCostos = true;
+      _avisoCostos = null;
+    });
     try {
-      final r = await _api.valoresCatalogo(campo, q: texto);
-      _sugerencias[clave] = r;
-      return r;
-    } on ApiError {
-      return const []; // son una ayuda: sin señal se escribe a mano
+      final contrato = await _api.contratoDeLaPc();
+      if (!mounted) return;
+      if (contrato < contratoConCostos) {
+        setState(() => _avisoCostos = 'La PC del local tiene una versión anterior que no guarda el costo al dar de '
+            'alta: cargalo después, en Precios.');
+        return;
+      }
+      setState(() => _conCostos = true);
+      _cadena.encadenada = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _cadena.focos['costo_sin_iva']!.requestFocus();
+      });
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _avisoCostos = e.mensaje);
+    } finally {
+      if (mounted) setState(() => _abriendoCostos = false);
+    }
+  }
+
+  /// Como el Panel: con otro IVA se vuelve a calcular desde el costo sin IVA
+  /// si está, y si no desde el precio de costo. Uno que no puede ser es 21.
+  void _aplicarIva() {
+    final escrito = parsearNumero(_iva.text);
+    final iva = escrito == null || escrito < 0 || escrito > 100 ? ivaPorDefecto : escrito;
+    if (_iva.text.trim() != textoPrecio(iva)) _iva.text = textoPrecio(iva);
+    if (iva == _ivaUsado) return;
+    _ivaUsado = iva;
+    for (final campo in const ['costo_sin_iva', 'precio_costo']) {
+      if (_cadena.controles[campo]!.text.trim().isEmpty) continue;
+      _cadena.recalcularDesde(campo);
+      return;
     }
   }
 
@@ -173,6 +243,10 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
       _aviso = null;
       _existente = null;
     });
+    // Con costos, primero se termina de calcular: el precio puede salir del
+    // costo y la ganancia que se acaban de escribir.
+    if (_conCostos && !await _terminarCuenta()) return;
+    if (!mounted) return;
     final precio = leerPrecio(_precio.text);
     final stock = leerStock(_stock.text);
     if (problemaCodigo(_codigo.text) != null ||
@@ -181,6 +255,8 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
         stock.problema != null) {
       return;
     }
+    final v = _cadena.valores;
+    final conCosto = _conCostos && (v.precioCosto ?? 0) > 0; // un % suelto, sin costo, no dice nada
     final nuevo = ProductoNuevo(
       codigo: _codigo.text,
       nombre: _nombre.text,
@@ -189,6 +265,9 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
       marca: _marca.text,
       proveedor: _proveedor.text,
       categoria: _categoria.text,
+      costoSinIva: conCosto ? v.costoSinIva : null,
+      precioCosto: conCosto ? v.precioCosto : null,
+      margen: conCosto ? v.margen : null,
     );
     if (nuevo.precioVenta == 0) {
       final seguir = await confirmar(context,
@@ -200,6 +279,11 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
     setState(() => _guardando = true);
     try {
       final p = await _api.crearProducto(nuevo);
+      if (!mounted) return;
+      if (!nuevo.costosGuardados(p)) {
+        setState(() => _guardando = false); // ya está: no hay nada en curso mientras lo lee
+        await _avisarSinCosto();
+      }
       if (mounted) _listo(p, nuevo: true);
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -224,6 +308,31 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
       if (mounted) setState(() => _guardando = false);
     }
   }
+
+  Future<bool> _terminarCuenta() async {
+    setState(() => _guardando = true);
+    try {
+      _aplicarIva();
+      if (!await _cadena.alDia()) return false; // el motivo queda debajo de los precios
+      final problema = CadenaPrecios.problemaCostos(_cadena.valores);
+      if (problema != null) _cadena.avisar(problema);
+      return problema == null;
+    } finally {
+      if (mounted) setState(() => _guardando = false);
+    }
+  }
+
+  /// La PC dio de alta el producto pero no contestó el costo (se le puso una
+  /// versión anterior mientras tanto): que Leo no lo dé por cargado.
+  Future<void> _avisarSinCosto() => showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Quedó sin el costo'),
+          content: const Text('El producto ya está en la Caja con su precio, pero la PC no guardó el costo ni la '
+              'ganancia. Cargalos en Precios.'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Entendido'))],
+        ),
+      );
 
   /// Se cortó: no se sabe si el alta llegó. Se pregunta por el código (dar de
   /// alta dos veces es imposible, así que repetir nunca duplica nada).
@@ -256,6 +365,75 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
     Navigator.pop(context);
   }
 
+  /// Un campo de la cadena, con la tecla "siguiente" hacia [siguiente].
+  Widget _campoCadena(String clave, String etiqueta, FocusNode siguiente, {String? error}) => TextField(
+        key: Key(clave == 'precio_final' ? 'alta_precio' : 'alta_$clave'),
+        controller: _cadena.controles[clave],
+        focusNode: _cadena.focos[clave],
+        keyboardType: TextInputType.numberWithOptions(decimal: true, signed: clave == 'margen'),
+        textInputAction: TextInputAction.next,
+        decoration: InputDecoration(
+          labelText: etiqueta,
+          prefixText: clave == 'margen' ? null : r'$ ',
+          suffixText: clave == 'margen' ? '%' : null,
+          errorText: error,
+          errorMaxLines: 3,
+        ),
+        onChanged: (_) => _cadena.editado(clave),
+        onSubmitted: (_) => siguiente.requestFocus(),
+      );
+
+  List<Widget> _costos(ThemeData t, ColoresEstado c) {
+    if (!_conCostos) {
+      return [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('boton_costos'),
+            onPressed: _abriendoCostos ? null : _abrirCostos,
+            icon: const Icon(Icons.calculate_outlined),
+            label: const Text('Cargar costo y ganancia'),
+          ),
+        ),
+        if (_avisoCostos != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Aviso(
+                key: const Key('aviso_costos'), texto: _avisoCostos!, color: c.aviso, icono: Icons.info_outline),
+          ),
+      ];
+    }
+    return [
+      const SizedBox(height: 12),
+      Text('Con el costo y la ganancia sale el precio, y con el costo y el precio sale la ganancia.',
+          style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+      const SizedBox(height: 12),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(flex: 3, child: _campoCadena('costo_sin_iva', 'Costo s/IVA', _focoIva)),
+        const SizedBox(width: 12),
+        Expanded(
+          flex: 2,
+          child: TextField(
+            key: const Key('alta_iva'),
+            controller: _iva,
+            focusNode: _focoIva,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(labelText: 'IVA', suffixText: '%'),
+            onSubmitted: (_) => _cadena.focos['precio_costo']!.requestFocus(),
+          ),
+        ),
+      ]),
+      const SizedBox(height: 12),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(flex: 3, child: _campoCadena('precio_costo', 'Precio costo', _cadena.focos['margen']!)),
+        const SizedBox(width: 12),
+        Expanded(flex: 2, child: _campoCadena('margen', '% Ganancia', _cadena.focos['precio_final']!)),
+      ]),
+      const SizedBox(height: 12),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
@@ -273,7 +451,7 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
-            Text('Queda en la Caja apenas lo guardás. El costo y el % de ganancia se cargan después, en Precios.',
+            Text('Queda en la Caja apenas lo guardás. Con el nombre y el precio alcanza.',
                 style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant)),
             const SizedBox(height: 16),
             CampoCodigo(
@@ -297,26 +475,14 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
               inputFormatters: [LengthLimitingTextInputFormatter(120)],
               decoration: InputDecoration(
                   labelText: 'Nombre', errorText: _intentado ? problemaNombre(_nombre.text) : null),
-              onSubmitted: (_) => _focoPrecio.requestFocus(),
+              onSubmitted: (_) => _cadena.focos[_conCostos ? 'costo_sin_iva' : 'precio_final']!.requestFocus(),
             ),
-            const SizedBox(height: 12),
+            ..._costos(t, c),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
                 flex: 3,
-                child: TextField(
-                  key: const Key('alta_precio'),
-                  controller: _precio,
-                  focusNode: _focoPrecio,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: 'Precio de venta',
-                    prefixText: r'$ ',
-                    errorText: _intentado ? precio.problema : null,
-                    errorMaxLines: 3,
-                  ),
-                  onSubmitted: (_) => _focoStock.requestFocus(),
-                ),
+                child: _campoCadena('precio_final', 'Precio de venta', _focoStock,
+                    error: _intentado && !_guardando ? precio.problema : null),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -336,12 +502,26 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
                 ),
               ),
             ]),
+            if (_cadena.aviso != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(_cadena.aviso!, style: TextStyle(color: c.peligro, fontWeight: FontWeight.w600)),
+              ),
             const Seccion('Opcional'),
-            _CampoSugerido(controller: _marca, campo: 'marca', etiqueta: 'Marca', sugerir: _sugerir),
-            const SizedBox(height: 12),
-            _CampoSugerido(controller: _proveedor, campo: 'proveedor', etiqueta: 'Proveedor', sugerir: _sugerir),
-            const SizedBox(height: 12),
-            _CampoSugerido(controller: _categoria, campo: 'categoria', etiqueta: 'Categoría', sugerir: _sugerir),
+            for (final (campo, etiqueta, control) in [
+              ('marca', 'Marca', _marca),
+              ('proveedor', 'Proveedor', _proveedor),
+              ('categoria', 'Rubro', _categoria),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: CampoSugerido(
+                    controller: control,
+                    campo: campo,
+                    etiqueta: etiqueta,
+                    sugerencias: _sugerencias,
+                    claveCampo: Key('alta_$campo')),
+              ),
             if (_aviso != null) ...[
               const SizedBox(height: 16),
               Aviso(
@@ -367,75 +547,6 @@ class _PantallaProductoNuevoState extends State<PantallaProductoNuevo> {
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.5))
                   : const Icon(Icons.add_box_outlined),
               label: const Text('Dar de alta'),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Campo de texto que sugiere lo que ya se usa (marcas, proveedores, rubros),
-/// así no aparecen "Coca Cola" y "CocaCola" como dos marcas en los filtros.
-/// Enter NO elige la sugerencia: pasa al campo siguiente.
-class _CampoSugerido extends StatefulWidget {
-  const _CampoSugerido({required this.controller, required this.campo, required this.etiqueta, required this.sugerir});
-  final TextEditingController controller;
-  final String campo;
-  final String etiqueta;
-  final Future<List<String>> Function(String campo, String texto) sugerir;
-
-  @override
-  State<_CampoSugerido> createState() => _CampoSugeridoState();
-}
-
-class _CampoSugeridoState extends State<_CampoSugerido> {
-  final _foco = FocusNode();
-
-  @override
-  void dispose() {
-    _foco.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, medidas) => RawAutocomplete<String>(
-        textEditingController: widget.controller,
-        focusNode: _foco,
-        optionsBuilder: (valor) async {
-          final texto = valor.text.trim();
-          if (texto.isEmpty) return const <String>[];
-          final opciones = await widget.sugerir(widget.campo, texto);
-          return opciones.where((o) => o != texto);
-        },
-        fieldViewBuilder: (context, controller, foco, _) => TextField(
-          key: Key('alta_${widget.campo}'),
-          controller: controller,
-          focusNode: foco,
-          textCapitalization: TextCapitalization.sentences,
-          textInputAction: TextInputAction.next,
-          inputFormatters: [LengthLimitingTextInputFormatter(80)],
-          decoration: InputDecoration(labelText: widget.etiqueta),
-          onSubmitted: (_) => FocusScope.of(context).nextFocus(),
-        ),
-        optionsViewBuilder: (context, elegir, opciones) => Align(
-          alignment: Alignment.topLeft,
-          child: Material(
-            elevation: 4,
-            borderRadius: BorderRadius.circular(14),
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: 240, maxWidth: medidas.maxWidth),
-              child: ListView(
-                padding: EdgeInsets.zero,
-                shrinkWrap: true,
-                children: [
-                  for (final o in opciones)
-                    ListTile(dense: true, leading: const Icon(Icons.history, size: 18), title: Text(o), onTap: () => elegir(o)),
-                ],
-              ),
             ),
           ),
         ),
