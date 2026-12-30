@@ -1,0 +1,996 @@
+{
+ "descripcion": "Ejemplos REALES de la voz de la API del celular (contrato 5). Lo de antes está en contrato_api_celular_v3.json y v4.json. Lo escribe tests/test_api_celular_contrato_5.py --escribir; lo leen esa prueba y test/contrato_5_test.dart. No se edita a mano.",
+ "contrato": 5,
+ "firma": "otter-api-celular",
+ "ejemplos": {
+  "voz_respuesta": {
+   "metodo": "POST",
+   "ruta": "/api/voz/consulta",
+   "status": 200,
+   "pedido": {
+    "texto": "",
+    "alternativas": [],
+    "contexto": "el de la respuesta anterior, sin tocar"
+   },
+   "respuestas": [
+    {
+     "estado": "respondida",
+     "decir": "Natura mayonesa, cuatrocientos setenta y cinco gramos: sale cuatro mil doscientos pesos.",
+     "escuchar": false,
+     "mostrar": {
+      "titulo": "NATURA MAYO 475G.",
+      "subtitulo": "ALMACEN",
+      "renglones": [
+       {
+        "etiqueta": "Precio",
+        "valor": "$ 4.200",
+        "detalle": null,
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "Costo",
+        "valor": "$ 3.000",
+        "detalle": "con IVA",
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "Ganancia",
+        "valor": "40 %",
+        "detalle": "$ 1.200 por unidad",
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "IVA",
+        "valor": "21 %",
+        "detalle": "$ 520,66 por unidad",
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "Stock en el local",
+        "valor": "0 unidades",
+        "detalle": null,
+        "tono": "normal"
+       }
+      ],
+      "nota": null
+     },
+     "opciones": [],
+     "contexto": {
+      "codigo": "2002",
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [
+       "precio"
+      ],
+      "dicho": "la natura de 475",
+      "pregunta": null
+     },
+     "apodo": null,
+     "abrir": {
+      "pantalla": "producto",
+      "codigo": "2002"
+     },
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "respondida",
+     "decir": "Hoy vendiste nueve mil pesos, en dos tickets. El promedio es cuatro mil quinientos pesos.",
+     "escuchar": false,
+     "mostrar": {
+      "titulo": "Ventas: Miércoles 30/12",
+      "subtitulo": null,
+      "renglones": [
+       {
+        "etiqueta": "Total",
+        "valor": "$ 9.000",
+        "detalle": null,
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "Tickets",
+        "valor": "2",
+        "detalle": null,
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "Promedio por ticket",
+        "valor": "$ 4.500",
+        "detalle": null,
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "Efectivo",
+        "valor": "$ 9.000",
+        "detalle": null,
+        "tono": "normal"
+       }
+      ],
+      "nota": null
+     },
+     "opciones": [],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": "ventas",
+      "periodo": "hoy",
+      "datos": [],
+      "dicho": "",
+      "pregunta": null
+     },
+     "apodo": null,
+     "abrir": {
+      "pantalla": "ventas"
+     },
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "respondida",
+     "decir": "El filtro Mayonesas tiene cuatro productos, de mil cuatrocientos pesos a siete mil pesos. La ganancia promedio es cuarenta por ciento.",
+     "escuchar": false,
+     "mostrar": {
+      "titulo": "Mayonesas",
+      "subtitulo": "Filtro guardado",
+      "renglones": [
+       {
+        "etiqueta": "Productos",
+        "valor": "4",
+        "detalle": null,
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "Precio",
+        "valor": "$ 1.400 a $ 7.000",
+        "detalle": null,
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "Ganancia promedio",
+        "valor": "40 %",
+        "detalle": null,
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "Stock en el local",
+        "valor": "0 unidades",
+        "detalle": null,
+        "tono": "normal"
+       }
+      ],
+      "nota": null
+     },
+     "opciones": [],
+     "contexto": {
+      "codigo": null,
+      "filtro": "Mayonesas",
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [
+       "resumen"
+      ],
+      "dicho": "",
+      "pregunta": null
+     },
+     "apodo": null,
+     "abrir": {
+      "pantalla": "filtro",
+      "nombre": "Mayonesas"
+     },
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "pregunta",
+     "decir": "¿Cuál? Lavandinas o Mayonesas.",
+     "escuchar": true,
+     "mostrar": null,
+     "opciones": [
+      {
+       "texto": "Lavandinas",
+       "detalle": null,
+       "valor": null,
+       "codigo": null,
+       "filtro": "Lavandinas"
+      },
+      {
+       "texto": "Mayonesas",
+       "detalle": null,
+       "valor": null,
+       "codigo": null,
+       "filtro": "Mayonesas"
+      }
+     ],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [
+       "resumen"
+      ],
+      "dicho": "",
+      "pregunta": {
+       "codigos": [],
+       "filtros": [
+        "Lavandinas",
+        "Mayonesas"
+       ]
+      }
+     },
+     "apodo": null,
+     "abrir": null,
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "no_se",
+     "decir": "Los cambios todavía no los hago por voz. Te dejo el botón para abrir Natura mayonesa, cuatrocientos setenta y cinco gramos.",
+     "escuchar": false,
+     "mostrar": null,
+     "opciones": [],
+     "contexto": {
+      "codigo": null,
+      "filtro": "Lavandinas",
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [
+       "resumen"
+      ],
+      "dicho": "",
+      "pregunta": null
+     },
+     "apodo": null,
+     "abrir": {
+      "pantalla": "producto",
+      "codigo": "2002"
+     },
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "pregunta",
+     "decir": "Hola. ¿Qué querés saber?",
+     "escuchar": true,
+     "mostrar": null,
+     "opciones": [],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [],
+      "dicho": "",
+      "pregunta": null
+     },
+     "apodo": null,
+     "abrir": null,
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "respondida",
+     "decir": "Te puedo decir precios, costos, ganancias, IVA, stock, ofertas, alertas y vencimientos de un producto, los datos de un filtro, y lo que se vendió hoy o en los últimos siete días.",
+     "escuchar": false,
+     "mostrar": {
+      "titulo": "Qué me podés preguntar",
+      "subtitulo": null,
+      "renglones": [],
+      "nota": "Te puedo decir precios, costos, ganancias, IVA, stock, ofertas, alertas y vencimientos de un producto, los datos de un filtro, y lo que se vendió hoy o en los últimos siete días."
+     },
+     "opciones": [],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [],
+      "dicho": "",
+      "pregunta": null
+     },
+     "apodo": null,
+     "abrir": null,
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "no_entendi",
+     "decir": "No te entendí. ¿Me lo decís de nuevo?",
+     "escuchar": true,
+     "mostrar": null,
+     "opciones": [],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [],
+      "dicho": "",
+      "pregunta": null
+     },
+     "apodo": null,
+     "abrir": null,
+     "aviso": {
+      "motivo": "sin_clave",
+      "texto": "La IA todavía no está cargada en la PC."
+     },
+     "audio": null
+    },
+    {
+     "estado": "pregunta",
+     "decir": "¿Cuál? Coca cola de quinientos mililitros, un litro y medio o dos litros y cuarto; o Coca cola lata.",
+     "escuchar": true,
+     "mostrar": null,
+     "opciones": [
+      {
+       "texto": "COCA COLA 500ML.",
+       "detalle": null,
+       "valor": "$ 1.500",
+       "codigo": "2010",
+       "filtro": null
+      },
+      {
+       "texto": "COCA COLA 1,5L.",
+       "detalle": null,
+       "valor": "$ 3.000",
+       "codigo": "2011",
+       "filtro": null
+      },
+      {
+       "texto": "COCA COLA 2,25L.",
+       "detalle": null,
+       "valor": "$ 4.200",
+       "codigo": "2012",
+       "filtro": null
+      },
+      {
+       "texto": "COCA COLA LATA",
+       "detalle": null,
+       "valor": "$ 1.350",
+       "codigo": "2014",
+       "filtro": null
+      }
+     ],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [
+       "precio"
+      ],
+      "dicho": "de la coca",
+      "pregunta": {
+       "codigos": [
+        "2010",
+        "2011",
+        "2012",
+        "2014"
+       ],
+       "filtros": []
+      }
+     },
+     "apodo": null,
+     "abrir": null,
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "pregunta",
+     "decir": "Natura mayonesa hay de ciento dieciocho, doscientos treinta y siete, cuatrocientos setenta y cinco y novecientos cincuenta gramos. ¿Cuál?",
+     "escuchar": true,
+     "mostrar": null,
+     "opciones": [
+      {
+       "texto": "118 g",
+       "detalle": "NATURA MAYO 118G.",
+       "valor": "$ 1.400",
+       "codigo": "2000",
+       "filtro": null
+      },
+      {
+       "texto": "237 g",
+       "detalle": "NATURA MAYO 237G.",
+       "valor": "$ 2.800",
+       "codigo": "2001",
+       "filtro": null
+      },
+      {
+       "texto": "475 g",
+       "detalle": "NATURA MAYO 475G.",
+       "valor": "$ 4.200",
+       "codigo": "2002",
+       "filtro": null
+      },
+      {
+       "texto": "950 g",
+       "detalle": "NATURA MAYO 950G.",
+       "valor": "$ 7.000",
+       "codigo": "2003",
+       "filtro": null
+      }
+     ],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [
+       "precio"
+      ],
+      "dicho": "la mayonesa natura grande",
+      "pregunta": {
+       "codigos": [
+        "2000",
+        "2001",
+        "2002",
+        "2003"
+       ],
+       "filtros": []
+      }
+     },
+     "apodo": null,
+     "abrir": null,
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "respondida",
+     "decir": "Natura mayonesa, cuatrocientos setenta y cinco gramos: sale cuatro mil doscientos pesos.",
+     "escuchar": false,
+     "mostrar": {
+      "titulo": "NATURA MAYO 475G.",
+      "subtitulo": "ALMACEN",
+      "renglones": [
+       {
+        "etiqueta": "Precio",
+        "valor": "$ 4.200",
+        "detalle": null,
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "Costo",
+        "valor": "$ 3.000",
+        "detalle": "con IVA",
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "Ganancia",
+        "valor": "40 %",
+        "detalle": "$ 1.200 por unidad",
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "IVA",
+        "valor": "21 %",
+        "detalle": "$ 520,66 por unidad",
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "Stock en el local",
+        "valor": "0 unidades",
+        "detalle": null,
+        "tono": "normal"
+       }
+      ],
+      "nota": null
+     },
+     "opciones": [],
+     "contexto": {
+      "codigo": "2002",
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [
+       "precio"
+      ],
+      "dicho": "la mayonesa natura grande",
+      "pregunta": null
+     },
+     "apodo": {
+      "id": 1,
+      "dicho": "la mayonesa natura grande",
+      "nuevo": true
+     },
+     "abrir": {
+      "pantalla": "producto",
+      "codigo": "2002"
+     },
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "pregunta",
+     "decir": "No te entendí del todo. Natura mayonesa hay de ciento dieciocho, doscientos treinta y siete, cuatrocientos setenta y cinco y novecientos cincuenta gramos. ¿Cuál?",
+     "escuchar": true,
+     "mostrar": null,
+     "opciones": [
+      {
+       "texto": "118 g",
+       "detalle": "NATURA MAYO 118G.",
+       "valor": "$ 1.400",
+       "codigo": "2000",
+       "filtro": null
+      },
+      {
+       "texto": "237 g",
+       "detalle": "NATURA MAYO 237G.",
+       "valor": "$ 2.800",
+       "codigo": "2001",
+       "filtro": null
+      },
+      {
+       "texto": "475 g",
+       "detalle": "NATURA MAYO 475G.",
+       "valor": "$ 4.200",
+       "codigo": "2002",
+       "filtro": null
+      },
+      {
+       "texto": "950 g",
+       "detalle": "NATURA MAYO 950G.",
+       "valor": "$ 7.000",
+       "codigo": "2003",
+       "filtro": null
+      }
+     ],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [
+       "precio"
+      ],
+      "dicho": "la mayonesa natura grande que lleva mi vieja",
+      "pregunta": {
+       "codigos": [
+        "2000",
+        "2001",
+        "2002",
+        "2003"
+       ],
+       "filtros": []
+      }
+     },
+     "apodo": null,
+     "abrir": null,
+     "aviso": {
+      "motivo": "caida",
+      "texto": "La IA no contestó (error 529)."
+     },
+     "audio": null
+    },
+    {
+     "estado": "respondida",
+     "decir": "Natura mayonesa, cuatrocientos setenta y cinco gramos: sale cuatro mil doscientos pesos.",
+     "escuchar": false,
+     "mostrar": {
+      "titulo": "NATURA MAYO 475G.",
+      "subtitulo": "ALMACEN",
+      "renglones": [
+       {
+        "etiqueta": "Precio",
+        "valor": "$ 4.200",
+        "detalle": null,
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "Costo",
+        "valor": "$ 3.000",
+        "detalle": "con IVA",
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "Ganancia",
+        "valor": "40 %",
+        "detalle": "$ 1.200 por unidad",
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "IVA",
+        "valor": "21 %",
+        "detalle": "$ 520,66 por unidad",
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "Stock en el local",
+        "valor": "0 unidades",
+        "detalle": null,
+        "tono": "normal"
+       }
+      ],
+      "nota": null
+     },
+     "opciones": [],
+     "contexto": {
+      "codigo": "2002",
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [
+       "precio"
+      ],
+      "dicho": "de la natura de 475",
+      "pregunta": null
+     },
+     "apodo": null,
+     "abrir": {
+      "pantalla": "producto",
+      "codigo": "2002"
+     },
+     "aviso": null,
+     "audio": "07b5087123588078"
+    },
+    {
+     "estado": "pregunta",
+     "decir": "¿De qué producto?",
+     "escuchar": true,
+     "mostrar": null,
+     "opciones": [],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [
+       "costo"
+      ],
+      "dicho": "",
+      "pregunta": {}
+     },
+     "apodo": null,
+     "abrir": null,
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "respondida",
+     "decir": "Natura mayonesa, cuatrocientos setenta y cinco gramos: sale cuatro mil doscientos pesos; te cuesta tres mil pesos; y le ganás cuarenta por ciento: mil doscientos pesos por unidad.",
+     "escuchar": false,
+     "mostrar": {
+      "titulo": "NATURA MAYO 475G.",
+      "subtitulo": "ALMACEN",
+      "renglones": [
+       {
+        "etiqueta": "Precio",
+        "valor": "$ 4.200",
+        "detalle": null,
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "Costo",
+        "valor": "$ 3.000",
+        "detalle": "con IVA",
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "Ganancia",
+        "valor": "40 %",
+        "detalle": "$ 1.200 por unidad",
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "IVA",
+        "valor": "21 %",
+        "detalle": "$ 520,66 por unidad",
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "Stock en el local",
+        "valor": "0 unidades",
+        "detalle": null,
+        "tono": "normal"
+       }
+      ],
+      "nota": null
+     },
+     "opciones": [],
+     "contexto": {
+      "codigo": "2002",
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [],
+      "dicho": "",
+      "pregunta": null
+     },
+     "apodo": null,
+     "abrir": {
+      "pantalla": "producto",
+      "codigo": "2002"
+     },
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "pregunta",
+     "decir": "Decime cuál es, entonces.",
+     "escuchar": true,
+     "mostrar": null,
+     "opciones": [],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [],
+      "dicho": "",
+      "pregunta": {}
+     },
+     "apodo": null,
+     "abrir": null,
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "respondida",
+     "decir": "Natura mayonesa, cuatrocientos setenta y cinco gramos: sale cuatro mil doscientos pesos; te cuesta tres mil pesos; y le ganás cuarenta por ciento: mil doscientos pesos por unidad.",
+     "escuchar": false,
+     "mostrar": {
+      "titulo": "NATURA MAYO 475G.",
+      "subtitulo": "ALMACEN",
+      "renglones": [
+       {
+        "etiqueta": "Precio",
+        "valor": "$ 4.200",
+        "detalle": null,
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "Costo",
+        "valor": "$ 3.000",
+        "detalle": "con IVA",
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "Ganancia",
+        "valor": "40 %",
+        "detalle": "$ 1.200 por unidad",
+        "tono": "fuerte"
+       },
+       {
+        "etiqueta": "IVA",
+        "valor": "21 %",
+        "detalle": "$ 520,66 por unidad",
+        "tono": "normal"
+       },
+       {
+        "etiqueta": "Stock en el local",
+        "valor": "0 unidades",
+        "detalle": null,
+        "tono": "normal"
+       }
+      ],
+      "nota": null
+     },
+     "opciones": [],
+     "contexto": {
+      "codigo": "2002",
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [],
+      "dicho": "{'a': 1}",
+      "pregunta": null
+     },
+     "apodo": {
+      "id": 3,
+      "dicho": "{'a': 1}",
+      "nuevo": true
+     },
+     "abrir": {
+      "pantalla": "producto",
+      "codigo": "2002"
+     },
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "no_entendi",
+     "decir": "Eso ya no está en la lista.",
+     "escuchar": false,
+     "mostrar": null,
+     "opciones": [],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [],
+      "dicho": "",
+      "pregunta": null
+     },
+     "apodo": null,
+     "abrir": null,
+     "aviso": null,
+     "audio": null
+    },
+    {
+     "estado": "pregunta",
+     "decir": "No te entendí del todo. ¿Decís Natura mayonesa, cuatrocientos setenta y cinco gramos?",
+     "escuchar": true,
+     "mostrar": null,
+     "opciones": [
+      {
+       "texto": "NATURA MAYO 475G.",
+       "detalle": null,
+       "valor": "$ 4.200",
+       "codigo": "2002",
+       "filtro": null
+      }
+     ],
+     "contexto": {
+      "codigo": null,
+      "filtro": null,
+      "negocio": null,
+      "periodo": "ninguno",
+      "datos": [
+       "precio"
+      ],
+      "dicho": "la natura de 475 bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla bla b",
+      "pregunta": {
+       "codigos": [
+        "2002"
+       ],
+       "filtros": []
+      }
+     },
+     "apodo": null,
+     "abrir": null,
+     "aviso": {
+      "motivo": "sin_clave",
+      "texto": "La IA todavía no está cargada en la PC."
+     },
+     "audio": null
+    }
+   ]
+  },
+  "voz_estado": {
+   "metodo": "GET",
+   "ruta": "/api/voz/estado",
+   "status": 200,
+   "respuestas": [
+    {
+     "ia": {
+      "cargada": false,
+      "consultas_hoy": 0,
+      "tope_diario": 300,
+      "consultas_mes": 0
+     },
+     "voces": [],
+     "apodos": 0
+    },
+    {
+     "ia": {
+      "cargada": true,
+      "consultas_hoy": 2,
+      "tope_diario": 300,
+      "consultas_mes": 2
+     },
+     "voces": [],
+     "apodos": 1
+    },
+    {
+     "ia": {
+      "cargada": true,
+      "consultas_hoy": 2,
+      "tope_diario": 300,
+      "consultas_mes": 2
+     },
+     "voces": [
+      {
+       "id": "elena",
+       "nombre": "Elena"
+      },
+      {
+       "id": "tomas",
+       "nombre": "Tomás"
+      }
+     ],
+     "apodos": 0
+    }
+   ]
+  },
+  "voz_apodos": {
+   "metodo": "GET",
+   "ruta": "/api/voz/apodos",
+   "status": 200,
+   "respuestas": [
+    [
+     {
+      "id": 1,
+      "dicho": "la mayonesa natura grande",
+      "codigo": "2002",
+      "nombre": "NATURA MAYO 475G.",
+      "creado_en": "2026-12-30T23:10:21.666"
+     }
+    ]
+   ]
+  },
+  "voz_olvidar": {
+   "metodo": "DELETE",
+   "ruta": "/api/voz/apodos/2",
+   "status": 200,
+   "respuestas": [
+    {
+     "id": 2,
+     "borrado": true
+    },
+    {
+     "id": 2,
+     "borrado": false
+    }
+   ]
+  },
+  "voz_audio_no_disponible": {
+   "metodo": "GET",
+   "ruta": "/api/voz/audio/muestra?voz=elena",
+   "status": 503,
+   "respuestas": [
+    {
+     "detail": "La voz de Microsoft no está cargada en la PC.",
+     "codigo": "voz_no_disponible",
+     "motivo": "sin_clave"
+    },
+    {
+     "detail": "La cuenta de Microsoft llegó a su límite: por ahora no lee más.",
+     "codigo": "voz_no_disponible",
+     "motivo": "limite"
+    },
+    {
+     "detail": "Microsoft no acepta la clave o la región cargadas en la PC.",
+     "codigo": "voz_no_disponible",
+     "motivo": "clave"
+    },
+    {
+     "detail": "La voz de Microsoft no contestó bien (error 500).",
+     "codigo": "voz_no_disponible",
+     "motivo": "caida"
+    }
+   ]
+  },
+  "voz_audio_no_existe": {
+   "metodo": "GET",
+   "ruta": "/api/voz/audio/0123456789abcdef?voz=elena",
+   "status": 404,
+   "respuestas": [
+    {
+     "detail": "Esa respuesta ya no está para escucharla.",
+     "codigo": "audio_no_existe"
+    }
+   ]
+  }
+ },
+ "misma_forma": {
+  "/api/voz/elegir": {
+   "codigo": null,
+   "filtro": null,
+   "contexto": "el de la respuesta anterior, sin tocar"
+  },
+  "/api/voz/no-era-ese": {
+   "apodo_id": null,
+   "contexto": "el de la respuesta anterior, sin tocar"
+  }
+ },
+ "tipos_anulables": {
+  "voz_respuesta.mostrar": "object|null",
+  "voz_respuesta.mostrar.subtitulo": "string|null",
+  "voz_respuesta.mostrar.renglones[].detalle": "string|null",
+  "voz_respuesta.mostrar.nota": "string|null",
+  "voz_respuesta.contexto.codigo": "string|null",
+  "voz_respuesta.contexto.filtro": "string|null",
+  "voz_respuesta.contexto.negocio": "string|null",
+  "voz_respuesta.contexto.pregunta": "object|null",
+  "voz_respuesta.apodo": "object|null",
+  "voz_respuesta.abrir": "object|null",
+  "voz_respuesta.aviso": "object|null",
+  "voz_respuesta.audio": "string|null",
+  "voz_respuesta.opciones[].detalle": "string|null",
+  "voz_respuesta.opciones[].valor": "string|null",
+  "voz_respuesta.opciones[].codigo": "string|null",
+  "voz_respuesta.opciones[].filtro": "string|null"
+ },
+ "siempre_null": []
+}

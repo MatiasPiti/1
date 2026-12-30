@@ -17,6 +17,8 @@ caja. Lo que cuida esta prueba, mirando lo que ve quien intenta entrar:
   bot ni el encabezado Authorization, tampoco en la traza de un error;
 - la API no llama nada que cree la base, la migre, arranque alertas o
   toque el token de [remoto] (se lee el código, no se busca texto);
+- la voz solo contesta: no escribe en ninguna tabla del negocio ni llama a
+  nada que lo haga (también se lee del código);
 - los verbos de consola: el PIN nunca por argumento, sin base no se crea
   nada, y habilitar/deshabilitar no rompen config.ini.
 """
@@ -527,6 +529,7 @@ with B.cliente(app) as c:
     c.get("/api/auth/yo", headers=B.auth(token))
     c.post("/api/stock/movimiento", headers=B.auth(token), json={"codigo": B.CAFE, "cantidad": 1, "operacion": "sumar"})
     c.post("/api/auth/login", json={"pin": "999999"})
+    c.post("/api/voz/consulta", headers=B.auth(token), json={"texto": "a cuánto está el café"})
     r = c.post("/api/config/telegram/probar", headers=B.auth(token), json={})
     verificar(r.status_code == 200 and B.BOT_TOKEN not in r.text and "BOT-DE-PRUEBA" not in r.text,
               "probar sin internet contesta sin el token del bot", f"probar: {r.text}")
@@ -549,10 +552,10 @@ for h in __import__("logging").getLogger().handlers:
 
 carpeta_logs = os.path.join(TMP, "logs")
 contenidos = {}
-for nombre in ("api_celular.log", "api_celular_cli.log", "api_celular_cambios.log"):
+for nombre in ("api_celular.log", "api_celular_cli.log", "api_celular_cambios.log", "api_celular_voz.log"):
     ruta = os.path.join(carpeta_logs, nombre)
     contenidos[nombre] = open(ruta, encoding="utf-8").read() if os.path.exists(ruta) else None
-verificar(all(v is not None for v in contenidos.values()), "están los tres logs (servicio, consola y cambios)",
+verificar(all(v is not None for v in contenidos.values()), "están los cuatro logs (servicio, consola, cambios y voz)",
           f"faltan logs: {[k for k, v in contenidos.items() if v is None]}")
 todo = "\n".join(v or "" for v in contenidos.values())
 encontrados = []
@@ -579,7 +582,7 @@ verificar(any(x["accion"] == "stock_movimiento" and x["usuario"] == "dueño" and
           f"cambios: {cambios[-3:]}")
 import logging  # noqa: E402
 sin_tapar = []
-for nombre in ("", "uvicorn", "uvicorn.error", "api_celular.cambios"):
+for nombre in ("", "uvicorn", "uvicorn.error", "api_celular.cambios", "api_celular.voz"):
     lg = logging.getLogger(nombre)
     for h in lg.handlers:
         if not isinstance(h.formatter, api_celular.FormatterQueTapa):
@@ -636,8 +639,9 @@ def prohibidos_en(codigo: str, nombre: str = "<texto>") -> list:
     return encontrados
 
 
+VOZ = [f"pos_core/voz_{m}.py" for m in ("apodos", "buscador", "consultas", "ia", "microsoft", "respuestas", "texto")]
 MODULOS = ["services/api_celular.py", "services/api_celular_cli.py", "pos_core/panel_celular.py",
-           "pos_core/acceso_celular.py", "pos_core/depositos.py"]
+           "pos_core/acceso_celular.py", "pos_core/depositos.py", *VOZ]
 hallados = {}
 for rel in MODULOS:
     with open(os.path.join(RAIZ, rel), encoding="utf-8") as f:
@@ -716,6 +720,58 @@ verificar(una_sola_puerta == {"crear_oferta_sin_repetir": ["crear_oferta"], "can
 verificar(quienes_llaman("def a():\n    def b():\n        products.crear_producto()\n    crear_producto()\n",
                          "crear_producto") == ["b", "a"],
           "la lectura de quién llama a qué distingue funciones anidadas", "detector de quién llama")
+# La voz: lo que usa del resto del sistema es SOLO esto, y son todas lecturas. El
+# día que haga cambios (fase 3) va por otro lado, con confirmación: sumar acá una
+# función que escribe es sacar el freno.
+LEE_DEL_NEGOCIO = {
+    "acceso_celular.leer_json", "acceso_celular.reemplazar_json",       # voz.json: la clave, desde la consola
+    "bulk_edit._explica_la_venta", "depositos.listar_depositos", "depositos.stock_de_producto",
+    "panel_celular.lineas_eliminadas", "panel_celular.listar_alertas", "panel_celular.movimientos",
+    "panel_celular.ofertas_para_pantalla", "panel_celular.productos_por_codigo", "panel_celular.resumen_dashboard",
+    "panel_celular.telegram_habilitado", "panel_celular.ver_filtro", "paths.get_base_path", "precios.iva_implicito",
+    "precios.resumen_costos", "vencimientos.MAS_ADELANTE", "vencimientos.listar", "vencimientos.texto_faltan",
+    "vencimientos.vista"}
+ESCRITURA_SQL = re.compile(r"\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE(?!\s+SET\b)|DELETE\s+FROM|REPLACE\s+INTO|"
+                           r"(?:DROP|ALTER|CREATE)\s+\w+)\s+(\w+)", re.I)
+
+
+def lo_que_toca(codigo: str) -> tuple:
+    """(las tablas que escribe, lo que usa de los módulos de pos_core que no son de la voz)."""
+    arbol = ast.parse(codigo)
+    modulos, usa, tablas = {}, set(), set()
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.ImportFrom) and (nodo.module or "").split(".")[0] == "pos_core":
+            for alias in nodo.names:
+                if nodo.module == "pos_core":
+                    modulos[alias.asname or alias.name] = alias.name
+                elif not nodo.module.startswith("pos_core.voz_"):
+                    usa.add(f"{nodo.module.split('.', 1)[1]}.{alias.name}")
+        elif isinstance(nodo, ast.Import):
+            usa |= {alias.name for alias in nodo.names if alias.name.startswith("pos_core")}
+        elif isinstance(nodo, ast.Constant) and isinstance(nodo.value, str):
+            tablas |= set(ESCRITURA_SQL.findall(nodo.value))
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.Attribute) and isinstance(nodo.value, ast.Name):
+            modulo = modulos.get(nodo.value.id)
+            if modulo and not modulo.startswith("voz_"):
+                usa.add(f"{modulo}.{nodo.attr}")
+    return tablas, usa
+
+
+escribe, usa_del_resto = set(), set()
+for rel in VOZ:
+    with open(os.path.join(RAIZ, rel), encoding="utf-8") as f:
+        tablas, usa = lo_que_toca(f.read())
+    escribe, usa_del_resto = escribe | tablas, usa_del_resto | usa
+usa_del_resto -= {"db.get_connection", "db.transaction"}
+verificar(escribe == set(db.TABLAS_VOZ), "la voz solo escribe en sus dos tablas (los nombres que aprendió y cuánto se usó)",
+          f"la voz escribe en: {escribe}")
+verificar(usa_del_resto == LEE_DEL_NEGOCIO, "del resto del sistema la voz solo usa lecturas",
+          f"de más: {sorted(usa_del_resto - LEE_DEL_NEGOCIO)}; ya no usa: {sorted(LEE_DEL_NEGOCIO - usa_del_resto)}")
+verificar(lo_que_toca("from pos_core import precios as p\nfrom pos_core.products import crear_producto\n"
+                      "def f(c):\n    p.actualizar_precios()\n    c.execute('update Productos set stock = 1')\n")
+          == ({"Productos"}, {"precios.actualizar_precios", "products.crear_producto"}),
+          "la lectura de lo que toca la voz detecta una escritura metida a propósito", "detector de escrituras de la voz")
 with open(os.path.join(RAIZ, "services", "api_celular_autoprueba.py"), encoding="utf-8") as f:
     en_autoprueba = prohibidos_en(f.read())
 verificar(set(x.split(" ")[2] for x in en_autoprueba if x.startswith("llamada")) <= {"preparar_base", "crear_producto"},

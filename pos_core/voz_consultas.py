@@ -127,6 +127,15 @@ _MULETILLA = re.compile(r"^(?:ponele que|digamos(?: que)?|a ver|escuchame|decime
                         r"(?:te hago )?una (?:pregunta|consulta)|te (?:pregunto|consulto)|haceme (?:el|un) favor)[ ,]+(?=.)")
 
 
+# "El filtro de limpieza", "¿qué productos hay en el grupo Saphirus?": lo que va
+# después es el nombre del filtro, y lo de antes, si es esto, pide verlo.
+_UN_FILTRO = re.compile(r"\b(?:filtro|grupo) (?:(?:de|del|que se llama|llamado) )?(?:(?:la|las|los|el) )?(.+)")
+_VER_UN_FILTRO = re.compile(r"(?:(?:abri(?:me)?|ver|mostrar(?:me)?|entra(?:me)?|anda) )?(?:(?:que|cuantos|cuales) )?(?:son )?"
+                            r"(?:(?:los )?(?:productos|articulos|cosas|precios) )?(?:(?:hay|tiene|tengo|trae|estan|entran) )?"
+                            r"(?:adentro |dentro )?(?:en|del?|al?)? ?(?:el|ese|un)? ?")
+_CUALES_FILTROS = re.compile(r"(?:(?:que|cuales|cuantos) (?:son )?)?(?:(?:los|mis) )?(?:filtros|grupos)(?: (?:hay|tengo|tenemos|guardados?))*")
+
+
 def _sin_muletilla(texto: str) -> str:
     plano = " ".join(vt.sin_tildes(texto).split())
     m = _MULETILLA.match(plano)
@@ -298,6 +307,13 @@ class _Charla:
             # Se cierra lo que se le estaba preguntando, no de qué hablaban.
             return self._respuesta(RESPONDIDA, "De nada." if "gracias" in entero else "Bueno.",
                                    contexto=dict(self.antes.igual(), pregunta=None))
+        if _CUALES_FILTROS.fullmatch(plano):
+            hay = self.filtros.entradas
+            if 0 < len(hay) <= MAX_OPCIONES:
+                return self._preguntar(hay, ["resumen"], "")
+            decir = (f"Tenés {vt.entero_en_palabras(len(hay))} filtros. Decime «filtro» y el nombre del que querés."
+                     if hay else "No tenés filtros guardados.")
+            return self._respuesta(RESPONDIDA, decir, abrir={"pantalla": "filtros"})
         if _OTRA_VEZ.fullmatch(plano):
             if self.antes.opciones:
                 return self._preguntar(self.antes.opciones, self.antes.datos, self.antes.dicho)
@@ -358,7 +374,7 @@ class _Charla:
         """La ficha si la PC entiende TODA la frase; None si queda aunque sea
         una palabra sin explicar (esa la mira la IA)."""
         texto = _sin_muletilla(texto)
-        ficha = _del_negocio(texto, self.antes.negocio) or self._es_una_orden(texto)
+        ficha = _del_negocio(texto, self.antes.negocio) or self._ver_un_filtro(texto) or self._es_una_orden(texto)
         if ficha is not None:
             return ficha
         datos, resto = datos_dichos(texto)
@@ -391,6 +407,16 @@ class _Charla:
             return Ficha("producto", datos or self.antes.datos, productos=quedan, dicho=m.texto)
         e = self._la_que_dice_todo(self.productos, m)
         return Ficha("producto", datos, dicho=m.texto, productos=[e]) if e else None
+
+    def _ver_un_filtro(self, texto: str):
+        """"¿Qué hay en el filtro limpieza?": la ficha, o None si no es eso (o
+        no hay un filtro que se llame así)."""
+        plano = _sin_cortesia(_plano(texto))
+        nombrado = _UN_FILTRO.search(plano)
+        if nombrado is None or not _VER_UN_FILTRO.fullmatch(plano[:nombrado.start()]):
+            return None
+        f = self._la_que_dice_todo(self.filtros, vb.mencion(nombrado.group(1)))
+        return Ficha("filtro", ["resumen"], dicho=nombrado.group(1), filtros=[f]) if f else None
 
     def _lo_mismo(self, datos: list) -> Ficha:
         if self.antes.entrada is not None:
@@ -442,6 +468,12 @@ class _Charla:
     def _a_tientas(self) -> dict:
         """Sin la IA: si algo de la lista se parece bastante, se ofrece. Nunca
         se contesta directo, porque quedó algo sin entender."""
+        nombrado = _UN_FILTRO.search(_sin_cortesia(_plano(self.texto)))
+        if nombrado is not None:
+            m = vb.mencion(nombrado.group(1))
+            entradas = [e for _, e in self.filtros.puntuar(m)[:20]
+                        if 2 * sum(v >= 0.8 for v in self.filtros.cubre(m, e).values()) >= len(m.palabras) > 0]
+            return self._preguntar(entradas[:5], ["resumen"], m.texto) if entradas else self._de_filtro(Ficha("filtro"))
         datos, resto = datos_dichos(_sin_muletilla(self.texto))
         m = vb.mencion(_como_lo_nombro(_sin_cortesia(resto)))
         parecidas = self._parecidas([m])

@@ -1,13 +1,14 @@
 """Verbos de consola de ApiCelular.exe: definir-pin, definir-pin-deposito,
 quitar-acceso-deposito, cerrar-sesiones, habilitar, deshabilitar,
-diagnostico y consola.
+diagnostico, consola y los de la voz (definir-clave-ia, quitar-clave-ia,
+elegir-ia, definir-voz-microsoft, quitar-voz-microsoft).
 
 La base ya la fijó services/api_celular_servicio.py (--base, o la carpeta
 padre del exe). Todos escriben en logs\\api_celular_cli.log y NUNCA en el
 log del servicio: en Windows rotar un archivo que tiene abierto otro
 proceso falla y crece sin límite.
 
-Regla 4: nada de esto imprime el PIN, tokens ni IPs. Una captura de esta
+Regla 4: nada de esto imprime el PIN, claves, tokens ni IPs. Una captura de esta
 consola es un chat igual.
 """
 
@@ -21,10 +22,15 @@ import subprocess
 import sys
 import time
 
-from pos_core import acceso_celular, config, db, panel_celular, paths
+from pos_core import acceso_celular, config, db, panel_celular, paths, voz_ia, voz_microsoft
 
 TEXTO_PIN_ARGUMENTO = ("No escribas el PIN en la línea de comandos: queda en el historial de PowerShell. "
                        "Corré solo «ApiCelular.exe definir-pin» y escribilo cuando lo pida.")
+TEXTO_CLAVE_ARGUMENTO = ("No escribas la clave en la línea de comandos: queda en el historial. Corré solo "
+                         "«ApiCelular.exe {verbo}» y pegala cuando la pida.")
+TEXTO_PEGAR = "Pegala con el botón derecho del mouse (no se ve) y apretá Enter: "
+TEXTO_VOZ_DANADO = ("El archivo de la voz (api_celular\\voz.json) está dañado: no se guardó nada. Hay que revisarlo en la "
+                    "PC.")
 TEXTO_DEPOSITO_SIN_TABLAS = ("La base todavía no tiene lo de los depósitos: corré el Actualizador (o abrí la Caja "
                              "una vez) y probá de nuevo. No se guardó nada.")
 TEXTO_CONSOLA = ("Solo para desarrollo. En la PC del local NO: si aparece el cartel del firewall y alguien "
@@ -206,12 +212,192 @@ def cambiar_habilitado(habilitado: bool) -> int:
 
 
 # --------------------------------------------------------------------- #
+# La voz: la clave de la IA y la de la voz de Microsoft
+# --------------------------------------------------------------------- #
+
+def _leer_clave(pregunta: str) -> str:
+    """Lo que se pega en la consola, sin mostrarlo. Si no hay teclado (la clave
+    llega por SSH, con «... | ssh ... definir-clave-ia») se lee de la entrada."""
+    if sys.stdin is not None and not sys.stdin.isatty():
+        return sys.stdin.readline()
+    return getpass.getpass(pregunta)
+
+
+def _de_la_voz(hacer, verbo: str, args: list) -> int:
+    """Lo que tienen igual los verbos de la voz: dónde se paran, qué pasa si se
+    cancela y la pausa del final."""
+    pausa = "--pausa" in args
+    try:
+        ruta = panel_celular.ruta_base_datos()
+        if not os.path.isfile(ruta):
+            print(f"No encontré la base en {ruta}. ApiCelular tiene que estar en C:\\SistemaDual\\ApiCelular.")
+            return 2
+        _configurar_logs()
+        db.usar_solo_base_existente(ruta)
+        return hacer([a for a in args if a != "--pausa"], verbo)
+    except (KeyboardInterrupt, EOFError):
+        print("\nCancelado: no se guardó nada.")
+        return 1
+    except voz_ia.ConfigIlegible:
+        _log().error("%s: voz.json ilegible, no se tocó nada", verbo)
+        print(TEXTO_VOZ_DANADO)
+        return 1
+    except OSError as e:
+        _log().error("%s: no se pudo guardar voz.json (%s)", verbo, type(e).__name__)
+        print("No se pudo guardar: probá de nuevo como administrador.")
+        return 1
+    finally:
+        db.cerrar_conexion()
+        if pausa:
+            _pausar()
+
+
+def _pedir_clave(pregunta: str, validar, probar):
+    """La clave ya probada, o None. `probar` devuelve False si no la aceptan: ahí
+    se vuelve a pedir (salvo que haya llegado por la entrada: es una sola)."""
+    for _ in range(3 if sys.stdin is None or sys.stdin.isatty() else 1):
+        try:
+            clave = validar(_leer_clave(pregunta + TEXTO_PEGAR))
+        except ValueError as e:
+            print(e)
+            continue
+        if probar(clave):
+            return clave
+    print("No se guardó ninguna clave.")
+    return None
+
+
+def _probar_ia(clave: str, modelo: str):
+    """True si anduvo, False si no la aceptan, None si ahora no se puede saber."""
+    print(f"Probando la IA ({modelo})...")
+    try:
+        segundos = voz_ia.probar(clave, modelo)
+    except voz_ia.IaNoDisponible as e:
+        print(e)
+        return False if e.motivo == "clave" else None
+    print(f"La IA contestó en {segundos:.1f} segundos.".replace(".", ",", 1))
+    return True
+
+
+def _definir_clave_ia(resto: list, verbo: str) -> int:
+    if resto:
+        print(TEXTO_CLAVE_ARGUMENTO.format(verbo=verbo))
+        return 2
+    modelo, como_dio = voz_ia.leer_config()["modelo"], []
+
+    def probar(clave):
+        como_dio.append(_probar_ia(clave, modelo))
+        return como_dio[-1] is not False
+
+    clave = _pedir_clave("Clave de la IA (empieza con sk-ant-). ", voz_ia.validar_clave, probar)
+    if clave is None:
+        return 1
+    voz_ia.guardar_config(clave_ia=clave)
+    _log().info("Clave de la IA cargada desde la consola (la prueba %s)", "anduvo" if como_dio[-1] else "no anduvo")
+    if como_dio[-1]:
+        print("Listo: la clave quedó guardada y la voz ya la usa.")
+        return 0
+    print("La clave quedó guardada, pero la prueba no anduvo: mientras tanto la voz sigue con las frases simples.")
+    return 1
+
+
+def _quitar_clave_ia(_resto: list, _verbo: str) -> int:
+    voz_ia.guardar_config(clave_ia="")
+    _log().info("Clave de la IA quitada desde la consola")
+    print("Listo: la voz ya no usa la IA. Sigue entendiendo las frases simples.")
+    return 0
+
+
+def _elegir_ia(resto: list, _verbo: str) -> int:
+    if len(resto) != 1 or resto[0].lower() not in voz_ia.MODELOS:
+        print(f"Falta decir cuál: ApiCelular.exe elegir-ia {'|'.join(voz_ia.MODELOS)}. "
+              f"Ahora está {voz_ia.leer_config()['modelo']}.")
+        return 2
+    modelo = resto[0].lower()
+    config_voz = voz_ia.guardar_config(modelo=modelo)
+    _log().info("IA de la voz: %s (desde la consola)", modelo)
+    print(f"Listo: la voz usa {modelo}.")
+    if config_voz["clave_ia"] and not _probar_ia(config_voz["clave_ia"], modelo):
+        return 1
+    return 0
+
+
+def _definir_voz_microsoft(resto: list, verbo: str) -> int:
+    region = None
+    if resto[:1] == ["--region"] and len(resto) >= 2:
+        region, resto = resto[1], resto[2:]
+    elif resto and resto[0].startswith("--region="):
+        region, resto = resto[0].split("=", 1)[1], resto[1:]
+    if resto:
+        print(TEXTO_CLAVE_ARGUMENTO.format(verbo=verbo))
+        return 2
+    if region is None and not sys.stdin.isatty():
+        print(f"Falta la región: ApiCelular.exe {verbo} --region brazilsouth")
+        return 2
+    try:
+        region = voz_microsoft.validar_region(region or input("Región del recurso (por ejemplo brazilsouth): "))
+    except ValueError as e:
+        print(e)
+        return 2
+    como_dio = []
+
+    def probar(clave):
+        print("Probando la voz...")
+        try:
+            voz_microsoft.hablar("Hola.", "elena", clave=clave, region=region)
+            como_dio.append(True)
+        except voz_microsoft.VozNoDisponible as e:
+            print(e)
+            como_dio.append(False if e.motivo == "clave" else None)
+        return como_dio[-1] is not False
+
+    clave = _pedir_clave("Clave de la voz de Microsoft. ", voz_microsoft.validar_clave, probar)
+    if clave is None:
+        return 1
+    voz_ia.guardar_config(clave_microsoft=clave, region_microsoft=region)
+    _log().info("Voz de Microsoft cargada desde la consola (la prueba %s)", "anduvo" if como_dio[-1] else "no anduvo")
+    if como_dio[-1]:
+        print("Listo: en los ajustes de la app ya se puede elegir Elena o Tomás.")
+        return 0
+    print("La clave quedó guardada, pero la prueba no anduvo: mientras tanto habla la voz del celular.")
+    return 1
+
+
+def _quitar_voz_microsoft(_resto: list, _verbo: str) -> int:
+    voz_ia.guardar_config(clave_microsoft="", region_microsoft="")
+    _log().info("Voz de Microsoft quitada desde la consola")
+    print("Listo: la app vuelve a hablar con la voz del celular.")
+    return 0
+
+
+VERBOS_VOZ = {"definir-clave-ia": _definir_clave_ia, "quitar-clave-ia": _quitar_clave_ia, "elegir-ia": _elegir_ia,
+              "definir-voz-microsoft": _definir_voz_microsoft, "quitar-voz-microsoft": _quitar_voz_microsoft}
+
+
+# --------------------------------------------------------------------- #
 # diagnostico
 # --------------------------------------------------------------------- #
 
 def _fila(ok, texto: str, detalle: str = "") -> None:
     marca = "[SI]" if ok else "[NO]" if ok is False else "[--]"
     print(tapar_ips(f"{marca} {texto}" + (f" — {detalle}" if detalle else "")))
+
+
+def _fila_de_la_voz() -> None:
+    """Si está cargada y cuánto se usa: nunca la clave. No la prueba, porque el
+    diagnóstico solo lee (y una pregunta a la IA se paga)."""
+    try:
+        cfg = voz_ia.leer_config()
+        hoy, mes = voz_ia.consultas_de_hoy(), voz_ia.uso_del_mes()["consultas"]
+        _fila(True if cfg["clave_ia"] else None, "La voz usa la IA",
+              f"{cfg['modelo']}, {hoy} consultas hoy (tope {cfg['tope_diario']}), {mes} este mes" if cfg["clave_ia"] else
+              "no está cargada: entiende las frases simples (ApiCelular.exe definir-clave-ia)")
+        _fila(True if voz_microsoft.disponible() else None, "La voz argentina de Microsoft",
+              "cargada" if voz_microsoft.disponible() else "no está cargada: habla la voz del celular")
+    except Exception as e:
+        _fila(None, "La voz", f"no se pudo mirar ({type(e).__name__})")
+    finally:
+        db.cerrar_conexion()
 
 
 def _sw(nombre: str, *args, **kwargs):
@@ -331,6 +517,7 @@ def diagnostico() -> int:
         }
         ok_dep, texto_dep = textos_dep.get(estado_dep, (False, estado_dep))
         _fila(ok_dep, "PIN del celular del depósito", texto_dep)
+        _fila_de_la_voz()
 
     cfg = config.leer_config_celular()
     if not cfg["leido"]:
@@ -480,5 +667,7 @@ def main(verbo: str, args: list) -> int:
         return diagnostico()
     if verbo == "consola":
         return consola(args)
+    if verbo in VERBOS_VOZ:
+        return _de_la_voz(VERBOS_VOZ[verbo], verbo, args)
     print(f"Verbo desconocido: {verbo}")
     return 2

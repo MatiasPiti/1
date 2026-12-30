@@ -4,8 +4,8 @@ Arma una base de prueba en una carpeta temporal NUEVA (nunca toca la real:
 se niega si la carpeta ya tiene database\\stock.db), levanta el servidor de
 verdad en 127.0.0.1 y le hace pedidos HTTP reales. Así fuerza todas las
 importaciones tardías (uvicorn, python_multipart, pdfplumber/pdfminer,
-anyio): un --hidden-import que falte se descubre en el build y no en el
-local con el negocio esperando.
+anyio, la librería de la IA): un --hidden-import que falte se descubre en el
+build y no en el local con el negocio esperando.
 
 Es el ÚNICO módulo de la API que puede llamar preparar_base y crear_producto,
 y solo sobre su carpeta temporal.
@@ -18,9 +18,11 @@ import secrets
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 PIN_DE_PRUEBA = "482915"
 
@@ -79,6 +81,50 @@ def _pedir(base_url: str, metodo: str, ruta: str, *, cuerpo=None, token=None, ti
             return e.code, json.loads(e.read().decode("utf-8"))
         except Exception:
             return e.code, None
+
+
+class _IaDePrueba(BaseHTTPRequestHandler):
+    """Contesta como la IA, siempre lo mismo: que preguntó el precio del primer
+    producto de la lista. La autoprueba no sale a internet."""
+
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        ficha = {"que": "producto", "datos": ["precio"], "dicho": "la playadito", "productos": [1], "filtros": [],
+                 "todas": False, "no_tiene": "", "periodo": "ninguno", "buscar": ""}
+        datos = json.dumps({"id": "msg_autoprueba", "type": "message", "role": "assistant", "model": "autoprueba",
+                            "content": [{"type": "text", "text": json.dumps(ficha)}], "stop_reason": "end_turn",
+                            "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(datos)))
+        self.end_headers()
+        self.wfile.write(datos)
+
+
+def _probar_la_voz(url: str, token: str) -> None:
+    from pos_core import voz_ia
+    st, r = _pedir(url, "POST", "/api/voz/consulta", token=token, cuerpo={"texto": "a cuánto está la yerba playadito de un kilo"})
+    _esperar(st == 200 and r and r.get("estado") == "respondida" and "tres mil quinientos pesos" in r.get("decir", ""),
+             f"una pregunta por voz dio {st} ({r})")
+    # Con la IA: la librería entera, contra un servidor de mentira.
+    clave, donde = "sk-ant-" + "autoprueba" * 3, voz_ia.URL_BASE
+    ia = HTTPServer(("127.0.0.1", 0), _IaDePrueba)
+    threading.Thread(target=ia.serve_forever, daemon=True).start()
+    try:
+        voz_ia._cliente(clave)              # con la dirección de verdad: arma la conexión segura, sin usarla
+        voz_ia.URL_BASE = f"http://127.0.0.1:{ia.server_address[1]}"
+        voz_ia.guardar_config(clave_ia=clave)
+        st, r = _pedir(url, "POST", "/api/voz/consulta", token=token,
+                       cuerpo={"texto": "fijate la playadito esa que se lleva mi suegra a ver cuánto la tengo"})
+    finally:
+        voz_ia.URL_BASE = donde
+        ia.shutdown()
+        ia.server_close()
+    _esperar(st == 200 and r and r.get("estado") == "respondida" and r.get("aviso") is None
+             and voz_ia.consultas_de_hoy() == 1, f"una pregunta por voz con la IA dio {st} ({r})")
 
 
 def _esperar(cond: bool, que: str) -> None:
@@ -173,6 +219,8 @@ def autoprueba(carpeta: str = None, conservar: bool = False) -> tuple:
         _esperar(st == 200 and quitado and quitado.get("total") == 0, f"lo quitado del carrito dio {st} ({quitado})")
         st, vencen = _pedir(url, "GET", "/api/vencimientos", token=token)
         _esperar(st == 200 and vencen and vencen.get("lista") == [], f"los vencimientos dieron {st} ({vencen})")
+
+        _probar_la_voz(url, token)
 
         inicio = time.perf_counter()
         hashlib.pbkdf2_hmac("sha256", b"x" * 32, b"y" * 16, acceso_celular.ITERACIONES, 32)

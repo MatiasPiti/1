@@ -23,6 +23,7 @@ import logging
 import os
 import sqlite3
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -55,6 +56,11 @@ class IaNoDisponible(Exception):
         self.gasto = gasto          # (tokens de entrada, de salida) si contestó algo que no sirvió: se paga igual
 
 
+class ConfigIlegible(ValueError):
+    """voz.json existe y no se entiende. No se pisa: adentro puede haber una
+    clave que anda."""
+
+
 @dataclass
 class Ficha:
     """Lo que entendió la IA (o la PC sola, ver voz_consultas)."""
@@ -78,7 +84,7 @@ def ruta_config() -> str:
 
 
 _VACIA = {"clave_ia": "", "modelo": MODELO_POR_DEFECTO, "tope_diario": TOPE_DIARIO,
-          "clave_microsoft": "", "region_microsoft": "", "voz_microsoft": ""}
+          "clave_microsoft": "", "region_microsoft": ""}       # la voz de Microsoft, ver voz_microsoft
 
 
 def leer_config() -> dict:
@@ -101,13 +107,16 @@ def leer_config() -> dict:
 
 def guardar_config(**cambios) -> dict:
     """SOLO la CLI. Cambia lo que se le pasa y deja lo demás como estaba. Si
-    el archivo existe y no se puede leer, lanza: pisarlo perdería la clave."""
+    el archivo existe y no se puede leer, ConfigIlegible."""
     for clave, valor in cambios.items():
         if clave not in _VACIA or not isinstance(valor, type(_VACIA[clave])):
             raise ValueError(f"Dato desconocido: {clave}")
-    datos = acceso_celular.leer_json(ruta_config())
+    try:
+        datos = acceso_celular.leer_json(ruta_config())
+    except (OSError, ValueError) as e:
+        raise ConfigIlegible(f"no se pudo leer voz.json ({type(e).__name__})") from e
     if datos is not None and not isinstance(datos, dict):
-        raise ValueError("voz.json no tiene el formato esperado")
+        raise ConfigIlegible("voz.json no tiene el formato esperado")
     acceso_celular.reemplazar_json(ruta_config(), {**(datos or {}), **cambios})
     return leer_config()
 
@@ -278,6 +287,16 @@ def precalentar() -> None:
             _cliente(clave)
     except Exception:               # noqa: BLE001
         log.exception("No se pudo preparar la IA de la voz")
+
+
+def probar(clave: str, modelo: str) -> float:
+    """Una pregunta de prueba, para saber EN EL MOMENTO si la clave anda, y no
+    cuando Leo pregunte. Los segundos que tardó, o IaNoDisponible."""
+    _cliente(clave)                 # que no cuente lo que tarda en cargar la librería
+    antes = time.monotonic()
+    _, entrada, salida = preguntar("DIJO: a cuánto está la yerba\n\nPRODUCTOS\n1. YERBA 1KG", clave, modelo)
+    _anotar_uso(modelo, entrada, salida)
+    return time.monotonic() - antes
 
 
 def _llamar(cliente, modelo: str, contenido: str):

@@ -57,8 +57,10 @@ FIRMA = "otter-api-celular"
 # de pedidos que ya existían (los costos en POST /api/productos, y el IVA y el
 # código en POST /api/precios/recalcular): una PC de contrato 3 los ignora sin
 # avisar, así que la app los ofrece solo si la PC dice contrato 4.
-CONTRATO = 4
-VERSION_API = "2.4.0"
+# 5: la voz (/api/voz/...). Leo pregunta hablando y la PC contesta con lo que hay
+# en la base. De solo lectura, y toda en rutas nuevas: lo del 4 sigue igual.
+CONTRATO = 5
+VERSION_API = "2.5.0"
 PUERTO_POR_DEFECTO = 8766
 SERVICIO = "SistemaDualApiCelular"
 
@@ -68,8 +70,11 @@ LIMITE_JSON = 1024 * 1024
 LIMITE_PDF = 20 * 1024 * 1024
 RUTA_ANALIZAR = "/api/facturas/analizar"
 
+LIMITE_CONTEXTO_VOZ = 20_000    # el hilo de la charla que va y viene con cada pregunta (lo más largo son ~8.000)
+
 log = logging.getLogger("api_celular")
 log_cambios = logging.getLogger("api_celular.cambios")
+log_voz = logging.getLogger("api_celular.voz")
 
 REDES_TAILSCALE = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
 
@@ -117,11 +122,11 @@ _handlers_propios = []
 def configurar_logs(modo: str = "servicio") -> None:
     """Logs rotativos en <base>/logs.
 
-    modo "servicio" (también consola): api_celular.log (2 MB x 5) y
-    api_celular_cambios.log (1 MB x 10). modo "cli": api_celular_cli.log
-    (1 MB x 3) y NADA más: en Windows rotar un archivo que otro proceso
-    tiene abierto falla y el archivo crece sin límite, así que la consola y
-    el servicio nunca comparten archivo.
+    modo "servicio" (también consola): api_celular.log (2 MB x 5),
+    api_celular_cambios.log (1 MB x 10) y api_celular_voz.log (1 MB x 3). modo
+    "cli": api_celular_cli.log (1 MB x 3) y NADA más: en Windows rotar un
+    archivo que otro proceso tiene abierto falla y el archivo crece sin
+    límite, así que la consola y el servicio nunca comparten archivo.
     """
     carpeta = paths.logs_dir()
     raiz = logging.getLogger()
@@ -142,16 +147,18 @@ def configurar_logs(modo: str = "servicio") -> None:
     # access log de uvicorn queda apagado: incluye la query string.
     for nombre in ("uvicorn", "uvicorn.error"):
         logging.getLogger(nombre).propagate = True
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    for nombre in ("httpx", "httpx2"):          # el de la librería de la IA
+        logging.getLogger(nombre).setLevel(logging.WARNING)
 
-    log_cambios.propagate = False
+    log_cambios.propagate = log_voz.propagate = False
     if modo != "cli":
-        cambios = RotatingFileHandler(os.path.join(carpeta, "api_celular_cambios.log"),
-                                      maxBytes=1024 * 1024, backupCount=10, encoding="utf-8")
-        cambios.setFormatter(FormatterQueTapa("%(message)s"))
-        log_cambios.addHandler(cambios)
-        log_cambios.setLevel(logging.INFO)
-        _handlers_propios.append((log_cambios, cambios))
+        for lg, archivo, cuantos in ((log_cambios, "api_celular_cambios.log", 10), (log_voz, "api_celular_voz.log", 3)):
+            handler = RotatingFileHandler(os.path.join(carpeta, archivo), maxBytes=1024 * 1024, backupCount=cuantos,
+                                          encoding="utf-8")
+            handler.setFormatter(FormatterQueTapa("%(message)s"))
+            lg.addHandler(handler)
+            lg.setLevel(logging.INFO)
+            _handlers_propios.append((lg, handler))
 
 
 def cerrar_logs() -> None:
@@ -658,19 +665,19 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
     """La app FastAPI. `permitir_loopback_total` es SOLO para la autoprueba y
     las pruebas (deja entrar a todo desde 127.0.0.1): ninguna clave de config
     lo activa."""
-    from typing import Annotated, Dict, List, Literal, Optional, Union
+    from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
     import anyio.to_thread
     from fastapi import Depends, FastAPI, Query, Request
     from fastapi.exceptions import RequestValidationError
-    from fastapi.responses import JSONResponse
-    from pydantic import BaseModel, ConfigDict, Field
+    from fastapi.responses import JSONResponse, Response
+    from pydantic import AfterValidator, BaseModel, ConfigDict, Field
     from starlette.concurrency import run_in_threadpool
     from starlette.exceptions import HTTPException as StarletteHTTPException
     from starlette.middleware import Middleware
 
     from pos_core import (alerts, bulk_edit, depositos, filters, ofertas, precios, products, stock_service,
-                          vencimientos)
+                          vencimientos, voz_apodos, voz_consultas, voz_ia, voz_microsoft)
 
     db.usar_solo_base_existente(panel_celular.ruta_base_datos())
     estado = estado or EstadoApi()
@@ -1098,6 +1105,33 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
     class DiasAvisoIn(BaseModel):
         dias_aviso: Annotated[int, Field(ge=vencimientos.MINIMO_DIAS_AVISO, le=vencimientos.MAXIMO_DIAS_AVISO,
                                          strict=True)]
+
+    # La voz. El contexto lo arma la PC y el celular lo devuelve como vino: acá
+    # solo se le pone un límite, y pos_core revisa lo que trae adentro.
+    def _contexto_corto(contexto):
+        if contexto is not None and len(json.dumps(contexto, ensure_ascii=False)) > LIMITE_CONTEXTO_VOZ:
+            raise ValueError("demasiado largo")
+        return contexto
+
+    ContextoDeVoz = Annotated[Optional[Dict[str, Any]], AfterValidator(_contexto_corto)]
+    LoQueDijo = Annotated[str, Field(min_length=1, max_length=2000)]
+
+    class ConsultaDeVozIn(BaseModel):
+        # alternativas: las otras lecturas que dio el celular de lo mismo.
+        model_config = ConfigDict(str_strip_whitespace=True)
+        texto: LoQueDijo
+        alternativas: Annotated[List[LoQueDijo], Field(max_length=10)] = []
+        contexto: ContextoDeVoz = None
+
+    class ElegirEnVozIn(BaseModel):
+        # Tocó un botón de los que ofreció la pregunta: uno de los dos.
+        codigo: Optional[Codigo] = None
+        filtro: Optional[Annotated[str, Field(min_length=1, max_length=200)]] = None
+        contexto: ContextoDeVoz = None
+
+    class NoEraEseIn(BaseModel):
+        apodo_id: Optional[Annotated[int, Field(ge=1, strict=True)]] = None
+        contexto: ContextoDeVoz = None
 
     # ------------------------------------------------------------------ #
     # Endpoints
@@ -2089,6 +2123,91 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
         resumen = vencimientos.resumen()
         _cambio(request, sesion, "vencimientos_dias_aviso", None, antes, resumen["dias_aviso"])
         return resumen
+
+    # ------------------------------------------------------------------ #
+    # La voz (contrato 5): Leo pregunta hablando. El celular manda el texto y
+    # la PC contesta con la frase para decir y la tarjeta para mostrar. NO
+    # cambia nada del negocio; lo único que se guarda es cómo llama a cada
+    # producto. Si la IA no puede contestar no es un error: viene en `aviso`.
+    # Solo con la sesión de Leo. La lógica vive en pos_core/voz_consultas.py.
+    # ------------------------------------------------------------------ #
+
+    def _contestar_voz(sesion: dict, pedido: dict, contestar) -> dict:
+        antes = time.monotonic()
+        r = contestar()
+        # Qué escuchó el celular y a qué producto fue: con eso se ve si entiende
+        # mal una marca. Queda en la PC, y sin los números que se contestaron.
+        try:
+            log_voz.info(json.dumps({
+                "fecha": datetime.now().isoformat(timespec="milliseconds"), "sesion": sesion["sid"], **pedido,
+                "estado": r["estado"], "producto": r["contexto"]["codigo"], "filtro": r["contexto"]["filtro"],
+                "negocio": r["contexto"]["negocio"], "datos": r["contexto"]["datos"], "opciones": len(r["opciones"]),
+                "ia": r["aviso"]["motivo"] if r["aviso"] else None,
+                "segundos": round(time.monotonic() - antes, 2)}, ensure_ascii=False))
+        except Exception:
+            log.exception("No se pudo anotar lo que se preguntó por voz")
+        return dict(r, audio=voz_microsoft.guardar(r["decir"]) if voz_microsoft.disponible() else None)
+
+    @app.post("/api/voz/consulta")
+    @con_base
+    def voz_consulta(datos: ConsultaDeVozIn, sesion: dict = Depends(autenticar)):
+        return _contestar_voz(sesion, {"dijo": datos.texto, "o": datos.alternativas},
+                              lambda: voz_consultas.consultar(datos.texto, alternativas=datos.alternativas,
+                                                              contexto=datos.contexto, usuario=_quien(sesion)))
+
+    @app.post("/api/voz/elegir")
+    @con_base
+    def voz_elegir(datos: ElegirEnVozIn, sesion: dict = Depends(autenticar)):
+        if (datos.codigo is None) == (datos.filtro is None):
+            raise ErrorApi(400, "dato_invalido", "Falta decir cuál se eligió: un producto o un filtro.")
+        return _contestar_voz(sesion, {"eligio": datos.codigo or datos.filtro},
+                              lambda: voz_consultas.elegir(codigo=datos.codigo, filtro=datos.filtro,
+                                                           contexto=datos.contexto, usuario=_quien(sesion)))
+
+    @app.post("/api/voz/no-era-ese")
+    @con_base
+    def voz_no_era_ese(datos: NoEraEseIn, sesion: dict = Depends(autenticar)):
+        era = (datos.contexto or {}).get("codigo")
+        return _contestar_voz(sesion, {"no_era": str(era)[:64] if era else None},
+                              lambda: voz_consultas.no_era_ese(contexto=datos.contexto, apodo_id=datos.apodo_id,
+                                                               usuario=_quien(sesion)))
+
+    @app.get("/api/voz/estado")
+    @con_base
+    def voz_estado(sesion: dict = Depends(autenticar)):
+        cfg = voz_ia.leer_config()
+        return {"ia": {"cargada": bool(cfg["clave_ia"]), "consultas_hoy": voz_ia.consultas_de_hoy(),
+                       "tope_diario": cfg["tope_diario"], "consultas_mes": voz_ia.uso_del_mes()["consultas"]},
+                "voces": voz_microsoft.voces(), "apodos": len(voz_apodos.listar())}
+
+    @app.get("/api/voz/apodos")
+    @con_base
+    def voz_ver_apodos(sesion: dict = Depends(autenticar)):
+        return voz_apodos.listar()
+
+    @app.delete("/api/voz/apodos/{apodo_id}")
+    @con_base
+    def voz_olvidar_apodo(apodo_id: int, request: Request, sesion: dict = Depends(autenticar)):
+        # Repetirlo tras un corte no es un error: "borrado": false es que ya no estaba.
+        antes = next((a for a in voz_apodos.listar() if a["id"] == apodo_id), None)
+        borrado = voz_apodos.olvidar(apodo_id)
+        if borrado:
+            _cambio(request, sesion, "voz_olvidar", antes["codigo"] if antes else None, antes and antes["dicho"], None)
+        return {"id": apodo_id, "borrado": borrado}
+
+    @app.get("/api/voz/audio/{numero}")
+    def voz_audio(numero: str, voz: Literal[tuple(voz_microsoft.VOCES)] = Query(...),
+                  sesion: dict = Depends(autenticar)):
+        # Solo se lee en voz alta lo que armó la PC (o la muestra): el celular
+        # no manda el texto. No toca la base.
+        texto = voz_microsoft.texto_de(numero)
+        if texto is None:
+            raise ErrorApi(404, "audio_no_existe", "Esa respuesta ya no está para escucharla.")
+        try:
+            sonido = voz_microsoft.hablar(texto, voz)
+        except voz_microsoft.VozNoDisponible as e:
+            raise ErrorApi(503, "voz_no_disponible", str(e), motivo=e.motivo) from None
+        return Response(content=sonido, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
     return app
 

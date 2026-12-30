@@ -429,6 +429,21 @@ with db.transaction() as conn:
 leo = Charla()
 r = leo.dice("el filtro para el mate")
 verificar(r["estado"] in (vc.RESPONDIDA, vc.PREGUNTA), "un filtro por su nombre", str(r))
+for frase in ("qué hay en el filtro mate cocido y té", "mostrame el filtro mate cocido y té", "abrí el grupo mate cocido y te",
+              "cuántos productos tiene el filtro de mate cocido y té"):
+    r = Charla().dice(frase)
+    verificar(titulo(r) == "Mate cocido y té" and r["aviso"] is None, f"\"{frase}\"", str(r))
+leo = Charla()
+r = leo.dice("qué filtros tengo")
+verificar(r["estado"] == vc.PREGUNTA and "Mate cocido y té" in [o["filtro"] for o in r["opciones"]],
+          "\"que filtros tengo\": si son pocos los ofrece", str(r))
+r = leo.toca(next(o for o in r["opciones"] if o["filtro"] == "Mate cocido y té"))
+verificar(titulo(r) == "Mate cocido y té" and r["apodo"] is None, "tocar el boton de un filtro", str(r))
+r = Charla().dice("contame del filtro del mate que hice ayer")
+verificar(r["estado"] == vc.PREGUNTA and all(o["filtro"] for o in r["opciones"]),
+          "dice filtro y no se entiende el nombre: ofrece filtros, no productos", str(r))
+r = Charla().dice("contame algo del filtro ferretería")
+verificar(r["estado"] == vc.NO_ENTENDI and "No encontré ese filtro" in r["decir"], "un filtro que no esta: lo dice", str(r))
 r = Charla().dice("el filtro mate cocido y té")
 verificar(titulo(r) == "Mate cocido y té" and r["abrir"] == {"pantalla": "filtro", "nombre": "Mate cocido y té"}
           and "un producto" in r["decir"], "con el nombre completo contesta y deja abrirlo", str(r))

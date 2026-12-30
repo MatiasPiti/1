@@ -8,6 +8,9 @@
     ApiCelular.exe cerrar-sesiones [--base DIR]
     ApiCelular.exe habilitar|deshabilitar [--base DIR]
     ApiCelular.exe diagnostico [--base DIR]
+    ApiCelular.exe definir-clave-ia | quitar-clave-ia [--base DIR] [--pausa]   la IA de la voz
+    ApiCelular.exe elegir-ia haiku|sonnet|opus [--base DIR]
+    ApiCelular.exe definir-voz-microsoft [--region R] | quitar-voz-microsoft [--base DIR] [--pausa]
     ApiCelular.exe consola [--base DIR] [--puerto N]  (desarrollo: NO en la PC del local)
     ApiCelular.exe autoprueba [--conservar]          (base temporal propia; nunca toca la real)
 
@@ -23,6 +26,7 @@ import glob
 import os
 import sys
 import tempfile
+import threading
 import time
 
 if __package__ in (None, ""):
@@ -34,9 +38,10 @@ NOMBRE_SERVICIO = "SistemaDualApiCelular"
 VERBOS_PYWIN32 = ("install", "update", "start", "stop", "remove")
 VERBOS_RECHAZADOS = ("debug", "restart")
 VERBOS_CLI = ("definir-pin", "definir-pin-deposito", "quitar-acceso-deposito", "cerrar-sesiones", "habilitar",
-              "deshabilitar", "diagnostico", "consola")
+              "deshabilitar", "diagnostico", "consola", "definir-clave-ia", "quitar-clave-ia", "elegir-ia",
+              "definir-voz-microsoft", "quitar-voz-microsoft")
 # Opciones que llevan un valor detrás (de pywin32 y nuestras).
-_CON_VALOR = {"--base", "--puerto", "--startup", "--username", "--password", "--perfmonini",
+_CON_VALOR = {"--base", "--puerto", "--region", "--startup", "--username", "--password", "--perfmonini",
               "--perfmondll", "--wait"}
 
 TEXTO_RECHAZADO = "Ese verbo no existe en ApiCelular. Para desarrollo usá «consola»."
@@ -148,6 +153,13 @@ def _correr_servicio(servicio) -> None:
         db.cerrar_conexion()
     except Exception:
         log.exception("No se pudo anotar el estado de arranque")
+    try:
+        # La librería de la IA tarda un par de segundos en cargar: se hace acá, aparte,
+        # y la primera pregunta del día no espera. Sin clave no hace nada.
+        from pos_core import voz_ia
+        threading.Thread(target=voz_ia.precalentar, name="voz-ia", daemon=True).start()
+    except Exception:
+        log.exception("No se pudo preparar la voz")
     estado = api_celular.EstadoApi()
     servicio.supervisor = api_celular.Supervisor(autochequeo=True, estado=estado)
     while True:

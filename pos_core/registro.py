@@ -26,6 +26,7 @@ class FormatterQueTapa(logging.Formatter):
         re.compile(r"Bearer \S+"),                # encabezado Authorization
         re.compile(r"v2\.[\w-]+\.[\w-]+"),        # token de sesión de la app
         re.compile(r"sk-ant-[\w-]+"),             # la clave de la IA de la voz
+        re.compile(r"(?i)subscription-key\W+\w+"),  # la de la voz de Microsoft, en su encabezado
     )
 
     def format(self, record):

@@ -201,7 +201,7 @@ with B.cliente(app) as c:
                 mal_declaradas.append(f"{metodo} {ruta.path}: {sorted(nombres)}")
             url = (ruta.path.replace("{codigo:path}", B.YERBA).replace("{nombre:path}", "Almacen")
                    .replace("{deposito_id}", str(dep_id)).replace("{vencimiento_id}", "1")
-                   .replace("{oferta_id}", "1"))
+                   .replace("{oferta_id}", "1").replace("{apodo_id}", "1").replace("{numero}", "muestra"))
             if "{" in url:
                 mal_declaradas.append(f"{metodo} {url}: la prueba no sabe qué poner en el hueco")
             if metodo == "DELETE":

@@ -1,5 +1,5 @@
-"""Un servidor local que se hace pasar por la IA (no es una prueba: no empieza
-con test_, así correr_todos.py no lo corre solo).
+"""Un servidor local que se hace pasar por la IA, y otro por la voz de Microsoft
+(no es una prueba: no empieza con test_, así correr_todos.py no lo corre solo).
 
 La voz se prueba con la librería de verdad y la red de verdad (127.0.0.1): lo
 único de mentira es quién contesta. Cada prueba le dice qué contestar, y queda
@@ -15,12 +15,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from pos_core import voz_ia  # noqa: E402
+from pos_core import voz_ia, voz_microsoft  # noqa: E402
 
 # Una prueba no sale nunca a internet: fuera del `with`, a donde se llama no hay nadie.
-voz_ia.URL_BASE = "http://127.0.0.1:9"
+voz_ia.URL_BASE = voz_microsoft.URL = "http://127.0.0.1:9"
 
 CLAVE = "sk-ant-" + "DE-PRUEBA-" * 3       # no es una clave: tiene la forma, nada más
+CLAVE_MICROSOFT = "PRUEBA" * 6
 
 FICHA_VACIA = {"que": "producto", "datos": [], "dicho": "", "productos": [], "filtros": [], "todas": False, "no_tiene": "",
                "periodo": "ninguno", "buscar": ""}
@@ -139,3 +140,42 @@ class IaDeMentira:
     @property
     def ultimo(self) -> Pedido:
         return self.pedidos[-1]
+
+
+class VozDeMentira:
+    """with VozDeMentira() as voz: contesta un "mp3" con lo que le mandaron a
+    leer. voz.estado = 429 para que se niegue."""
+
+    def __init__(self):
+        self.pedidos, self.estado = [], 200
+        voz = self
+
+        class _Atiende(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                cuerpo = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8")
+                voz.pedidos.append(({k.lower(): v for k, v in self.headers.items()}, cuerpo))
+                datos = b"ID3" + cuerpo.encode("utf-8") if voz.estado == 200 else b""
+                self.send_response(voz.estado)
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("Content-Length", str(len(datos)))
+                self.end_headers()
+                self.wfile.write(datos)
+
+        self._servidor = ThreadingHTTPServer(("127.0.0.1", 0), _Atiende)
+        self._servidor.daemon_threads = True
+        self.url = f"http://127.0.0.1:{self._servidor.server_address[1]}/{{region}}/v1"
+
+    def __enter__(self):
+        threading.Thread(target=self._servidor.serve_forever, daemon=True).start()
+        self._antes, voz_microsoft.URL = voz_microsoft.URL, self.url
+        return self
+
+    def __exit__(self, *_):
+        voz_microsoft.URL = self._antes
+        self._servidor.shutdown()
+        self._servidor.server_close()

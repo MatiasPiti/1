@@ -5,7 +5,7 @@ REM Se corre desde la raiz del repo: build\compilar_api_celular.bat
 REM Sin --windowed/--noconsole A PROPOSITO (igual que StockService): sin consola, "install" falla
 REM sin mostrar nada y "definir-pin" no puede pedir el PIN.
 REM Los --hidden-import son todo lo que se importa ADENTRO de una funcion (pywin32, uvicorn,
-REM multipart, pdfminer, los modulos propios): si el analisis automatico no los agarra, el .exe
+REM multipart, pdfminer, la libreria de la IA, los modulos propios): si no se agarran solos, el .exe
 REM compila igual y falla recien en el local. La autoprueba del final los fuerza a todos.
 REM El Python del venv del repo si existe, igual que build_all.bat (el CI no tiene venv: usa
 REM el python del PATH, que ahi es el 3.12 que instala el workflow).
@@ -17,10 +17,11 @@ if exist venv\Scripts\python.exe set "PY=venv\Scripts\python.exe"
     --hidden-import win32timezone --hidden-import servicemanager --hidden-import win32serviceutil ^
     --hidden-import win32service --hidden-import win32event --hidden-import win32process --hidden-import win32api ^
     --collect-submodules uvicorn --collect-submodules anyio --hidden-import python_multipart ^
-    --collect-data pdfminer ^
+    --collect-data pdfminer --hidden-import anthropic --hidden-import truststore ^
     --hidden-import pos_core.servicio_windows --hidden-import pos_core.acceso_celular ^
     --hidden-import pos_core.panel_celular --hidden-import pos_core.telegram_bot --hidden-import pos_core.depositos ^
     --hidden-import pos_core.ofertas --hidden-import pos_core.audit --hidden-import pos_core.vencimientos ^
+    --hidden-import pos_core.voz_consultas --hidden-import pos_core.voz_ia --hidden-import pos_core.voz_microsoft ^
     --hidden-import services.api_celular --hidden-import services.api_celular_cli ^
     --hidden-import services.api_celular_autoprueba ^
     --exclude-module tkinter --exclude-module matplotlib --exclude-module numpy ^

@@ -673,7 +673,8 @@ PEDIDOS = [
 
 def rutas_nuevas(app) -> set:
     """Las rutas de Leo que no están en el contrato 3: si se agrega una, esta
-    prueba obliga a sumarla a PEDIDOS."""
+    prueba obliga a sumarla a PEDIDOS. Las de la voz las mira
+    test_api_celular_contrato_5.py."""
     from fastapi.routing import APIRoute
     todas = {(m, r.path) for r in app.routes if isinstance(r, APIRoute) for m in r.methods}
     viejas = {("GET", "/api/depositos"), ("GET", "/api/depositos/movimientos"), ("GET", "/api/depositos/{deposito_id}")}
@@ -681,7 +682,7 @@ def rutas_nuevas(app) -> set:
     conocidas = {(e["metodo"], re.sub(r"^(/api/(?:productos|precios))/\d+$", r"\1/{codigo:path}",
                                       re.sub(r"^/api/filtros/.+$", "/api/filtros/{nombre:path}",
                                              e["ruta"].split("?")[0]))) for e in del_3}
-    return {x for x in todas if not x[1].startswith("/api/deposito/")} - viejas - conocidas
+    return {x for x in todas if not x[1].startswith(("/api/deposito/", "/api/voz/"))} - viejas - conocidas
 
 
 def con_forma(ruta: str) -> str:
@@ -781,8 +782,8 @@ if ESCRIBIR and not fallos:
 
 contrato = B.Contrato(B.cargar_fixture(4))
 fx = contrato.fixture
-verificar(fx["contrato"] == api_celular.CONTRATO and fx["firma"] == api_celular.FIRMA,
-          "el contrato 4 es el que declara la API", f"{fx['contrato']} {fx['firma']}")
+verificar(fx["contrato"] == 4 <= api_celular.CONTRATO and fx["firma"] == api_celular.FIRMA,
+          "la API sigue cumpliendo el contrato 4", f"{fx['contrato']} {fx['firma']}")
 errores = contrato.errores_del_fixture()
 verificar(not errores, "el fixture del contrato 4 es válido (cada anulable aparece lleno y vacío)", f"{errores}")
 verificar(set(fx["ejemplos"]) == set(ejemplos), f"se compararon los {len(ejemplos)} ejemplos",

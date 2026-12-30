@@ -103,9 +103,9 @@ try:
 except (ValueError, OSError):
     verificar(open(ruta, encoding="utf-8").read() == bueno[:40], "y no se pisa: se perderia la clave", "lo piso igual")
 with open(ruta, "w", encoding="utf-8") as f:
-    json.dump({"clave_ia": CLAVE, "modelo": "gpt", "tope_diario": -3, "sobra": 1, "voz_microsoft": 7}, f)
+    json.dump({"clave_ia": CLAVE, "modelo": "gpt", "tope_diario": -3, "sobra": 1, "region_microsoft": 7}, f)
 c = voz_ia.leer_config()
-verificar(c["clave_ia"] == CLAVE and c["modelo"] == "opus" and c["tope_diario"] == 300 and "sobra" not in c and c["voz_microsoft"] == "",
+verificar(c["clave_ia"] == CLAVE and c["modelo"] == "opus" and c["tope_diario"] == 300 and "sobra" not in c and c["region_microsoft"] == "",
           "lo que tiene un valor que no va, queda en el de fabrica", str(c)[:80])
 malas = ["", "hola", "sk-ant-corta", CLAVE[:20] + " " + CLAVE[20:], "AIza" + "x" * 40]
 aceptadas = []

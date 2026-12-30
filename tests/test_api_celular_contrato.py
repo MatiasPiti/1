@@ -8,8 +8,8 @@ siempre de main, como lo vería el Panel de la PC:
 - que la forma de cada respuesta sea la del contrato compartido con la app
   (apps/movil_dueno/test/fixtures/contrato_api_celular_v3.json): si la API
   cambia un campo y la app no, la app se rompe en el celular de Leo y acá
-  no se ve. Lo que se agregó después (contrato 4) está en
-  test_api_celular_contrato_4.py: estas rutas tienen que seguir contestando
+  no se ve. Lo que se agregó después está en test_api_celular_contrato_4.py
+  y test_api_celular_contrato_5.py: estas rutas tienen que seguir contestando
   igual, porque una app sin actualizar las usa tal cual;
 - que los precios guarden lo que vio el dueño y NO inventen costos, y que
   una factura cargada mientras la hoja estaba abierta no se pise (el caso
@@ -203,8 +203,8 @@ with B.cliente(app) as c:
     # ---------------- Salud ----------------
     r = pedir(c, "GET", "/api/salud", ejemplo="salud")
     s = r.json()
-    verificar(s.get("servicio") == "otter-api-celular" and s.get("contrato") == 4,
-              "salud trae la firma otter-api-celular y el contrato 4", f"salud no trae la firma: {s}")
+    verificar(s.get("servicio") == "otter-api-celular" and s.get("contrato") == 5,
+              "salud trae la firma otter-api-celular y el contrato 5", f"salud no trae la firma: {s}")
     verificar(s.get("nombre_local") == B.NOMBRE_LOCAL, "salud muestra el nombre del local del config.ini real",
               f"salud mostró nombre_local={s.get('nombre_local')!r}")
     verificar(s.get("compilado") == "desarrollo", "sin congelar, salud dice compilado = desarrollo",
