@@ -161,6 +161,19 @@ def autoprueba(carpeta: str = None, conservar: bool = False) -> tuple:
         _esperar(st == 200 and [f.get("nombre") for f in filtros or []] == ["Autoprueba"],
                  f"la lista de filtros dio {st} ({filtros})")
 
+        # Lo del contrato 4: cada una entra por un módulo distinto de pos_core.
+        st, filas = _pedir(url, "POST", "/api/ganancia/previsualizar", token=token,
+                           cuerpo={"codigos": ["7790001000011"], "margen": 30})
+        _esperar(st == 200 and filas and filas[0].get("ok") is False, f"la misma ganancia dio {st} ({filas})")
+        st, oferta = _pedir(url, "POST", "/api/ofertas", token=token,
+                            cuerpo={"codigo": "7790002000028", "tipo_descuento": "PORCENTAJE", "valor": 10, "dias": 7,
+                                    "precio_normal": 2500})
+        _esperar(st == 200 and oferta and oferta.get("precio_que_cobra") == 2250, f"crear una oferta dio {st} ({oferta})")
+        st, quitado = _pedir(url, "GET", "/api/lineas-eliminadas", token=token)
+        _esperar(st == 200 and quitado and quitado.get("total") == 0, f"lo quitado del carrito dio {st} ({quitado})")
+        st, vencen = _pedir(url, "GET", "/api/vencimientos", token=token)
+        _esperar(st == 200 and vencen and vencen.get("lista") == [], f"los vencimientos dieron {st} ({vencen})")
+
         inicio = time.perf_counter()
         hashlib.pbkdf2_hmac("sha256", b"x" * 32, b"y" * 16, acceso_celular.ITERACIONES, 32)
         ms = (time.perf_counter() - inicio) * 1000

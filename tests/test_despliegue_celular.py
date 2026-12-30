@@ -1762,6 +1762,7 @@ else:
     for oculto in ("win32timezone", "servicemanager", "win32serviceutil", "win32service", "win32event",
                    "win32process", "win32api", "python_multipart", "pos_core.servicio_windows",
                    "pos_core.acceso_celular", "pos_core.panel_celular", "pos_core.telegram_bot",
+                   "pos_core.depositos", "pos_core.ofertas", "pos_core.audit", "pos_core.vencimientos",
                    "services.api_celular", "services.api_celular_cli", "services.api_celular_autoprueba"):
         if f"--hidden-import {oculto} " not in bat.replace("^\n", " ").replace("\n", " ") + " ":
             fallos.append(f"compilar_api_celular.bat no tiene --hidden-import {oculto}")

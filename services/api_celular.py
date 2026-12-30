@@ -47,8 +47,18 @@ FIRMA = "otter-api-celular"
 # guardados (/api/filtros). Todo lo del 2 sigue igual: una app de contrato 2
 # anda contra esta API, y una app nueva contra una PC de contrato 2 recibe
 # "ruta_inexistente" solo en lo nuevo.
-CONTRATO = 3
-VERSION_API = "2.3.0"   # 2.3.0: vencimientos para la app del depósito (/api/deposito/vencimientos)
+# 4: lo que Leo hacía en la laptop y le faltaba en el celular. El nombre y el
+# rubro de un producto (/api/ficha), el costo y la ganancia en el alta, el
+# ajuste sobre el costo o la ganancia (/api/ajustes), la misma ganancia para
+# todos (/api/ganancia), ofertas (/api/ofertas), el umbral de un producto
+# (/api/config/umbrales-propios), vencimientos (/api/vencimientos) y lo que se
+# quitó del carrito (/api/lineas-eliminadas). Lo del 3 sigue igual, ruta por
+# ruta: lo nuevo va en rutas nuevas. Las dos excepciones son datos OPCIONALES
+# de pedidos que ya existían (los costos en POST /api/productos, y el IVA y el
+# código en POST /api/precios/recalcular): una PC de contrato 3 los ignora sin
+# avisar, así que la app los ofrece solo si la PC dice contrato 4.
+CONTRATO = 4
+VERSION_API = "2.4.0"
 PUERTO_POR_DEFECTO = 8766
 SERVICIO = "SistemaDualApiCelular"
 
@@ -219,6 +229,15 @@ def texto_precio_cambio(campo: str, antes: float, ahora: float) -> str:
     else:
         valores = f"era $ {_numero_ar(antes)}, ahora es $ {_numero_ar(ahora)}"
     return f"{_NOMBRE_CAMPO_PRECIO.get(campo, campo)} cambió mientras tanto: {valores}. Revisalo de nuevo."
+
+
+_NOMBRE_CAMPO_FICHA = {"nombre": "El nombre", "categoria": "El rubro", "subrubro": "El subrubro"}
+
+
+def texto_ficha_cambio(campo: str, antes: str, ahora: str) -> str:
+    era = f"era «{antes}»" if antes else "estaba vacío"
+    es = f"ahora es «{ahora}»" if ahora else "ahora está vacío"
+    return f"{_NOMBRE_CAMPO_FICHA.get(campo, campo)} cambió mientras tanto: {era}, {es}. Revisalo de nuevo."
 
 
 def _texto_numero(valor) -> str:
@@ -613,10 +632,11 @@ def con_base(funcion):
 def _como_dato_invalido():
     """Las validaciones de pos_core (ValueError) son un 400 con su texto."""
     from pos_core.precios import PrecioCambiadoError
+    from pos_core.products import FichaCambiadaError
     try:
         yield
-    except PrecioCambiadoError:
-        raise
+    except (PrecioCambiadoError, FichaCambiadaError):
+        raise       # también son ValueError, pero son un 409 con su propio texto
     except ValueError as e:
         raise ErrorApi(400, "dato_invalido", str(e)) from e
 
@@ -649,7 +669,8 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
     from starlette.exceptions import HTTPException as StarletteHTTPException
     from starlette.middleware import Middleware
 
-    from pos_core import alerts, bulk_edit, depositos, filters, precios, products, stock_service, vencimientos
+    from pos_core import (alerts, bulk_edit, depositos, filters, ofertas, precios, products, stock_service,
+                          vencimientos)
 
     db.usar_solo_base_existente(panel_celular.ruta_base_datos())
     estado = estado or EstadoApi()
@@ -702,6 +723,11 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
             "detail": texto_precio_cambio(exc.campo, exc.antes, exc.ahora), "codigo": "precio_cambio",
             "campo": exc.campo})
 
+    async def _de_ficha_cambiada(_req, exc):
+        return JSONResponse(status_code=409, content={
+            "detail": texto_ficha_cambio(exc.campo, exc.antes, exc.ahora), "codigo": "ficha_cambio",
+            "campo": exc.campo})
+
     async def _de_sqlite(_req, exc):
         texto = str(exc).lower()
         if "unable to open database file" in texto:
@@ -739,7 +765,8 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
             (RequestValidationError, _de_validacion),
             (stock_service.ProductoNoEncontradoError, _de_no_encontrado),
             (stock_service.StockInsuficienteError, _de_stock_insuficiente),
-            (precios.PrecioCambiadoError, _de_precio_cambiado), (sqlite3.Error, _de_sqlite),
+            (precios.PrecioCambiadoError, _de_precio_cambiado),
+            (products.FichaCambiadaError, _de_ficha_cambiada), (sqlite3.Error, _de_sqlite),
             (RuntimeError, _de_runtime), (config.ConfigIlegibleError, _de_config_ilegible),
             (acceso_celular.SecretoIlegibleError, _de_secreto), (panel_celular.PdfInvalidoError, _de_pdf),
             (depositos.ErrorDeposito, _de_deposito)):
@@ -815,6 +842,9 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
         finally:
             db.cerrar_conexion()
 
+    def _quien(sesion: dict) -> str:
+        return acceso_celular.autor(sesion["usuario"])
+
     def _cambio(request, sesion, accion, codigo, antes, despues, resultado="ok"):
         try:
             log_cambios.info(json.dumps({
@@ -831,6 +861,10 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
     Monto = Annotated[float, Field(ge=-1e9, le=1e9, allow_inf_nan=False)]
     MontoPositivo = Annotated[float, Field(gt=0, le=1e9, allow_inf_nan=False)]
     MontoNoNegativo = Annotated[float, Field(ge=0, le=1e9, allow_inf_nan=False)]
+    # Estrictos: solo números. A un "1.500" en texto pydantic lo leería 1,5. Van
+    # así en todo lo que escribe precios desde el contrato 4.
+    MontoEstricto = Annotated[float, Field(ge=-1e9, le=1e9, allow_inf_nan=False, strict=True)]
+    PorcentajeDeAjuste = Annotated[float, Field(ge=-90, le=500, allow_inf_nan=False, strict=True)]
     Codigo = Annotated[str, Field(min_length=1, max_length=64)]
     Cantidad = Annotated[int, Field(ge=1, le=100000)]
     Umbral = Annotated[int, Field(ge=0, le=100000)]
@@ -857,6 +891,11 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
         precio_costo: TextoNumero = None
         margen: TextoNumero = None
         precio_final: TextoNumero = None
+        # El IVA con el que se pasa de un costo al otro: el que se eligió en el
+        # alta, o el del producto que se está editando (`codigo`). Sin ninguno
+        # de los dos, el general (21 %), como siempre.
+        iva: Optional[Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]] = None
+        codigo: Optional[Codigo] = None
 
     class EsperadoIn(BaseModel):
         costo_sin_iva: Monto
@@ -879,6 +918,37 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
 
     class AplicarAjusteIn(AjusteIn):
         esperados: Dict[str, Monto]
+
+    class AjusteCostosIn(BaseModel):
+        # Como en el Panel, hay que decir QUÉ se mueve: "costo" (subió el
+        # proveedor: suben el costo y la venta, la ganancia queda igual) o
+        # "ganancia" (el costo queda igual: sube la venta). No hay valor por
+        # defecto a propósito: adivinarlo deja la mitad de los números mal.
+        codigos: List[Codigo] = Field(min_length=1, max_length=5000)
+        sobre: Literal["costo", "ganancia"]
+        porcentaje: Optional[PorcentajeDeAjuste] = None
+        monto_fijo: Optional[MontoEstricto] = None
+        redondear: bool = True
+
+    class ProductoVistoIn(BaseModel):
+        # Lo que Leo estaba viendo de cada uno. Van los dos: con "costo" la
+        # venta puede quedar igual por el redondeo mientras el costo sí sube, y
+        # mirando solo la venta, repetir tras un corte lo subía dos veces.
+        codigo: Codigo
+        precio: MontoEstricto
+        costo: MontoEstricto
+
+    class AplicarAjusteCostosIn(BaseModel):
+        productos: List[ProductoVistoIn] = Field(min_length=1, max_length=5000)
+        sobre: Literal["costo", "ganancia"]
+        porcentaje: Optional[PorcentajeDeAjuste] = None
+        monto_fijo: Optional[MontoEstricto] = None
+        redondear: bool = True
+
+    class GananciaIn(BaseModel):
+        codigos: List[Codigo] = Field(min_length=1, max_length=5000)
+        margen: Annotated[float, Field(gt=-100, le=1000, allow_inf_nan=False, strict=True)]
+        redondear: bool = True
 
     class TelegramIn(BaseModel):
         # Solo se puede prender y apagar el bot desde el celular: el token y
@@ -908,8 +978,8 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
 
     class ProductoNuevoIn(BaseModel):
         # Lo mismo que el alta del Panel (Código, Nombre, Precio, Stock inicial,
-        # Proveedor, Marca, Categoría). El costo y la ganancia se cargan después
-        # en la hoja de precios.
+        # Proveedor, Marca, Categoría y, desde el contrato 4, los costos y la
+        # ganancia, que son opcionales).
         model_config = ConfigDict(str_strip_whitespace=True)
         codigo: CodigoNuevo
         nombre: Annotated[str, Field(min_length=1, max_length=120)]
@@ -920,6 +990,37 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
         marca: TextoOpcional = None
         proveedor: TextoOpcional = None
         categoria: TextoOpcional = None
+        costo_sin_iva: Optional[Annotated[float, Field(ge=0, le=1e9, allow_inf_nan=False, strict=True)]] = None
+        precio_costo: Optional[Annotated[float, Field(ge=0, le=1e9, allow_inf_nan=False, strict=True)]] = None
+        margen: Optional[Annotated[float, Field(gt=-100, le=10000, allow_inf_nan=False, strict=True)]] = None
+
+    class FichaVistaIn(BaseModel):
+        # Lo que había guardado, tal como lo mostró la app. Sin límite corto: un
+        # nombre viejo larguísimo tiene que poder corregirse.
+        nombre: Annotated[str, Field(max_length=1000)]
+        categoria: Optional[Annotated[str, Field(max_length=1000)]]
+        subrubro: Optional[Annotated[str, Field(max_length=1000)]]
+
+    class FichaIn(BaseModel):
+        # Los tres son obligatorios (el rubro y el subrubro pueden venir en
+        # null): acá vacío es "dejalo vacío", y un campo que la app se olvidó de
+        # mandar no puede borrar un rubro.
+        model_config = ConfigDict(str_strip_whitespace=True)
+        nombre: Annotated[str, Field(min_length=1, max_length=120)]
+        categoria: TextoOpcional
+        subrubro: TextoOpcional
+        esperado: FichaVistaIn
+
+    class OfertaIn(BaseModel):
+        model_config = ConfigDict(str_strip_whitespace=True)
+        codigo: Codigo
+        tipo_descuento: Literal[ofertas.TIPOS_DESCUENTO]
+        valor: Annotated[float, Field(gt=0, le=1e9, allow_inf_nan=False, strict=True)]
+        dias: Annotated[int, Field(ge=1, le=365, strict=True)]
+
+    class OfertaNuevaIn(OfertaIn):
+        descripcion: Annotated[str, Field(max_length=80)] = ""
+        precio_normal: MontoEstricto        # el precio de venta de la vista previa
 
     class FiltroNuevoIn(BaseModel):
         model_config = ConfigDict(str_strip_whitespace=True)
@@ -993,6 +1094,10 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
     class ResolverVencimientoIn(BaseModel):
         model_config = ConfigDict(str_strip_whitespace=True)
         motivo: Optional[Annotated[str, Field(max_length=vencimientos.LARGO_MAXIMO_RESOLUCION)]] = None
+
+    class DiasAvisoIn(BaseModel):
+        dias_aviso: Annotated[int, Field(ge=vencimientos.MINIMO_DIAS_AVISO, le=vencimientos.MAXIMO_DIAS_AVISO,
+                                         strict=True)]
 
     # ------------------------------------------------------------------ #
     # Endpoints
@@ -1079,7 +1184,8 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
     def alta_producto(datos: ProductoNuevoIn, request: Request, sesion: dict = Depends(autenticar)):
         nuevo = {"nombre": datos.nombre, "precio_venta": datos.precio_venta, "stock_inicial": datos.stock_inicial,
                  "marca": datos.marca or None, "proveedor": datos.proveedor or None,
-                 "categoria": datos.categoria or None}
+                 "categoria": datos.categoria or None, "costo_sin_iva": datos.costo_sin_iva,
+                 "precio_costo": datos.precio_costo, "margen": datos.margen}
         try:
             # La misma función que el Panel: el stock inicial queda como una
             # ENTRADA_MANUAL firmada "dueño (celular)", con su uuid_unico.
@@ -1104,6 +1210,26 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
         if p is None:      # lo dieron de baja en el Panel en ese mismo instante
             raise _no_existe(datos.codigo)
         return dict(p, movimientos=panel_celular.movimientos(datos.codigo, 15))
+
+    @app.put("/api/ficha/{codigo:path}")
+    @con_base
+    def guardar_ficha(codigo: str, datos: FichaIn, request: Request, sesion: dict = Depends(autenticar)):
+        # El nombre, el rubro y el subrubro. Va aparte de la hoja de precios
+        # para que corregir un nombre nunca vuelva a escribir un precio (y se
+        # pueda también en un producto que está en $ 0).
+        codigo = codigo.strip()
+        antes = panel_celular.obtener_producto(codigo)
+        if antes is None:
+            raise _no_existe(codigo)
+        with _como_dato_invalido():
+            products.editar_ficha(codigo=codigo, nombre=datos.nombre, categoria=datos.categoria,
+                                  subrubro=datos.subrubro, esperado=datos.esperado.model_dump())
+        despues = panel_celular.obtener_producto(codigo)
+        if despues is None:
+            raise _no_existe(codigo)
+        _cambio(request, sesion, "ficha_guardar", codigo, {c: antes[c] for c in products.CAMPOS_FICHA},
+                {c: despues[c] for c in products.CAMPOS_FICHA})
+        return despues
 
     @app.get("/api/catalogo/valores")
     @con_base
@@ -1165,11 +1291,18 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
         return p
 
     @app.post("/api/precios/recalcular")
+    @con_base
     def recalcular(datos: RecalcularIn, sesion: dict = Depends(autenticar)):
         # El cálculo lo hace siempre el servidor, con la misma función que el
         # Panel ("1.500" se lee a la argentina). No escribe nada.
+        iva = datos.iva
+        if iva is None and datos.codigo:
+            # Un producto cargado con 10,5 % no puede pasar a 21 % porque Leo le
+            # cambió el costo desde el celular.
+            iva = panel_celular.iva_del_producto(datos.codigo)
         r = precios.recalcular(costo_sin_iva=datos.costo_sin_iva, precio_costo=datos.precio_costo,
-                               margen=datos.margen, precio_final=datos.precio_final, cambio=datos.cambio)
+                               margen=datos.margen, precio_final=datos.precio_final, cambio=datos.cambio,
+                               iva=precios.IVA_POR_DEFECTO if iva is None else iva)
         return {clave: _finito_o_none(r.get(clave)) for clave in ("costo_sin_iva", "precio_costo", "margen",
                                                                    "precio_final")}
 
@@ -1231,6 +1364,118 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
                 {"porcentaje": datos.porcentaje, "monto_fijo": datos.monto_fijo, "redondear": datos.redondear,
                  "codigos": len(codigos)}, {"ok": aplicados, "error": len(resultado) - aplicados})
         return resultado
+
+    # ------------------------------------------------------------------ #
+    # Ajuste sobre el costo o la ganancia, y la misma ganancia para todos: lo
+    # que Leo tiene en la pestaña Filtros de la laptop (pos_core/bulk_edit.py).
+    # La vista previa y lo aplicado salen de la misma cuenta y contestan la
+    # misma forma. /api/precios/previsualizar y /aplicar (la venta a secas)
+    # siguen para las apps que todavía no se actualizaron.
+    # ------------------------------------------------------------------ #
+
+    def _anotar_ajuste(request, sesion, accion, pedido: dict, resultado: list) -> None:
+        bien = [r for r in resultado if r.get("ok")]
+        _cambio(request, sesion, accion, None, dict(pedido, codigos=len(resultado)),
+                {"ok": len(bien), "sin_cambio": sum(1 for r in bien if r["sin_cambio"]),
+                 "error": len(resultado) - len(bien)})
+
+    @app.post("/api/ajustes/previsualizar")
+    @con_base
+    def previsualizar_ajuste(datos: AjusteCostosIn, sesion: dict = Depends(autenticar)):
+        _uno_solo(datos)
+        with _como_dato_invalido():
+            return panel_celular.filas_de_ajuste(bulk_edit.previsualizar_ajuste(
+                _sin_repetir(datos.codigos), porcentaje=datos.porcentaje, monto_fijo=datos.monto_fijo,
+                redondear=datos.redondear, sobre=datos.sobre))
+
+    @app.post("/api/ajustes/aplicar")
+    @con_base
+    def aplicar_ajuste(datos: AplicarAjusteCostosIn, request: Request, sesion: dict = Depends(autenticar)):
+        _uno_solo(datos)
+        vistos = {p.codigo: p for p in datos.productos}
+        with _como_dato_invalido():
+            resultado = bulk_edit.aplicar_ajuste_masivo(
+                list(vistos), porcentaje=datos.porcentaje, monto_fijo=datos.monto_fijo, redondear=datos.redondear,
+                sobre=datos.sobre, usuario=_quien(sesion), origen=ORIGEN,
+                esperados={codigo: p.precio for codigo, p in vistos.items()},
+                costos_esperados={codigo: p.costo for codigo, p in vistos.items()})
+        _anotar_ajuste(request, sesion, "ajuste_aplicar",
+                       {"sobre": datos.sobre, "porcentaje": datos.porcentaje, "monto_fijo": datos.monto_fijo,
+                        "redondear": datos.redondear}, resultado)
+        return panel_celular.filas_de_ajuste(resultado)
+
+    @app.post("/api/ganancia/previsualizar")
+    @con_base
+    def previsualizar_ganancia(datos: GananciaIn, sesion: dict = Depends(autenticar)):
+        with _como_dato_invalido():
+            return panel_celular.filas_de_ajuste(bulk_edit.previsualizar_ganancia(
+                _sin_repetir(datos.codigos), margen=datos.margen, redondear=datos.redondear))
+
+    @app.post("/api/ganancia/aplicar")
+    @con_base
+    def aplicar_ganancia(datos: GananciaIn, request: Request, sesion: dict = Depends(autenticar)):
+        # Sin "lo que estaba viendo": repetirlo deja los mismos números (no es
+        # "sumale 10 %", es "que todos ganen 40 %").
+        with _como_dato_invalido():
+            resultado = bulk_edit.fijar_ganancia(_sin_repetir(datos.codigos), margen=datos.margen,
+                                                 redondear=datos.redondear, usuario=_quien(sesion), origen=ORIGEN)
+        _anotar_ajuste(request, sesion, "ganancia_aplicar", {"margen": datos.margen, "redondear": datos.redondear},
+                       resultado)
+        return panel_celular.filas_de_ajuste(resultado)
+
+    # ------------------------------------------------------------------ #
+    # Ofertas: las mismas del Panel (tabla Ofertas). El precio normal nunca se
+    # toca: la Caja calcula el descuento mientras la oferta está en fecha.
+    # ------------------------------------------------------------------ #
+
+    @app.get("/api/ofertas")
+    @con_base
+    def ver_ofertas(filtro: Literal[panel_celular.FILTROS_OFERTAS] = Query("activas"),
+                    limite: int = Query(200, ge=1, le=1000), sesion: dict = Depends(autenticar)):
+        return panel_celular.ofertas_para_pantalla(filtro, limite)
+
+    @app.post("/api/ofertas/previsualizar")
+    @con_base
+    def previsualizar_oferta(datos: OfertaIn, sesion: dict = Depends(autenticar)):
+        if panel_celular.obtener_producto(datos.codigo) is None:
+            raise _no_existe(datos.codigo)
+        with _como_dato_invalido():
+            return panel_celular.previsualizar_oferta(datos.codigo, tipo_descuento=datos.tipo_descuento,
+                                                      valor=datos.valor, dias=datos.dias)
+
+    def _oferta_o_404(oferta_id: int) -> dict:
+        o = panel_celular.oferta_para_pantalla(oferta_id)
+        if o is None:
+            raise ErrorApi(404, "oferta_no_existe", "Esa oferta no existe: volvé a la lista.")
+        return o
+
+    @app.post("/api/ofertas")
+    @con_base
+    def crear_oferta(datos: OfertaNuevaIn, request: Request, sesion: dict = Depends(autenticar)):
+        if panel_celular.obtener_producto(datos.codigo) is None:
+            raise _no_existe(datos.codigo)
+        with _como_dato_invalido():
+            r = ofertas.crear_oferta_sin_repetir(
+                codigo=datos.codigo, tipo_descuento=datos.tipo_descuento, valor=datos.valor, dias=datos.dias,
+                descripcion=datos.descripcion, usuario=_quien(sesion), precio_esperado=datos.precio_normal)
+        _cambio(request, sesion, "oferta_crear", datos.codigo, None,
+                {"id": r["id"], "tipo": datos.tipo_descuento, "valor": datos.valor, "dias": datos.dias},
+                "repetida" if r["repetida"] else "ok")
+        return dict(_oferta_o_404(r["id"]), repetida=r["repetida"])
+
+    @app.post("/api/ofertas/{oferta_id}/cancelar")
+    @con_base
+    def cancelar_oferta(oferta_id: int, request: Request, sesion: dict = Depends(autenticar)):
+        # La respuesta trae lo que la Caja cobra AHORA: si abajo de esta había
+        # otra oferta en fecha, vuelve esa y no el precio de lista.
+        antes = _oferta_o_404(oferta_id)
+        repetida = antes["estado"] == "CANCELADA"
+        if not repetida:
+            ofertas.cancelar_oferta(oferta_id)
+        despues = _oferta_o_404(oferta_id)
+        _cambio(request, sesion, "oferta_cancelar", antes["codigo"], antes["precio_que_cobra"],
+                despues["precio_que_cobra"], "repetida" if repetida else "ok")
+        return dict(despues, repetida=repetida)
 
     # ------------------------------------------------------------------ #
     # Filtros guardados: los mismos del Panel (tabla Filtros_Guardados)
@@ -1367,6 +1612,52 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
         resumen = panel_celular.resumen_umbrales()
         _cambio(request, sesion, "umbral_global_quitar", None, antes, resumen["umbral_global"])
         return {"borradas": borradas, **resumen}
+
+    @app.get("/api/config/umbrales-propios")
+    @con_base
+    def ver_umbrales_propios(q: str = Query("", max_length=200), limite: int = Query(500, ge=1, le=5000),
+                             sesion: dict = Depends(autenticar)):
+        return panel_celular.umbrales_propios(q, limite)
+
+    def _umbral_de(p: dict):
+        return {"propio": p["umbral_propio"], "stock_minimo": p["stock_minimo"], "stock_maximo": p["stock_maximo"]}
+
+    @app.put("/api/config/umbrales-propios/{codigo:path}")
+    @con_base
+    def guardar_umbral_propio(codigo: str, datos: UmbralesIn, request: Request, sesion: dict = Depends(autenticar)):
+        # set_umbral_producto no mira si el producto existe: un código mal
+        # escrito quedaría configurado para nadie, sin que nada lo diga.
+        antes = panel_celular.obtener_producto(codigo)
+        if antes is None:
+            raise _no_existe(codigo.strip())
+        with _como_dato_invalido():
+            alerts.set_umbral_producto(antes["codigo"], datos.stock_minimo, datos.stock_maximo)
+        despues = panel_celular.obtener_producto(antes["codigo"]) or antes
+        _cambio(request, sesion, "umbral_propio_guardar", antes["codigo"], _umbral_de(antes), _umbral_de(despues))
+        return despues
+
+    @app.delete("/api/config/umbrales-propios/{codigo:path}")
+    @con_base
+    def quitar_umbral_propio(codigo: str, request: Request, sesion: dict = Depends(autenticar)):
+        # De a uno: el producto vuelve a seguir al umbral global. "Quitar TODOS
+        # los propios" queda en el Panel, como siempre.
+        antes = panel_celular.obtener_producto(codigo)
+        if antes is None:
+            raise _no_existe(codigo.strip())
+        alerts.quitar_umbral_producto(antes["codigo"])
+        despues = panel_celular.obtener_producto(antes["codigo"]) or antes
+        _cambio(request, sesion, "umbral_propio_quitar", antes["codigo"], _umbral_de(antes), _umbral_de(despues))
+        return despues
+
+    # ------------------------------------------------------------------ #
+    # Lo que se quitó del carrito en la Caja antes de cobrar (la pestaña
+    # Auditoría del Panel). Solo mirar.
+    # ------------------------------------------------------------------ #
+
+    @app.get("/api/lineas-eliminadas")
+    @con_base
+    def ver_lineas_eliminadas(limite: int = Query(200, ge=1, le=2000), sesion: dict = Depends(autenticar)):
+        return panel_celular.lineas_eliminadas(limite)
 
     def _analizar_en_hilo(ruta: str, nombre: str) -> dict:
         try:
@@ -1548,9 +1839,6 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
     def deposito_yo(sesion: dict = Depends(autenticar_deposito)):
         return {"usuario": sesion["usuario"]}
 
-    def _quien(sesion: dict) -> str:
-        return acceso_celular.autor(sesion["usuario"])
-
     @app.get("/api/deposito/depositos")
     @con_base
     def deposito_listar(sesion: dict = Depends(autenticar_deposito)):
@@ -1710,8 +1998,9 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
     # Vencimientos: el empleado anota cuándo vence lo que llegó y la app le
     # avisa (con la app abierta) lo que entra en los días de anticipación.
     # Todo opcional. Una PC con la base sin estas tablas contesta 503 SOLO
-    # acá: el resto de la app del depósito sigue andando. La lógica vive en
-    # pos_core/vencimientos.py. Leo lo ve en el Panel, no por esta API.
+    # acá: el resto anda igual. La lógica vive en pos_core/vencimientos.py.
+    # Leo tiene las mismas (/api/vencimientos, con SU sesión) y además elige
+    # con cuántos días de anticipación se avisa, como en el Panel.
     # ------------------------------------------------------------------ #
 
     cache_tablas_vencimientos = {"ruta": None, "hasta": 0.0}
@@ -1736,10 +2025,7 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
         _vencimientos_o_503()
         return vencimientos.vista(filtro, deposito_id=deposito_id, q=q, limite=limite)
 
-    @app.post("/api/deposito/vencimientos")
-    @con_base
-    def deposito_anotar_vencimiento(datos: VencimientoIn, request: Request,
-                                    sesion: dict = Depends(autenticar_deposito)):
+    def _anotar_vencimiento(datos: VencimientoIn, request: Request, sesion: dict) -> dict:
         _vencimientos_o_503()
         with _como_dato_invalido():
             r = vencimientos.anotar(datos.codigo, datos.fecha, cantidad=datos.cantidad, deposito_id=datos.deposito_id,
@@ -1749,16 +2035,60 @@ def crear_app(estado: EstadoApi = None, permitir_loopback_total: bool = False):
                 "repetida" if r["repetida"] else ("junto" if r["junto"] else "ok"))
         return r
 
-    @app.post("/api/deposito/vencimientos/{vencimiento_id}/resolver")
-    @con_base
-    def deposito_resolver_vencimiento(vencimiento_id: int, datos: ResolverVencimientoIn, request: Request,
-                                      sesion: dict = Depends(autenticar_deposito)):
+    def _resolver_vencimiento(vencimiento_id: int, datos: ResolverVencimientoIn, request: Request,
+                              sesion: dict) -> dict:
         _vencimientos_o_503()
         with _como_dato_invalido():
             r = vencimientos.resolver(vencimiento_id, usuario=_quien(sesion), motivo=datos.motivo)
         _cambio(request, sesion, "vencimiento_resolver", r["codigo"], {"fecha": r["fecha"]}, r["resolucion"],
                 "repetida" if r["repetida"] else "ok")
         return r
+
+    @app.post("/api/deposito/vencimientos")
+    @con_base
+    def deposito_anotar_vencimiento(datos: VencimientoIn, request: Request,
+                                    sesion: dict = Depends(autenticar_deposito)):
+        return _anotar_vencimiento(datos, request, sesion)
+
+    @app.post("/api/deposito/vencimientos/{vencimiento_id}/resolver")
+    @con_base
+    def deposito_resolver_vencimiento(vencimiento_id: int, datos: ResolverVencimientoIn, request: Request,
+                                      sesion: dict = Depends(autenticar_deposito)):
+        return _resolver_vencimiento(vencimiento_id, datos, request, sesion)
+
+    # Los de Leo. Siguen siendo un apartado para mirar cuando él quiera: sin
+    # Telegram y sin cartel al abrir la app (lo pidió Matías el 12/12/2026).
+
+    @app.get("/api/vencimientos")
+    @con_base
+    def ver_vencimientos(filtro: Literal["avisar", "pendientes", "resueltos"] = Query("avisar"),
+                         q: str = Query("", max_length=200), limite: int = Query(500, ge=1, le=2000),
+                         sesion: dict = Depends(autenticar)):
+        _vencimientos_o_503()
+        return vencimientos.vista(filtro, q=q, limite=limite)
+
+    @app.post("/api/vencimientos")
+    @con_base
+    def anotar_vencimiento(datos: VencimientoIn, request: Request, sesion: dict = Depends(autenticar)):
+        return _anotar_vencimiento(datos, request, sesion)
+
+    @app.post("/api/vencimientos/{vencimiento_id}/resolver")
+    @con_base
+    def resolver_vencimiento(vencimiento_id: int, datos: ResolverVencimientoIn, request: Request,
+                             sesion: dict = Depends(autenticar)):
+        return _resolver_vencimiento(vencimiento_id, datos, request, sesion)
+
+    @app.put("/api/config/vencimientos")
+    @con_base
+    def guardar_dias_aviso(datos: DiasAvisoIn, request: Request, sesion: dict = Depends(autenticar)):
+        # Cambia también cuándo le avisa la app del depósito al empleado.
+        _vencimientos_o_503()
+        antes = vencimientos.dias_aviso()
+        with _como_dato_invalido():
+            vencimientos.definir_dias_aviso(datos.dias_aviso, usuario=_quien(sesion))
+        resumen = vencimientos.resumen()
+        _cambio(request, sesion, "vencimientos_dias_aviso", None, antes, resumen["dias_aviso"])
+        return resumen
 
     return app
 
