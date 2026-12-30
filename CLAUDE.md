@@ -370,8 +370,9 @@ Excel regenerado de los `.DBF` de ese día: 2622 productos viejos → 4833 filas
   de 2414 productos): el viejo guarda el precio redondo. **La app del celular NO lo hace** (mirado el
   1/12/2026: solo recalcula el campo que Leo editó, `_sinRecalcular`). Antes decía: **No se miró si la app del celular hace
   lo mismo.** Lo cuida `tests/test_costos_lista.py`.
-- **Leo sigue cambiando los precios en el SISTEMA VIEJO**, no en Otter (confirmado por Matías). Si
-  eso cambia, esta reimportación pisaría lo que cambie en Otter: preguntarlo antes de repetirla.
+- **Leo ya cambia los precios en OTTER, no en el sistema viejo** (confirmado por Matías el
+  30/12/2026; hasta noviembre era al revés). **La reimportación no se repite más de rutina**: pisaría
+  los precios y los costos que Leo cambió acá. Si hiciera falta, preguntarle antes a Matías.
 - Generar el Excel necesita `pip install dbfread` aparte (no está en `requirements.txt`).
 
 Últimos commits relevantes:
@@ -1114,8 +1115,8 @@ producto. Lleva tres columnas nuevas que la carga masiva de siempre ignora: `Rub
   se sube la venta en la proporción del costo y el % se corrige al real, y el cartel lo dice. Ver la
   revisión del 1/12/2026 más abajo (la primera versión de este arreglo, con 2 puntos de tolerancia,
   podía BAJAR la venta al subir el costo).
-  La app del celular no manda `sobre`: se ajusta la venta y desde el 1/12/2026 el % pasa a ser el real
-  (antes quedaba mintiendo). **`sobre`, `costos_esperados` y la vista previa son nuevos: con el
+  La app del celular hasta la 2.2.0 no manda `sobre`: se ajusta la venta y desde el 1/12/2026 el % pasa
+  a ser el real (antes quedaba mintiendo); la 2.3.0 elige costo o ganancia, como la laptop. **`sobre`, `costos_esperados` y la vista previa son nuevos: con el
   StockService viejo en el local, el Dueño Remoto da error al aplicar** — primero el local.
   En Precios, la lista de coincidencias muestra también el precio de costo ("—" si no hay).
 - **Imprimir el ticket lo elige el cajero** (29/11/2026, pedido de Matías). El cartel de "Venta
@@ -1234,8 +1235,8 @@ código → "Quitar umbral propio" → cargar 5 y 0 → "Guardar umbral de este 
 - **Un solo interruptor**: `ApiCelular.exe deshabilitar`/`habilitar` (`[api_celular] habilitado`).
   Ningún corrector toca un servicio que alguien dejó Deshabilitado en Windows.
 - **Watchdog propio** (tarea `OtterWatchdogCelular`), separado del del StockService, con tope de 4
-  minutos. Desde el celular **no** van "Quitar TODOS los umbrales propios", Excel, ARCA, ofertas ni el
-  token de Telegram (solo prender/apagar el bot y probar).
+  minutos. Desde el celular **no** van "Quitar TODOS los umbrales propios", Excel, ARCA ni el token de
+  Telegram (solo prender/apagar el bot y probar). Las ofertas sí, desde el contrato 4 (30/12/2026).
 - **Contrato 3 (21/10/2026): alta de productos y filtros**, pedido por Matías para Leo. El alta usa
   `products.crear_producto` (la del Panel) y **solo** desde `POST /api/productos` (lo vigila
   `test_api_celular_seguridad.py` con `ast`); si el código existe contesta 409 `producto_existe` con
@@ -1387,7 +1388,8 @@ Preguntarle qué versión quedó antes de dar algo por desplegado.
 - El 409 de la hoja del celular avisa primero el precio y el costo (antes el costo sin IVA): una
   factura mueve los tres y el cartel tiene que hablar del costo.
 - La respuesta del ajuste al **celular no cambió de forma** (su contrato es fijo); el detalle nuevo
-  (costo, %, avisos) va solo al Panel y al Dueño Remoto.
+  (costo, %, avisos) va al Panel y al Dueño Remoto, y desde el contrato 4 también a la app, por otra
+  ruta (`/api/ajustes`).
 
 **Preguntas abiertas para Matías (no se tocaron, son del negocio):**
 - **Rebajas:** hoy redondean para arriba sin pasar el precio de antes, así que una rebaja chica puede
@@ -1397,8 +1399,7 @@ Preguntarle qué versión quedó antes de dar algo por desplegado.
   por debajo de cierto precio?
 - **El precio de una factura, ¿con o sin IVA?** Se guarda como "Precio costo" (con IVA). Si los
   proveedores mandan Factura A (precio neto), el costo queda 21 % bajo y la ganancia se ve más alta.
-- El celular de Leo **no** elige costo / ganancia (ajusta la venta). Sumarlo es una pantalla y un
-  contrato nuevos.
+- ~~El celular de Leo no elige costo / ganancia~~: lo elige desde la app 2.3.0 (30/12/2026).
 - **¿Que con "costo" el % no cambie NUNCA?** Hoy hay un solo caso en que cambia, a propósito: cuando
   el % guardado no explica el precio (dice 20 % y la ganancia real es 50 %, datos desactualizados).
   Se corrige al real y el cartel lo dice, porque usar ese 20 % podía bajar el precio al subir el
@@ -1514,9 +1515,9 @@ que falla sin el arreglo (hoy 48 pruebas de Python en verde; 51 de la app del de
   él mismo no se le avisa. Si Matías quiere notificación con la app cerrada, es otro cambio (servicio
   en segundo plano y permisos de Android).
 - **"Al dueño únicamente en un apartado"** = la pestaña **Vencimientos** del Panel y del Dueño Remoto
-  (no el Panel del pendrive). **Sin Telegram, sin cartel al abrir y sin la app del celular de Leo**
-  (sumarla es otra pantalla y rutas con su sesión). Ahí Leo además anota, resuelve y **elige los días
-  de aviso** (1 a 365; 14 de entrada). El empleado los ve pero no los cambia.
+  (no el Panel del pendrive). **Sin Telegram y sin cartel al abrir.** Desde el 30/12/2026 la app del
+  celular de Leo también lo tiene, con el mismo criterio: un apartado, sin ningún aviso. Ahí Leo
+  además anota, resuelve y **elige los días de aviso** (1 a 365; 14 de entrada). El empleado los ve pero no los cambia.
 - **Opcional de punta a punta:** ninguna pantalla pide una fecha; cantidad y depósito también son
   opcionales. **Anotar no toca ningún stock.** Resolver no borra: queda quién y por qué ("Se vendió o
   pasó al local", "Se tiró o se devolvió", "Se anotó mal").
@@ -1537,8 +1538,8 @@ que falla sin el arreglo (hoy 48 pruebas de Python en verde; 51 de la app del de
   `db.TABLAS_VENCIMIENTOS` entra en `TABLAS_OPCIONALES`: lo de Leo en la API del celular no las exige.
 - API del celular: `GET/POST /api/deposito/vencimientos` y `POST /api/deposito/vencimientos/{id}/resolver`,
   con la sesión del empleado (Leo no entra: lo ve en el Panel). Con una base sin las tablas, **solo
-  esas** contestan 503 `base_desactualizada`. `VERSION_API` 2.3.0; el contrato de la app de Leo sigue
-  en 3; el del depósito sumó ejemplos (`--escribir`).
+  esas** contestan 503 `base_desactualizada`. `VERSION_API` 2.3.0; el del depósito sumó ejemplos
+  (`--escribir`). (Leo no entraba por la API hasta el contrato 4: `/api/vencimientos`, con su sesión.)
 - API remota: `vencimientos.resumen/listar/dias_aviso/definir_dias_aviso/anotar/resolver` en la lista
   de permitidas (acá Leo sí escribe, a diferencia de los depósitos). **Primero el local**: con el
   StockService viejo, la pestaña del Dueño Remoto dice adentro que falta actualizar la PC.
@@ -1764,7 +1765,7 @@ defecto de GitHub, no de `main`; ver "Cómo trabajar en este repo"): ese trabajo
   guardado es el elegido, sin costo no se toca. Es idempotente: no lleva el freno de `esperados`.
 - **Qué necesita el local nuevo** (primero el local, como siempre): el alta con costos y la misma
   ganancia. Lo demás (ver costos, editar uno, escanear, negrita) anda con el `StockService` del 13/12.
-- **No tocado:** la app del celular de Leo (no está instalada todavía) ni la del depósito.
+- **No tocado ese día:** la app del celular de Leo (lo tiene desde la 2.3.0, abajo) ni la del depósito.
 
 ### EL DUEÑO REMOTO EN MODO OSCURO (26/12/2026)
 
@@ -1806,9 +1807,69 @@ escritorio. Lo cuida `tests/test_dueno_remoto_tema.py`.
   de mensaje y de elegir archivo son los de Windows y siguen claros. **Sin ver en Windows real**
   (capturas en Linux con Selawik, ver "Cómo probar").
 
+### LA APP DE LEO COMPLETA (30/12/2026), Y LO QUE VIENE: LA VOZ
+
+Matías pidió un modo **por voz, con respuesta hablada en el momento**, para la app de Leo y la del
+depósito: consultas (stock, precio, costo, IVA...) y órdenes (todo lo que se hace a mano), sin tener
+que decir el nombre exacto ("subí 300 pesos al costo de la mayonesa natura grande"), y que si algo no
+está claro **pregunte las veces que haga falta: "es preferible que pregunte antes de equivocarse"**.
+Y antes, que la app de Leo tenga **todas** las funciones que él ya tiene en la laptop.
+
+**El plan, en 4 fases. Aprobó y se hizo SOLO la 1; las otras no se empiezan sin su OK:**
+1. **Completar la app de Leo** (hecha, abajo).
+2. Voz para **consultas** (no cambia nada). Ahí se elige la voz y hace falta la clave de la IA, que se
+   paga por uso.
+3. Voz para **órdenes**, con confirmación y "deshacé lo último".
+4. Voz en **Otter Depósito**, sin costos ni cambios de precio.
+
+Reglas de la voz que se le presentaron con el plan: la IA **solo interpreta** y el sistema ejecuta una
+lista cerrada de acciones; los números que se dicen salen de la base, nunca de la IA; sin un "dale"
+claro no cambia nada; un producto solo queda con el precio exacto y un filtro se redondea a la
+centena, como hoy; y si la voz falla, la Caja sigue igual.
+
+**Lo que sumó la app de Leo (2.3.0, contrato 4, API 2.4.0):** nombre, rubro y subrubro (el lápiz de la
+hoja de precios); costo, IVA y ganancia en el alta; en los filtros, si sube el **costo** o la
+**ganancia**, o **la misma ganancia para todos**; ofertas; la alerta de un producto; vencimientos; y lo
+que se quitó del carrito. En la PC quedan, a propósito: Excel, ARCA, el token de Telegram y "Quitar
+TODOS los umbrales propios".
+
+- **No cambió la base** (`sql/` y `db.py` están igual), **y la Caja y el Panel siguen haciendo lo mismo**.
+  Las rutas nuevas llaman a las mismas funciones de `pos_core` que el Panel; lo nuevo es
+  `products.editar_ficha`, la vista previa y el "no repetir" de `ofertas.py`, y las lecturas de
+  `panel_celular.py`. Lo único que la Caja toca de todo esto: la cuenta de la oferta pasó a
+  `ofertas.aplicar_oferta` (la misma, ahora compartida con la app) y, si dos ofertas se crearon en el
+  mismo milisegundo, manda la última.
+- **El contrato 3 quedó congelado** (`contrato_api_celular_v3.json`): la app 2.2.0 está publicada y
+  tiene que seguir andando. Lo nuevo va en rutas nuevas y en `contrato_api_celular_v4.json`, que se
+  escribe con respuestas reales (`tests/test_api_celular_contrato_4.py --escribir`).
+- **Una PC vieja ignora sin avisar los datos que un pedido trae de más** (pydantic): un alta con costo
+  contra una PC de contrato 3 daría "listo" y el costo se perdería. Por eso la app pregunta antes
+  `contratoDeLaPc()`. En las pantallas que usan rutas nuevas, la PC vieja contesta `ruta_inexistente` y
+  la app dice que falta el Actualizador (`textoError` / `ErrorDePantalla` en `widgets/comunes.dart`).
+- **La hoja del celular respeta el IVA del producto** (10,5 %: sale de la relación entre sus dos
+  costos). La de Precios del Panel calcula siempre con 21 %: no se tocó.
+- **Arreglado de paso:** la app mostraba $ 0 y "en oferta" en un producto cuya oferta la Caja no aplica
+  (le bajaron el precio después), y la pantalla de alertas decía que un umbral propio **apagado** "no
+  avisa", cuando ese producto sigue el umbral global.
+- **Las ofertas van por código de barras** (como en el Panel): un producto con 6 códigos necesita 6.
+- Lo de los vencimientos que usan las dos apps (la lectura de la fecha, el diálogo, la tarjeta) vive en
+  `apps/movil_comun/lib/vencimientos.dart`; cada app tiene su pantalla y su sesión. Por eso Otter
+  Depósito pasó a **1.1.1+3**: hace lo mismo que la 1.1.0 (más quién resolvió cada fecha en la lista de
+  resueltos). No hace falta instalarla por esto.
+- `lib/pantallas/ajuste_anterior.dart` es el ajuste masivo de siempre, solo para una PC de contrato 3:
+  se puede borrar cuando el local tenga el build nuevo.
+- Las pruebas de pantalla usan `test/app_de_prueba.dart` + `servidor_falso_4.dart` (las cuentas de la
+  PC, copiadas; `servidor_falso_test.dart` las compara con las respuestas reales).
+- **No se probó en un celular real** (solo en el CI y en pruebas con la pantalla de un celular).
+
 ## Lo que falta hacer
 
 **Pendiente:**
+- [ ] **Desplegar la app de Leo completa (30/12/2026).** Primero la PC del local (build completo de
+      `main` por SSH: cambian `pos_core` y `ApiCelular`), después el tag `movil-v2.3.0` desde la laptop de
+      Matías y el APK en el celular de Leo. La app nueva contra la PC de hoy (contrato 3) anda igual, y en
+      lo nuevo dice que falta el Actualizador. Con esto en `main`, `pasar_build_al_pendrive.sh` pide el
+      build nuevo también para la laptop de Leo (le sirve: trae todo lo anterior).
 - [ ] **Desplegar lo de Leo del 24/12 (costos en el alta y en Filtros, negrita, escanear al filtro) y
       el modo oscuro del Dueño Remoto (26/12).** Van en el mismo build: el modo oscuro solo cambia el
       Dueño Remoto (y `pos_core/config.py`), así que en el local no hace nada. **Todo en `main` desde el
@@ -1856,7 +1917,7 @@ escritorio. Lo cuida `tests/test_dueno_remoto_tema.py`.
       celular del empleado (misma firma; si el Samsung la rechaza, `adb install -r`). La app nueva
       contra una PC vieja anda igual y la pantalla de vencimientos dice que falta actualizar la PC.
       Prueba: paso 9 de la sección 5 de `apps/movil_deposito/README.md`. **Sin respuesta de Matías:**
-      si quiere notificación de Android con la app cerrada, y si lo quiere también en la app de Leo.
+      si quiere notificación de Android con la app cerrada. (En la app de Leo: sí, está en la 2.3.0.)
       **No se probó en un celular real ni en Windows** (solo el CI y xvfb).
 - [ ] **Desplegar la Caja nueva (cartel + pestañas) y el arreglo de la edición masiva, juntos (1/12/2026).**
       Matías pidió el arreglo de "con costo la ganancia cambia" en la laptop de Leo: esa cuenta corre en
@@ -1989,8 +2050,8 @@ escritorio. Lo cuida `tests/test_dueno_remoto_tema.py`.
       `tag:galpon-deposito`** antes de sumar el celular (regla 5); (3) el PIN del empleado en la
       PC; (4) su celular: Tailscale con clave de un solo uso y el APK (`otter-deposito-apk`, o un
       tag `deposito-v1.0.0` para el Release); (5) la prueba de la sección 5 de la guía, **con datos
-      móviles**; (6) la laptop de Leo con el Actualizador (pestaña Depósitos) y el APK 2.2.0 de su
-      app. **Ninguna de las dos apps se probó todavía en un celular real.**
+      móviles**; (6) la laptop de Leo con el Actualizador (pestaña Depósitos) y el APK de su app (la
+      última versión). **Ninguna de las dos apps se probó todavía en un celular real.**
       - **Los APK salen firmados con la clave propia desde el 5/12/2026** (los 4 secrets
         `ANDROID_*`; la clave vive en `~/firma-otter` de la laptop de Matías, fuera del repo). Antes
         salían con una clave de prueba distinta en cada corrida, y la versión siguiente no se
@@ -2015,8 +2076,8 @@ escritorio. Lo cuida `tests/test_dueno_remoto_tema.py`.
       dio NO en el firewall por el error de las reglas Block de arriba, ya arreglado. Falta: llevar
       esta versión (contrato 3: alta de productos y filtros, y los arreglos del Actualizador) con el
       Actualizador **con la Caja y el Panel cerrados**, la excepción de `C:\SistemaDual` en Avast, la
-      prueba de reinicio, y el celular de Leo (invitarlo a Tailscale, `tag:galpon-celular`, el APK
-      2.1.0 y la prueba con datos móviles).
+      prueba de reinicio, y el celular de Leo (invitarlo a Tailscale, `tag:galpon-celular`, el APK de
+      la última versión y la prueba con datos móviles).
 - [ ] **Sacar `backups\stock_2026-10-05.db` y `stock_2026-10-06.db` de la PC antes del 19/10** y
       compararlos en la laptop para ver si el ApiDueno viejo apagó umbrales 5/0 (ver arriba).
       **22/12: la del 5/10 apareció** en el pendrive sin etiqueta de Matías (el que se armó para

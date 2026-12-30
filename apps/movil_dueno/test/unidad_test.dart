@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -53,6 +54,11 @@ void main() {
       expect(resumenAjuste([cambio('a'), cambio('b')]), 'Ninguno cambió: ya tenían otro precio (¿se había aplicado antes?).');
       expect(resumenAjuste([ok('a'), cambio('b')]),
           'Listo: 1 precios actualizados. 1 no se tocaron porque su precio cambió mientras tanto.');
+    });
+
+    test('la versión que muestra Ajustes es la del APK', () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      expect(RegExp(r'^version: ([\d.]+)\+\d+$', multiLine: true).firstMatch(pubspec)?.group(1), versionApp);
     });
 
     test('umbral global: el mismo texto que el Panel', () {

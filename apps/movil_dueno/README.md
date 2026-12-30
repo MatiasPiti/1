@@ -1,8 +1,8 @@
 # Panel Dueño — app Android
 
-App para el celular de Leo con lo principal del Panel del Dueño: dashboard, stock (con el lector de
+App para el celular de Leo con lo mismo que tiene en la laptop: dashboard, stock (con el lector de
 códigos por cámara), precios con la cadena Costo S/IVA → Precio Costo → % Ganancia → Precio Final,
-edición masiva, facturas PDF, umbrales y alertas.
+filtros y edición masiva, ofertas, facturas PDF, alertas, vencimientos y lo que se quitó del carrito.
 
 Habla con **ApiCelular**, un servicio de Windows aparte que corre en la PC del local en el puerto
 **8766** y usa el `pos_core` de Otter sobre la base real (`C:\SistemaDual\database\stock.db`).
@@ -131,20 +131,25 @@ dashboard tiene que cargar.
 
 | Pantalla | Qué hace |
 |---|---|
-| Inicio | Ventas de hoy y de los últimos días, más vendidos, alertas activas, estado del bot de Telegram. |
-| Stock | Buscar por nombre o código (con la cámara), ver el detalle con el precio que cobra la Caja (ofertas incluidas) y los últimos movimientos, sumar o restar stock. Avisa si hay ventas que todavía falta descontar de ese producto. |
-| Producto nuevo | Desde Stock: el botón de arriba, o **«Darlo de alta»** cuando la búsqueda no trae nada. Los mismos campos que el alta del Panel (código con la cámara, nombre, precio, stock inicial, y marca, proveedor y categoría sugiriendo las que ya se usan). Queda en la Caja al instante; el costo y el % de ganancia se cargan después en Precios. Un código que ya existe no se pisa: muestra cuál es. Si se corta la señal, repetir nunca lo carga dos veces. |
+| Inicio | Ventas de hoy y de los últimos días, más vendidos, alertas activas, estado del bot de Telegram. Desde acá se entra a Ofertas, Vencimientos, Depósitos y Quitado del carrito. |
+| Stock | Buscar por nombre o código (con la cámara), ver el detalle con el precio que cobra la Caja (ofertas incluidas) y los últimos movimientos, sumar o restar stock. Avisa si hay ventas que todavía falta descontar de ese producto. Con el producto abierto, cuatro botones: cambiarle el **precio**, ponerlo en **oferta**, cambiar cuándo avisa (**alerta**) y anotarle un **vencimiento**. |
+| Producto nuevo | Desde Stock: el botón de arriba, o **«Darlo de alta»** cuando la búsqueda no trae nada. Los mismos campos que el alta del Panel (código con la cámara, nombre, precio, stock inicial, y marca, proveedor y rubro sugiriendo los que ya se usan). El costo sin IVA, el IVA, el precio de costo y el % de ganancia son opcionales y sacan la cuenta del precio, como en la laptop. Queda en la Caja al instante. Un código que ya existe no se pisa: muestra cuál es. Si se corta la señal, repetir nunca lo carga dos veces. |
 | Modo lector | Escanear de corrido con la cámara: cada lectura suma o resta 1, como el lector del Panel. Un código que no existe se da de alta desde la misma lista (la cámara se apaga mientras tanto). |
-| Precios | La cadena de 4 valores: la recalcula la PC igual que la pantalla de Precios del Panel. Si algo cambió mientras estaba abierta (una factura, otra persona), avisa y recarga. Edición masiva con vista previa idéntica a lo que se aplica. |
-| Filtros | Desde Precios (botón de arriba): listas de productos con nombre ("Gaseosas", "Promo verano"), **las mismas del Panel de la PC**. Crear, agregar productos buscándolos o escaneándolos, sacar, borrar y ajustar los precios de todos juntos. **«Guardar como filtro»** guarda lo seleccionado en Precios. Si lo guardaron en el Panel mientras tanto, avisa y no pisa nada. |
+| Precios | La cadena de 4 valores: la recalcula la PC igual que la pantalla de Precios del Panel. Si algo cambió mientras estaba abierta (una factura, otra persona), avisa y recarga. El **lápiz** de la hoja corrige el **nombre, el rubro y el subrubro** (sin tocar ningún precio). Edición masiva eligiendo si sube el **costo** o la **ganancia**, con vista previa idéntica a lo que se aplica. |
+| Filtros | Desde Precios (botón de arriba): listas de productos con nombre ("Gaseosas", "Promo verano"), **las mismas del Panel de la PC**. Crear, agregar productos buscándolos o escaneándolos, sacar, borrar y ajustar los precios de todos juntos: por costo, por ganancia, o **la misma ganancia para todos**. **«Guardar como filtro»** guarda lo seleccionado en Precios. Si lo guardaron en el Panel mientras tanto, avisa y no pisa nada. |
+| Ofertas | Las del Panel: % de descuento, $ fijo o precio fijo, y cuántos días. Antes de crearla se ve cómo queda, y avisa si se vendería a pérdida, si no baja el precio o si ya hay otra. Se cancelan desde la lista. El precio de siempre no se toca: al terminar la oferta vuelve solo. Va por código de barras: un producto con varios códigos necesita una por cada uno (igual que en el Panel). |
 | Facturas | Subir un PDF, revisar renglón por renglón y aplicar. Lo emparejado por nombre nunca se tilda solo. Si la misma factura ya se cargó hace poco, pregunta antes de sumar de nuevo. |
-| Alertas | Productos que cruzaron su umbral, umbral global (0 = no avisar), quitar el umbral global, cuántos productos tienen umbral propio, prender/apagar el bot y mandar un mensaje de prueba. |
+| Alertas | Productos que cruzaron su umbral, umbral global (0 = no avisar), quitar el umbral global, **el umbral propio de un producto** (ponerlo, cambiarlo o quitarlo, también desde la alerta), prender/apagar el bot y mandar un mensaje de prueba. |
+| Vencimientos | Las fechas que anota el empleado en Otter Depósito: qué venció, qué está por vencer y qué falta. Leo también puede anotar una, darla por resuelta y elegir **con cuántos días de anticipación se avisa** (vale para el aviso del empleado). A Leo no le llega ningún aviso: es un apartado para mirar cuando quiera. |
+| Quitado del carrito | Lo que el cajero sacó del ticket antes de cobrar (la pestaña Auditoría del Panel): hoy cuánto, y la lista. Solo se mira. |
 
 **No** se puede desde el celular (a propósito): cargar o ver el token del bot de Telegram (se carga en
-el Panel de la PC), "Quitar TODOS los umbrales propios", Excel, ARCA ni ofertas.
+el Panel de la PC), "Quitar TODOS los umbrales propios", Excel ni ARCA.
 
-El alta de productos y los filtros necesitan la PC actualizada (API con contrato 3). Con una PC
-anterior la app avisa que hay que actualizarla y todo lo demás anda igual.
+**Qué necesita la PC actualizada.** El alta de productos y los filtros, la API con contrato 3; el
+nombre y el rubro, los costos en el alta, elegir costo o ganancia, las ofertas, la alerta de un
+producto, los vencimientos y lo quitado del carrito, la del contrato 4 (API 2.4.0). Con una PC
+anterior la app dice en esas pantallas que falta correr el Actualizador, y todo lo demás anda igual.
 
 ## 6. Operación
 
@@ -264,9 +269,17 @@ flutter test                                   # incluye contrato_test.dart (el 
 flutter test test/sesion_test.dart --plain-name "bloquea"   # uno solo
 ```
 
-El contrato con la API vive en `test/fixtures/contrato_api_celular_v3.json`: lo compara contra la API
-real `tests/test_api_celular_contrato.py` (Python) y lo parsea `test/contrato_test.dart`. Si cambia un
-endpoint, se cambian los dos lados y `test/servidor_falso.dart`.
+El contrato con la API son respuestas reales, en `test/fixtures/`:
+
+- `contrato_api_celular_v3.json`: el de la app 2.2.0, ya publicada. **No se cambia**: una app vieja
+  tiene que seguir andando contra una PC nueva. Lo compara contra la API real
+  `tests/test_api_celular_contrato.py` y lo parsea `test/contrato_test.dart`.
+- `contrato_api_celular_v4.json`: lo que se sumó después. Lo escribe
+  `tests/test_api_celular_contrato_4.py --escribir` y lo parsea `test/contrato_4_test.dart`.
+
+Si cambia un endpoint, se cambian los dos lados y `test/servidor_falso.dart` (lo del contrato 4, en
+`test/servidor_falso_4.dart`). Una PC vieja **ignora sin avisar** los datos que un pedido trae de más:
+por eso lo que depende del contrato 4 mira antes `contratoDeLaPc()`.
 
 API en desarrollo (desde la raíz del repo; **nunca** `consola` en la PC del local):
 
