@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
@@ -10,19 +9,6 @@ import 'package:otter_comun/red.dart';
 import 'modelos.dart';
 
 export 'package:otter_comun/red.dart';
-
-/// Un número nuevo para cada cosa que se manda a la PC (sumar, pasar, dar de
-/// alta...). Si se corta la señal y la app lo vuelve a mandar con el MISMO
-/// número, la PC lo reconoce y no lo aplica dos veces: en un galpón con mala
-/// señal es lo que hace seguro reintentar.
-String nuevaOperacion() {
-  final azar = Random.secure();
-  return [for (var i = 0; i < 16; i++) azar.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
-}
-
-/// La fecha como la espera la PC: año-mes-día, sin hora.
-String fechaParaPc(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 class ApiError implements Exception {
   ApiError(this.mensaje, {this.status, this.codigo, this.incierto = false, this.extra = const {}});
