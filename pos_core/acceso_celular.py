@@ -419,16 +419,12 @@ def asegurar_secreto() -> dict:
     return secreto
 
 
-def rotar_firma() -> None:
-    """SOLO la CLI (cerrar-sesiones): firma nueva, MISMA pimienta (el PIN sigue
-    valiendo) y todos los tokens emitidos dejan de servir. Acá reemplazar es
-    justo lo que se quiere, así que va con os.replace."""
-    secreto = leer_secreto()
-    if secreto is None:
-        raise FileNotFoundError(ruta_secreto())
-    secreto["firma"] = secrets.token_hex(32)
-    ruta = ruta_secreto()
-    tmp = _escribir_temporal(os.path.dirname(ruta), secreto)
+def reemplazar_json(ruta: str, datos: dict) -> None:
+    """Escribe el archivo ENTERO en un temporal de la misma carpeta y lo pone
+    en su lugar: quien lo esté leyendo ve el de antes o el nuevo, nunca uno a
+    medias. Lo usan el secreto y la configuración de la voz (voz_ia)."""
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    tmp = _escribir_temporal(os.path.dirname(ruta), datos)
     try:
         for intento in range(20):
             try:
@@ -445,6 +441,26 @@ def rotar_firma() -> None:
                 os.remove(tmp)
             except OSError:
                 pass
+
+
+def leer_json(ruta: str):
+    """El contenido, o None si el archivo no está. ValueError u OSError si no
+    se puede leer (con los reintentos de Windows, ver _reintentando)."""
+    try:
+        return _reintentando(lambda: _leer_json(ruta))
+    except FileNotFoundError:
+        return None
+
+
+def rotar_firma() -> None:
+    """SOLO la CLI (cerrar-sesiones): firma nueva, MISMA pimienta (el PIN sigue
+    valiendo) y todos los tokens emitidos dejan de servir. Acá reemplazar es
+    justo lo que se quiere, así que va con os.replace."""
+    secreto = leer_secreto()
+    if secreto is None:
+        raise FileNotFoundError(ruta_secreto())
+    secreto["firma"] = secrets.token_hex(32)
+    reemplazar_json(ruta_secreto(), secreto)
 
 
 # --------------------------------------------------------------------- #

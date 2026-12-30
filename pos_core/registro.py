@@ -25,6 +25,7 @@ class FormatterQueTapa(logging.Formatter):
         re.compile(r"\b\d{5,}:[\w-]{8,}"),        # el token del bot suelto
         re.compile(r"Bearer \S+"),                # encabezado Authorization
         re.compile(r"v2\.[\w-]+\.[\w-]+"),        # token de sesión de la app
+        re.compile(r"sk-ant-[\w-]+"),             # la clave de la IA de la voz
     )
 
     def format(self, record):

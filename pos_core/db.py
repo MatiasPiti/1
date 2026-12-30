@@ -240,8 +240,12 @@ TABLAS_DEPOSITO = ("Depositos", "Stock_Deposito", "Movimientos_Deposito", "Acces
 # actualizar la PC"; cargar mercadería sigue andando.
 TABLAS_VENCIMIENTOS = ("Vencimientos", "Operaciones_Vencimientos", "Ajustes_Vencimientos")
 
+# Las de la voz (pos_core/voz_apodos.py y voz_ia.py). Sin ellas la voz contesta
+# igual: lo único que no hace es acordarse de cómo llama Leo a cada producto.
+TABLAS_VOZ = ("Voz_Apodos", "Voz_Uso")
+
 # Lo que la API del celular NO le exige a la base para lo de Leo.
-TABLAS_OPCIONALES = TABLAS_DEPOSITO + TABLAS_VENCIMIENTOS
+TABLAS_OPCIONALES = TABLAS_DEPOSITO + TABLAS_VENCIMIENTOS + TABLAS_VOZ
 
 
 def columnas_faltantes(path: str, *, solo=None, excluir=()) -> list:

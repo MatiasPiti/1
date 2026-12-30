@@ -25,5 +25,13 @@ uvicorn==0.54.0
 h11==0.16.0
 python-multipart==0.0.32
 anyio==4.15.1
+# La IA de la voz (pos_core/voz_ia.py): la libreria oficial y lo que trae. Fijas por lo mismo.
+anthropic==2.25.0
+httpx2==2.18.4
+httpcore2==2.18.4
+truststore==0.10.5
+jiter==0.21.0
+# La piden fastapi y anthropic sin tope de version: la 1.46.0 dejo a toda la API contestando 500.
+opentelemetry-api==1.46.2
 # Solo para las pruebas (TestClient de Starlette)
 httpx==0.28.1

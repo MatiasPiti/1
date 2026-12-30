@@ -392,3 +392,40 @@ CREATE TABLE IF NOT EXISTS Ajustes_Vencimientos (
     actualizado_por TEXT,
     actualizado_en  TEXT NOT NULL
 );
+
+-- =====================================================================
+-- LA VOZ (diciembre 2026): preguntarle al sistema hablando, desde la app
+-- de Leo. No cambia nada de lo de arriba: solo lee.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- Voz_Apodos (cómo llama Leo a cada producto)
+-- La Natura viene de 118, 237, 475 y 950 g. La primera vez que dice "la
+-- mayonesa natura grande" se le pregunta cuál es; lo que elige queda acá y
+-- la próxima vez no se pregunta. `clave` es lo que dijo, con cada palabra
+-- cambiada por la del nombre del producto (ver voz_apodos.clave). El producto
+-- va por uuid_unico y no por código, por lo mismo que Stock_Deposito.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS Voz_Apodos (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    clave           TEXT NOT NULL UNIQUE,
+    dicho           TEXT NOT NULL,           -- como lo dijo, para mostrarlo en la app
+    producto_uuid   TEXT NOT NULL,
+    producto_nombre TEXT NOT NULL,           -- snapshot
+    usuario         TEXT NOT NULL,
+    creado_en       TEXT NOT NULL
+);
+
+-- ---------------------------------------------------------------------
+-- Voz_Uso (cuántas veces por día se le preguntó a la IA, y cuánto texto)
+-- La IA se paga por uso. Sirve para el tope por día y para que la app diga
+-- cuántas consultas van en el mes.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS Voz_Uso (
+    dia             TEXT NOT NULL,           -- 'YYYY-MM-DD', la fecha de la PC del local
+    modelo          TEXT NOT NULL,
+    consultas       INTEGER NOT NULL DEFAULT 0,
+    tokens_entrada  INTEGER NOT NULL DEFAULT 0,
+    tokens_salida   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (dia, modelo)
+);

@@ -1,0 +1,177 @@
+"""El idioma de la voz: lo que Leo dice y lo que escucha.
+
+- Una medida se entiende dicha de cualquier forma: "medio kilo", "litro y
+  medio", "dos y cuarto", "la de cuatro setenta y cinco".
+- Y escrita como esté en la lista: "475G.", "1,5L.", "3OOML." (con la letra O).
+- Los números que contesta van en palabras: "4.600" leído por una voz sintética
+  puede salir "cuatro punto seiscientos", y ahí lo que se escucha es un precio
+  equivocado.
+- Un nombre de góndola se dice como lo diría una persona, y nunca queda vacío.
+"""
+import os
+import sys
+from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from pos_core import voz_texto as vt  # noqa: E402
+
+fallos = []
+
+
+def tabla(titulo, funcion, casos):
+    """Cada caso: (entrada, lo que tiene que dar)."""
+    mal = 0
+    for entrada, espero in casos:
+        try:
+            dio = funcion(*entrada) if isinstance(entrada, tuple) else funcion(entrada)
+        except Exception as e:  # noqa: BLE001
+            dio = f"{type(e).__name__}: {e}"
+        if dio != espero:
+            mal += 1
+            fallos.append(f"{titulo}: {entrada!r} dio {dio!r} y tenia que dar {espero!r}")
+            print("FALLA:", fallos[-1])
+    if not mal:
+        print(f"OK: {titulo} ({len(casos)} casos)")
+
+
+G, ML, U, SUELTA = "g", "ml", "u", vt.SUELTA
+
+# --------------------------------------------------------------------- #
+# Lo que dice Leo
+# --------------------------------------------------------------------- #
+
+tabla("la frase con los numeros en cifras", vt.frase_a_cifras, [
+    ("la natura de cuatrocientos setenta y cinco", "la natura de 475"),
+    ("la de cuatro setenta y cinco", "la de 475"),
+    ("Coca de litro y medio", "coca de 1.5 litro"),
+    ("la coca de dos y cuarto", "la coca de 2.25"),
+    ("la coca de dos litros y cuarto", "la coca de 2.25 litros"),
+    ("medio kilo de yerba", "0.5 kilo de yerba"),
+    ("tres cuartos de kilo", "0.75 kilo"),
+    ("un kilo y medio", "1.5 kilo"),
+    ("uno coma cinco litros", "1.5 litros"),
+    ("½ kilo", "0.5 kilo"),
+    ("la yerba de kilo", "la yerba de 1 kilo"),
+    ("una coca", "una coca"),                         # un artículo no es el número uno
+    ("dame una coca de un litro", "dame una coca de 1 litro"),
+    ("mil quinientos pesos", "1500 pesos"),
+    ("$ 4.600", "4600"),                              # el punto es de miles
+    ("la de 2.25", "la de 2.25"),                     # y acá no
+    ("medios de pago", "medios de pago"),
+    ("media docena de huevos", "6 unidades de huevos"),
+    ("", ""),
+])
+
+
+def medidas(texto):
+    return vt.separar_medidas(vt.frase_a_cifras(texto))[0]
+
+
+tabla("medidas dichas", medidas, [
+    ("la natura de 475", ((SUELTA, 475.0),)),
+    ("la natura de 475 gramos", ((G, 475.0),)),
+    ("la yerba de medio kilo", ((G, 500.0),)),
+    ("la coca de litro y medio", ((ML, 1500.0),)),
+    ("la coca de 2 litros y cuarto", ((ML, 2250.0),)),
+    ("el queso de cuarto", ((SUELTA, 250.0),)),
+    ("el papel de noventa metros", (("m", 90.0),)),
+    ("la lampara de 9 watts", (("w", 9.0),)),
+    ("el alcohol setenta por ciento", (("%", 70.0),)),
+    ("la bolsa de 45 por 60", (("cm", "45x60"),)),
+    ("la mayonesa natura", ()),
+])
+tabla("medidas escritas en la lista", lambda n: vt.separar_medidas(n)[0], [
+    ("NATURA MAYO 475G.", ((G, 475.0),)),
+    ("COCA COLA 1,5L.", ((ML, 1500.0),)),
+    ("ALA 3OOML.", ((ML, 300.0),)),                   # con dos letras O en vez de ceros
+    ("AXE 5Og", ((G, 50.0),)),
+    ("PAÑALES XG X 24", ((U, 24.0),)),
+    ("KNORR CALDO 12U.", ((U, 12.0),)),
+    ("OREO", ()),
+    ("7 UP", ((SUELTA, 7.0),)),
+])
+
+
+def es_la_misma(dicha, escrita):
+    return any(vt.misma_medida(d, e) for d in medidas(dicha) for e in vt.separar_medidas(escrita)[0])
+
+
+tabla("la medida que dijo contra la que tiene el producto", es_la_misma, [
+    (("la de 475", "NATURA MAYO 475G."), True),
+    (("la de medio kilo", "NATURA MAYO 475G."), False),        # parecido no es igual: se pregunta
+    (("la de medio kilo", "PLAYADITO 500G."), True),
+    (("la de uno y medio", "COCA COLA 1,5L."), True),
+    (("la de dos veinticinco", "COCA COLA 2,25L."), True),
+    (("la de dos y cuarto", "COCA COLA 2250ML."), True),
+    (("la de 237", "NATURA MAYO 475G."), False),
+    (("la de 500 gramos", "COCA COLA 500ML."), False),          # gramos no son mililitros
+    (("la de cinco", "AZUCAR 5KG."), True),
+])
+
+# --------------------------------------------------------------------- #
+# Lo que escucha
+# --------------------------------------------------------------------- #
+
+tabla("la plata en palabras", vt.pesos_en_palabras, [
+    (4600, "cuatro mil seiscientos pesos"),
+    (1, "un peso"), (0, "cero pesos"), (21, "veintiún pesos"), (31, "treinta y un pesos"),
+    (100, "cien pesos"), (101, "ciento un pesos"), (1000, "mil pesos"), (21000, "veintiún mil pesos"),
+    (500000, "quinientos mil pesos"),
+    (1000000, "un millón de pesos"), (1250000, "un millón doscientos cincuenta mil pesos"),
+    (0.5, "cincuenta centavos"), (12.75, "doce pesos con setenta y cinco"),
+    (2450.4, "dos mil cuatrocientos cincuenta pesos"),      # arriba de cien, los centavos son ruido
+    (2450.6, "dos mil cuatrocientos cincuenta y un pesos"),
+    (-300, "menos trescientos pesos"),
+])
+tabla("porcentajes", vt.porcentaje_en_palabras, [
+    (40, "cuarenta por ciento"), (44.63, "cuarenta y cuatro coma seis por ciento"), (10.5, "diez coma cinco por ciento"),
+    (0, "cero por ciento"), (21, "veintiuno por ciento"), (-3.2, "menos tres coma dos por ciento"),
+])
+tabla("cantidades", vt.cantidad_en_palabras, [
+    (1, "una unidad"), (2, "dos unidades"), (21, "veintiuna unidades"), (200, "doscientas unidades"), (0, "cero unidades"),
+    ((1, "producto", "productos", False), "un producto"), ((31, "producto", "productos", False), "treinta y un productos"),
+])
+tabla("decimales", vt.numero_en_palabras, [
+    (1.05, "uno coma cero cinco"), (2.25, "dos coma veinticinco"), (3.0, "tres"), (-0.001, "cero"),
+])
+HOY = date(2026, 12, 30)
+tabla("fechas", lambda d: vt.fecha_en_palabras(d, HOY), [
+    (date(2026, 12, 20), "veinte de diciembre"), (date(2027, 1, 1), "primero de enero"),
+    (date(2028, 3, 31), "treinta y uno de marzo de dos mil veintiocho"),
+])
+tabla("listas", vt.lista_en_palabras, [
+    (["a", "b", "c"], "a, b y c"), (["a"], "a"), ([], ""), (["Natura", "Ilolay"], "Natura e Ilolay"),
+    ((["siete", "ocho"], "o"), "siete u ocho"), (["pan", "hielo"], "pan y hielo"),
+])
+tabla("los nombres, dichos", vt.nombre_hablado, [
+    ("NATURA MAYO 475G.", "Natura mayonesa, cuatrocientos setenta y cinco gramos"),
+    ("COCA COLA 1,5L.", "Coca cola, un litro y medio"),
+    ("COCA COLA 2,25L.", "Coca cola, dos litros y cuarto"),
+    ("AXE DEO. BLACK 150ML.", "Axe desodorante black, ciento cincuenta mililitros"),
+    ("DDL SANCOR 400G.", "Dulce de leche sancor, cuatrocientos gramos"),
+    ("LV YERBA 500G.", "La Virginia yerba, quinientos gramos"),
+    ("JABON ALA", "Jabón ala"),
+    ("HEINEKEN 0% LATA", "Heineken cero por ciento lata"),
+    ("BIZCOCHOS S/TACC", "Bizcochos sin TACC"),
+    ("PLAYADITO 1KG.", "Playadito, un kilo"),
+    ("475", "Cuatrocientos setenta y cinco"),
+])
+raros = [n for n in ("...", "-", "/", "%", "A", "1/2", "Ñ", "  X  ") if not vt.nombre_hablado(n).strip()]
+if raros:
+    fallos.append(f"nombres raros que quedan mudos: {raros}")
+    print("FALLA:", fallos[-1])
+else:
+    print("OK: un nombre raro nunca queda mudo")
+
+# Ningún número se dice con cifras: es lo que la voz leería mal.
+con_cifras = [n for n in range(0, 3000, 7) if any(c.isdigit() for c in vt.pesos_en_palabras(n * 13.37))]
+if con_cifras:
+    fallos.append(f"importes que se dicen con cifras: {con_cifras[:5]}")
+    print("FALLA:", fallos[-1])
+else:
+    print("OK: ningun importe se dice con cifras")
+
+print()
+print("TODO OK" if not fallos else f"{len(fallos)} FALLAS")
+raise SystemExit(1 if fallos else 0)
