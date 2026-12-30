@@ -137,6 +137,14 @@ class ServidorFalso {
   bool sinSenalDespuesDelCorte = false;
   bool sinSenal = false;
 
+  /// El próximo ajuste se corta cuando la PC ya aplicó esta cantidad (0 = no
+  /// llegó a aplicar ninguno). Lo que falta queda en [ajusteAMedias].
+  int? cortarAjusteEn;
+  Map<String, dynamic>? ajusteAMedias;
+
+  /// La PC termina sola el ajuste que se cortó (sigue aunque nadie la escuche).
+  void terminarAjuste() => _aplicarAjuste4(ajusteAMedias!);
+
   /// Catálogo: café (con oferta %), yerba (umbral propio), coca (oferta de
   /// precio fijo, stock 0) y un alfajor que está en $ 0.
   final Map<String, Map<String, dynamic>> catalogo = {

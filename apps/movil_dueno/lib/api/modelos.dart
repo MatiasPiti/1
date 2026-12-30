@@ -571,6 +571,28 @@ class FilaAjuste {
 
   /// La PC no lo tocó porque su precio (o su costo) ya no era el de la vista previa.
   bool get cambioMientrasTanto => !ok && (error ?? '').contains('cambió mientras tanto');
+
+  /// Los números de antes, sin lo que haría el ajuste.
+  FilaAjuste get comoEsta => FilaAjuste(
+        codigo: codigo,
+        ok: ok,
+        nombre: nombre,
+        precioAnterior: precioAnterior,
+        precioNuevo: precioAnterior,
+        costoAnterior: costoAnterior,
+        costoNuevo: costoAnterior,
+        margenAnterior: margenAnterior,
+        margenNuevo: margenAnterior,
+        enOferta: enOferta,
+      );
+
+  /// ¿La PC ya tiene los números nuevos de esta fila? [hoy] sale de
+  /// ClienteApi.preciosDeHoy (null = no se pudo leer).
+  bool yaAplicada(FilaAjuste? hoy) =>
+      hoy != null &&
+      (hoy.precioNuevo - precioNuevo).abs() < 0.01 &&
+      (hoy.costoNuevo - costoNuevo).abs() < 0.01 &&
+      (hoy.margenNuevo - margenNuevo).abs() < 0.01;
 }
 
 /// Los 4 números de la cadena de precios TAL CUAL están en la base (0 = no

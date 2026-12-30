@@ -801,7 +801,9 @@ void main() {
       await terminar(tester);
     });
 
+    // Con la PC al día el ajuste es otro: está en ajuste_test.dart.
     Future<void> abrirAjuste(WidgetTester tester, {List<String> solo = const []}) async {
+      servidor.contrato4 = false;
       await arrancar(tester, logueado: true);
       await irA(tester, 'Precios');
       for (final nombre in solo) {
@@ -817,7 +819,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('ajuste: no se aplica si alguno quedaría en \$ 0; uno que ya estaba en \$ 0 no frena', (tester) async {
+    testWidgets('ajuste con una PC sin actualizar: no se aplica si alguno quedaría en \$ 0; uno que ya estaba en \$ 0 no frena', (tester) async {
       await abrirAjuste(tester);
       await escribirAjuste(tester, '-100');
       expect(find.textContaining('tiene que estar entre'), findsOneWidget, reason: 'el porcentaje va de −90 a 500');
@@ -852,7 +854,7 @@ void main() {
       await terminar(tester);
     });
 
-    testWidgets('ajuste: tras un corte obliga a ver la vista previa y aplicar de nuevo no suma dos veces',
+    testWidgets('ajuste con una PC sin actualizar: tras un corte obliga a ver la vista previa y aplicar de nuevo no suma dos veces',
         (tester) async {
       await abrirAjuste(tester, solo: ['Café Molido 500g', 'Yerba Mate 1kg']);
       await escribirAjuste(tester, '10');

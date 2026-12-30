@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:panel_dueno/api/cliente_api.dart';
 import 'package:panel_dueno/api/modelos.dart';
 import 'package:panel_dueno/formato.dart';
+import 'package:panel_dueno/pantallas/ajuste_anterior.dart';
 import 'package:panel_dueno/pantallas/ajustes.dart';
 import 'package:panel_dueno/pantallas/alertas.dart';
 import 'package:panel_dueno/pantallas/modo_lector.dart';

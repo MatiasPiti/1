@@ -239,7 +239,13 @@ extension _Contrato4 on ServidorFalso {
 
   http.Response _aplicarAjuste4(Map<String, dynamic> d) {
     final filas = <Map<String, dynamic>>[];
-    for (final visto in (d['productos'] as List).cast<Map<String, dynamic>>()) {
+    final productos = (d['productos'] as List).cast<Map<String, dynamic>>();
+    for (final (i, visto) in productos.indexed) {
+      if (i == cortarAjusteEn) {
+        cortarAjusteEn = null;
+        ajusteAMedias = {...d, 'productos': productos.sublist(i)};
+        throw http.ClientException('Connection closed while receiving data');
+      }
       final p = catalogo[visto['codigo']];
       if (p == null) {
         filas.add({'codigo': visto['codigo'], 'nombre': null, 'ok': false, 'error': 'no encontrado'});

@@ -446,7 +446,9 @@ void main() {
       await terminar(tester);
     });
 
-    testWidgets('desde el filtro se ajustan los precios de todos juntos', (tester) async {
+    testWidgets('con una PC sin actualizar, desde el filtro se ajusta como siempre y se releen los precios',
+        (tester) async {
+      servidor.contrato4 = false;
       servidor.guardarFiltroPorFuera('Promo', ['7790002', '7790001']);
       await arrancar(tester);
       await abrirFiltros(tester);
@@ -457,6 +459,10 @@ void main() {
       await tocar(tester, find.text('Ver cómo quedan'));
       final vista = servidor.cuerpos['POST /api/precios/previsualizar']!.last as Map<String, dynamic>;
       expect(vista['codigos'], ['7790002', '7790001']);
+      await tocar(tester, find.text('Aplicar a 2 productos'));
+      await tocar(tester, find.text('Aplicar'));
+      expect(find.text('Listo: 2 precios actualizados.'), findsOneWidget);
+      expect(find.descendant(of: enFiltro('7790001'), matching: find.text(r'$ 3.900')), findsOneWidget);
       await terminar(tester);
     });
 

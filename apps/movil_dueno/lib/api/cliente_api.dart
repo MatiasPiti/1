@@ -462,6 +462,15 @@ class ClienteApi {
     return _filasAjuste(lista);
   }
 
+  /// Lo que la PC tiene guardado HOY de esos productos (precio, costo y
+  /// ganancia), para saber cómo quedó un ajuste que se cortó. Sale de una vista
+  /// previa: trae lo que hay y no escribe nada (el 1 % es de relleno). Uno que
+  /// ya no existe no viene.
+  Future<Map<String, FilaAjuste>> preciosDeHoy(List<String> codigos) async => {
+        for (final f in await previsualizarAjuste(codigos, sobre: SobreAjuste.ganancia, porcentaje: 1))
+          if (f.ok) f.codigo: f.comoEsta,
+      };
+
   static Map<String, dynamic> _ganancia(List<String> codigos, double margen, bool redondear) => {
         'codigos': codigos,
         'margen': margen,

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'app_de_prueba.dart';
-import 'servidor_falso.dart';
 
 void main() {
   prepararApp();
