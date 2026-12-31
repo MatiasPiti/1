@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../api/cliente_api.dart';
 import '../api/modelos.dart';
 import '../formato.dart';
 import '../tema.dart';
@@ -150,6 +151,35 @@ class ErrorConReintento extends StatelessWidget {
       );
 }
 
+/// La PC del local tiene una versión anterior, que esto no lo conoce (o su base
+/// todavía no tiene las tablas): no es un corte, y reintentar no lo arregla.
+bool _faltaActualizar(ApiError e) => e.pcVieja || e.codigo == 'base_desactualizada';
+
+String textoFaltaActualizar(String que) =>
+    'La PC del local todavía no tiene $que para el celular: hay que correr el Actualizador ahí.';
+
+/// Lo que se le dice a Leo cuando algo falla. [que] es lo que estaba usando
+/// ("las ofertas"), para el caso de una PC sin actualizar.
+String textoError(ApiError e, String que) => _faltaActualizar(e) ? textoFaltaActualizar(que) : e.mensaje;
+
+/// Una pantalla que no pudo traer lo suyo.
+class ErrorDePantalla extends StatelessWidget {
+  const ErrorDePantalla({super.key, required this.error, required this.que, required this.reintentar});
+  final ApiError error;
+  final String que;
+  final VoidCallback reintentar;
+
+  @override
+  Widget build(BuildContext context) => _faltaActualizar(error)
+      ? EstadoVacio(
+          icono: Icons.system_update_alt,
+          titulo: 'Falta actualizar la PC del local',
+          detalle: textoError(error, que),
+          accion: TextButton(onPressed: reintentar, child: const Text('Probar de nuevo')),
+        )
+      : ErrorConReintento(mensaje: error.mensaje, reintentar: reintentar);
+}
+
 Color colorEstado(BuildContext context, EstadoStock estado) {
   final c = ColoresEstado.de(context);
   return switch (estado) { EstadoStock.bajo => c.peligro, EstadoStock.sobre => c.aviso, EstadoStock.ok => c.ok };
@@ -245,14 +275,16 @@ Future<double?> pedirNumero(BuildContext context,
   );
 }
 
-Future<bool> confirmar(BuildContext context, {required String titulo, required String mensaje, String si = 'Confirmar'}) async {
+/// [no]: para lo que se cancela (una oferta), "Cancelar" querría decir dos cosas.
+Future<bool> confirmar(BuildContext context,
+    {required String titulo, required String mensaje, String si = 'Confirmar', String no = 'Cancelar'}) async {
   final r = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(titulo),
       content: Text(mensaje),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(no)),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(si)),
       ],
     ),

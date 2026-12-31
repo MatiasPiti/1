@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:panel_dueno/api/cliente_api.dart';
 import 'package:panel_dueno/api/modelos.dart';
 import 'package:panel_dueno/formato.dart';
+import 'package:panel_dueno/pantallas/ajuste_anterior.dart';
 import 'package:panel_dueno/pantallas/ajustes.dart';
 import 'package:panel_dueno/pantallas/alertas.dart';
 import 'package:panel_dueno/pantallas/modo_lector.dart';
@@ -54,6 +56,11 @@ void main() {
           'Listo: 1 precios actualizados. 1 no se tocaron porque su precio cambió mientras tanto.');
     });
 
+    test('la versión que muestra Ajustes es la del APK', () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      expect(RegExp(r'^version: ([\d.]+)\+\d+$', multiLine: true).firstMatch(pubspec)?.group(1), versionApp);
+    });
+
     test('umbral global: el mismo texto que el Panel', () {
       expect(detalleUmbralGlobal(0, 0), 'No va a llegar ninguna alerta de stock.');
       expect(detalleUmbralGlobal(0, 20), 'Solo va a avisar por sobre-stock (a partir de 20). Por stock bajo, no.');
@@ -63,7 +70,7 @@ void main() {
       expect(textoUmbralesPropios(0, 0), isNull);
       expect(textoUmbralesPropios(41, 0), '41 productos tienen umbral propio: a esos el global no les cambia nada');
       expect(textoUmbralesPropios(41, 2),
-          '41 productos tienen umbral propio: a esos el global no les cambia nada (2 de esos están apagados y no avisan)');
+          '41 productos tienen umbral propio: a esos el global no les cambia nada (2 de esos están apagados: siguen el global)');
     });
 
     test('cuándo avisó el bot', () {

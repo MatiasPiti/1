@@ -4,11 +4,13 @@ import 'package:provider/provider.dart';
 
 import '../api/cliente_api.dart';
 import '../api/modelos.dart';
+import '../cadena_precios.dart' show textoPrecio;
 import '../estado.dart';
 import '../formato.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
-import 'precios.dart' show HojaPrecios, PantallaAjusteMasivo;
+import 'ajuste.dart';
+import 'precios.dart' show abrirPrecios;
 
 /// Lo máximo que entra en un filtro: lo mismo que acepta un ajuste masivo.
 const maximoProductosFiltro = 5000;
@@ -28,6 +30,11 @@ String textoFaltantes(List<String> faltantes) {
       : '${faltantes.length} productos de este filtro ya no existen o están dados de baja ($lista): al guardar '
           'salen del filtro.';
 }
+
+/// "costo $ 2.000 · ganancia 75 %", con lo que hay guardado.
+String textoCosto(Producto p) => p.precioCompra <= 0
+    ? 'sin costo cargado'
+    : 'costo ${moneda(p.precioCompra)} · ganancia ${textoPrecio(p.margen)} %';
 
 bool _mismosCodigos(List<String> a, List<String> b) {
   if (a.length != b.length) return false;
@@ -194,6 +201,9 @@ class _PantallaFiltroState extends State<PantallaFiltro> {
   /// que cambió, se mira si lo que quedó guardado es justo esto.
   bool _incierto = false;
 
+  /// De un ajuste no se sabe cómo quedaron los precios de la lista.
+  bool _preciosViejos = false;
+
   ClienteApi get _api => context.read<SesionEstado>().api;
   bool get _esNuevo => _guardado == null;
 
@@ -239,6 +249,7 @@ class _PantallaFiltroState extends State<PantallaFiltro> {
         _aviso = null;
         _arreglo = null;
         _incierto = false;
+        _preciosViejos = false;
       });
     } on ApiError catch (e) {
       if (mounted) setState(() => _errorCarga = e.pcVieja ? textoPcViejaFiltros : e.mensaje);
@@ -495,21 +506,42 @@ class _PantallaFiltroState extends State<PantallaFiltro> {
   }
 
   Future<void> _ajustarPrecios() async {
-    final resumen = await Navigator.of(context).push<String>(MaterialPageRoute(
+    final r = await Navigator.of(context).push<ResultadoAjuste>(MaterialPageRoute(
         builder: (_) => PantallaAjusteMasivo(codigos: [for (final p in _productos) p.codigo])));
-    if (resumen != null && mounted) mostrarMensaje(context, resumen);
+    if (r == null || !mounted) return;
+    _ponerPrecios({for (final f in r.filas) f.codigo: f});
+    if (r.resumen != null) mostrarMensaje(context, r.resumen!);
+    if (r.recargar) await _releerPrecios();
   }
 
-  Future<void> _editarPrecio(Producto p) async {
-    final cambio = await showModalBottomSheet<CambioPrecios>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => HojaPrecios(codigo: p.codigo, nombre: p.nombre),
-    );
-    if (cambio == null || !mounted) return;
-    mostrarMensaje(context,
-        '${cambio.despues.nombre}: ${moneda(cambio.antes.precioVenta)} → ${moneda(cambio.despues.precioVenta)}');
+  /// Los números nuevos en la lista, sin perder los cambios sin guardar.
+  void _ponerPrecios(Map<String, FilaAjuste> filas) => setState(() {
+        for (final (i, p) in _productos.indexed) {
+          final f = filas[p.codigo];
+          if (f != null) _productos[i] = p.conAjuste(f);
+        }
+      });
+
+  Future<void> _releerPrecios() async {
+    if (!_esNuevo && !_cambios) return _cargar(); // sin nada que perder, se lee el filtro entero
+    setState(() => _cargando = true);
+    try {
+      final hoy = await _api.preciosDeHoy([for (final p in _productos) p.codigo]);
+      if (!mounted) return;
+      _preciosViejos = false;
+      _ponerPrecios(hoy);
+    } on ApiError {
+      if (mounted) setState(() => _preciosViejos = true);
+    } finally {
+      if (mounted) setState(() => _cargando = false);
+    }
   }
+
+  Future<void> _editarPrecio(Producto p) => abrirPrecios(context, p, alActualizar: (precios) {
+        if (!mounted) return;
+        final i = _productos.indexWhere((x) => x.codigo == precios.codigo);
+        if (i >= 0) setState(() => _productos[i] = _productos[i].conPrecios(precios));
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -567,7 +599,7 @@ class _PantallaFiltroState extends State<PantallaFiltro> {
         conMargen(Aviso(
           color: c.aviso,
           icono: Icons.rule,
-          texto: 'Este filtro se armó en el Panel con condiciones (marca, categoría…): muestra los productos que las '
+          texto: 'Este filtro se armó en el Panel con condiciones (marca, rubro…): muestra los productos que las '
               'cumplen hoy. Si lo cambiás desde acá, queda como una lista fija con los que elijas.',
         )),
       if (_faltantes.isNotEmpty)
@@ -591,6 +623,14 @@ class _PantallaFiltroState extends State<PantallaFiltro> {
               TextButton(onPressed: _ocupado ? null : _guardarComoNuevo, child: const Text('Guardar como filtro nuevo')),
             null => null,
           },
+        )),
+      if (_preciosViejos)
+        conMargen(Aviso(
+          key: const Key('aviso_precios_viejos'),
+          color: c.aviso,
+          icono: Icons.sync_problem,
+          texto: 'Los precios de la lista pueden ser los de antes del ajuste.',
+          accion: TextButton(onPressed: _cargando ? null : _releerPrecios, child: const Text('Actualizar')),
         )),
       const Seccion('Agregar productos'),
       CampoCodigo(controller: _busqueda, alEnviar: _buscar, alEscanear: _agregarEscaneado),
@@ -647,12 +687,20 @@ class _PantallaFiltroState extends State<PantallaFiltro> {
           key: ValueKey('en_filtro_${p.codigo}'),
           contentPadding: const EdgeInsets.only(left: 4),
           title: Text(p.nombre, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text([p.codigo, if (p.marca != null) p.marca!].join(' · '), maxLines: 1),
-          trailing: IconButton(
-            tooltip: 'Sacar del filtro',
-            icon: Icon(Icons.remove_circle_outline, color: c.peligro),
-            onPressed: _ocupado ? null : () => _sacar(p),
-          ),
+          // El código va siempre: un filtro de una marca puede tener 50 iguales.
+          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(p.codigo),
+            Text(textoCosto(p),
+                style: p.precioCompra > p.precioVenta ? TextStyle(color: c.peligro, fontWeight: FontWeight.w600) : null),
+          ]),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(moneda(p.precioVenta), style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            IconButton(
+              tooltip: 'Sacar del filtro',
+              icon: Icon(Icons.remove_circle_outline, color: c.peligro),
+              onPressed: _ocupado ? null : () => _sacar(p),
+            ),
+          ]),
           onTap: () => _editarPrecio(p),
         );
       },

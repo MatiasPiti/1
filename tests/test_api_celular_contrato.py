@@ -8,7 +8,9 @@ siempre de main, como lo vería el Panel de la PC:
 - que la forma de cada respuesta sea la del contrato compartido con la app
   (apps/movil_dueno/test/fixtures/contrato_api_celular_v3.json): si la API
   cambia un campo y la app no, la app se rompe en el celular de Leo y acá
-  no se ve;
+  no se ve. Lo que se agregó después (contrato 4) está en
+  test_api_celular_contrato_4.py: estas rutas tienen que seguir contestando
+  igual, porque una app sin actualizar las usa tal cual;
 - que los precios guarden lo que vio el dueño y NO inventen costos, y que
   una factura cargada mientras la hoja estaba abierta no se pise (el caso
   c4: el margen quedaba en 57,02 cuando el real era 26,67);
@@ -55,102 +57,8 @@ def verificar(condicion, texto_ok, texto_falla):
 
 
 # --------------------------------------------------------------------- #
-# Comparación contra el fixture (reglas de la espec, §8.4)
+# Comparación contra el fixture (la clase Contrato vive en _base_celular.py)
 # --------------------------------------------------------------------- #
-
-def tipo_json(valor) -> str:
-    if valor is None:
-        return "null"
-    if isinstance(valor, bool):
-        return "bool"
-    if isinstance(valor, (int, float)):
-        return "number"          # int y float valen los dos como número; bool no
-    if isinstance(valor, str):
-        return "string"
-    if isinstance(valor, list):
-        return "list"
-    if isinstance(valor, dict):
-        return "object"
-    return type(valor).__name__
-
-
-def _recolectar(valor, ruta: str, muestras: dict) -> None:
-    muestras.setdefault(ruta, []).append(valor)
-    if isinstance(valor, dict):
-        for clave, v in valor.items():
-            _recolectar(v, f"{ruta}.{clave}", muestras)
-    elif isinstance(valor, list):
-        for elemento in valor:
-            _recolectar(elemento, f"{ruta}[]", muestras)
-
-
-class Contrato:
-    """La forma esperada de cada respuesta es la UNIÓN de todos los ejemplos
-    del fixture (todas las respuestas y todos los elementos de cada lista).
-    Un objeto real tiene que tener exactamente las claves de alguna de las
-    variantes que muestra el fixture en ese lugar (p. ej. un renglón
-    {"ok": true, ...} o uno {"ok": false, "error"}), sin faltantes ni
-    sobrantes. Un null solo vale donde tipos_anulables lo permite."""
-
-    def __init__(self, fixture: dict):
-        self.fixture = fixture
-        self.anulables = {k: v for k, v in fixture.get("tipos_anulables", {}).items() if k != "..."}
-        self.muestras = {}
-        for nombre, ejemplo in fixture["ejemplos"].items():
-            for respuesta in ejemplo["respuestas"]:
-                _recolectar(respuesta, nombre, self.muestras)
-        self.tipos = {ruta: {tipo_json(v) for v in valores} for ruta, valores in self.muestras.items()}
-        self.variantes = {ruta: {frozenset(v) for v in valores if isinstance(v, dict)}
-                          for ruta, valores in self.muestras.items()}
-
-    def errores_del_fixture(self) -> list:
-        errores = []
-        for ruta, tipos in sorted(self.tipos.items()):
-            llenos = tipos - {"null"}
-            if len(llenos) > 1:
-                errores.append(f"{ruta}: el fixture mezcla tipos {sorted(llenos)}")
-            if not llenos:
-                errores.append(f"{ruta}: nunca aparece lleno en el fixture (no se puede validar)")
-            if "null" in tipos and ruta not in self.anulables:
-                errores.append(f"{ruta}: aparece null en el fixture pero no está en tipos_anulables")
-        for ruta, declarado in sorted(self.anulables.items()):
-            tipos = self.tipos.get(ruta)
-            if tipos is None:
-                errores.append(f"tipos_anulables nombra {ruta}, que no aparece en ningún ejemplo")
-                continue
-            if "null" not in tipos:
-                errores.append(f"{ruta}: es anulable pero ningún ejemplo lo muestra en null")
-            lleno = declarado.split("|")[0]
-            if lleno not in tipos:
-                errores.append(f"{ruta}: es anulable '{declarado}' pero ningún ejemplo lo muestra lleno")
-        return errores
-
-    def comparar(self, valor, ruta: str) -> list:
-        tipos = self.tipos.get(ruta)
-        if tipos is None:
-            return [f"{ruta}: la API lo devuelve y el contrato no lo tiene"]
-        t = tipo_json(valor)
-        if t == "null":
-            return [] if ruta in self.anulables else [f"{ruta}: vino null y el contrato no lo permite"]
-        llenos = tipos - {"null"}
-        if t not in llenos:
-            return [f"{ruta}: vino {t} y el contrato dice {'/'.join(sorted(llenos))}"]
-        errores = []
-        if t == "object":
-            claves = frozenset(valor)
-            variantes = self.variantes.get(ruta, set())
-            if claves not in variantes:
-                cercana = min(variantes, key=lambda v: len(v ^ claves))
-                faltan, sobran = sorted(cercana - claves), sorted(claves - cercana)
-                errores.append(f"{ruta}: claves distintas del contrato (faltan {faltan}, sobran {sobran})")
-            for clave, v in valor.items():
-                if f"{ruta}.{clave}" in self.tipos:
-                    errores.extend(self.comparar(v, f"{ruta}.{clave}"))
-        elif t == "list":
-            for elemento in valor:
-                errores.extend(self.comparar(elemento, f"{ruta}[]"))
-        return errores
-
 
 def _ruta_normalizada(ruta: str) -> str:
     ruta = re.sub(r"^/api/filtros/.+$", "/api/filtros/{nombre}", ruta.split("?")[0])
@@ -219,7 +127,7 @@ B.simular_telegram(enviados)
 
 from services import api_celular  # noqa: E402
 
-contrato = Contrato(B.cargar_fixture())
+contrato = B.Contrato(B.cargar_fixture(3))
 respuestas = {}          # nombre de ejemplo -> [(status, json, metodo, ruta)]
 textos = []              # todo lo que devolvió la API, para buscar secretos
 
@@ -295,8 +203,8 @@ with B.cliente(app) as c:
     # ---------------- Salud ----------------
     r = pedir(c, "GET", "/api/salud", ejemplo="salud")
     s = r.json()
-    verificar(s.get("servicio") == "otter-api-celular" and s.get("contrato") == 3,
-              "salud trae la firma otter-api-celular y el contrato 3", f"salud no trae la firma: {s}")
+    verificar(s.get("servicio") == "otter-api-celular" and s.get("contrato") == 4,
+              "salud trae la firma otter-api-celular y el contrato 4", f"salud no trae la firma: {s}")
     verificar(s.get("nombre_local") == B.NOMBRE_LOCAL, "salud muestra el nombre del local del config.ini real",
               f"salud mostró nombre_local={s.get('nombre_local')!r}")
     verificar(s.get("compilado") == "desarrollo", "sin congelar, salud dice compilado = desarrollo",
@@ -1167,8 +1075,9 @@ errores_fixture = contrato.errores_del_fixture()
 verificar(not errores_fixture, "el fixture del contrato es válido (cada anulable aparece lleno y vacío)",
           f"errores del fixture: {errores_fixture}")
 fx = contrato.fixture
-verificar(fx.get("contrato") == api_celular.CONTRATO and fx.get("firma") == api_celular.FIRMA,
-          "el fixture es del contrato 3 y de la firma otter-api-celular", f"fixture: {fx.get('contrato')} {fx.get('firma')}")
+verificar(fx.get("contrato") == 3 and api_celular.CONTRATO >= 3 and fx.get("firma") == api_celular.FIRMA,
+          "el fixture es del contrato 3 y de la firma otter-api-celular (la app 2.2.0, ya publicada, usa este)",
+          f"fixture: {fx.get('contrato')} {fx.get('firma')}")
 sin_probar = sorted(set(fx["ejemplos"]) - set(respuestas))
 verificar(not sin_probar, f"se compararon de verdad los {len(fx['ejemplos'])} ejemplos del contrato",
           f"ejemplos del fixture que la prueba no ejercitó: {sin_probar}")

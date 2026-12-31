@@ -1,8 +1,11 @@
-// Modelos del contrato 3 de ApiCelular (services/api_celular.py). La forma
-// exacta de cada respuesta está en test/fixtures/contrato_api_celular_v3.json,
-// que escribe el backend y que test/contrato_test.dart parsea entero con estos
-// fromJson: cambiar un campo acá sin cambiar el fixture (o al revés) rompe esa
-// prueba, que es lo que se quiere.
+// Modelos del contrato 4 de ApiCelular (services/api_celular.py). La forma
+// exacta de cada respuesta está en test/fixtures: contrato_api_celular_v3.json
+// (lo de siempre) y contrato_api_celular_v4.json (lo que sumó el 4). Los
+// escribe el backend, y test/contrato_test.dart y test/contrato_4_test.dart
+// los parsean enteros con estos fromJson: cambiar un campo acá sin cambiar el
+// fixture (o al revés) rompe esas pruebas, que es lo que se quiere.
+
+export 'package:otter_comun/modelos_vencimientos.dart';
 
 double _d(dynamic v) => v == null ? 0 : (v as num).toDouble();
 double? _dn(dynamic v) => v == null ? null : (v as num).toDouble();
@@ -86,7 +89,7 @@ class Oferta {
 
   final int id;
 
-  /// PORCENTAJE | PRECIO_FIJO
+  /// PORCENTAJE | MONTO_FIJO | PRECIO_FIJO (ver [TipoOferta])
   final String tipoDescuento;
   final double valor;
   final String descripcion;
@@ -97,11 +100,14 @@ class Oferta {
   bool get esPrecioFijo => tipoDescuento == 'PRECIO_FIJO';
 
   /// "09/10": hasta qué día dura, para los carteles.
-  String get hasta {
-    final f = DateTime.tryParse(fechaFin);
-    if (f == null) return fechaFin;
-    return '${f.day.toString().padLeft(2, '0')}/${f.month.toString().padLeft(2, '0')}';
-  }
+  String get hasta => diaMes(fechaFin);
+}
+
+/// "2026-10-09" -> "09/10".
+String diaMes(String fecha) {
+  final f = DateTime.tryParse(fecha);
+  if (f == null) return fecha;
+  return '${f.day.toString().padLeft(2, '0')}/${f.month.toString().padLeft(2, '0')}';
 }
 
 enum EstadoStock { ok, bajo, sobre }
@@ -201,6 +207,8 @@ class Producto {
     int? stockMinimo,
     int? stockMaximo,
     Oferta? Function()? oferta,
+    String? Function()? categoria,
+    String? Function()? subrubro,
   }) =>
       Producto(
         codigo: codigo,
@@ -217,8 +225,9 @@ class Producto {
         oferta: oferta == null ? this.oferta : oferta(),
         marca: marca,
         proveedor: proveedor,
-        categoria: categoria,
-        subrubro: subrubro,
+        // null es un valor (sin rubro): por eso van como función
+        categoria: categoria == null ? this.categoria : categoria(),
+        subrubro: subrubro == null ? this.subrubro : subrubro(),
         actualizadoEn: actualizadoEn,
       );
 
@@ -235,7 +244,34 @@ class Producto {
         costoSinIva: p.crudos.costoSinIva,
         margenGanancia: p.crudos.margenGanancia,
         oferta: () => p.oferta,
+        categoria: () => p.categoria,
+        subrubro: () => p.subrubro,
       );
+
+  /// Con lo que dejó un ajuste masivo, sin volver a pedirlo a la PC (un filtro
+  /// con cambios sin guardar no se puede recargar). El costo sin IVA se movió
+  /// en la misma proporción que el costo, como en la PC.
+  Producto conAjuste(FilaAjuste f) => _copiar(
+        precioVenta: f.precioNuevo,
+        // con una oferta vigente la Caja cobra otra cosa: eso lo dice la PC
+        precioEfectivo: enOferta ? null : f.precioNuevo,
+        precioCompra: f.costoNuevo,
+        costoSinIva: f.costoAnterior > 0 ? costoSinIva * f.costoNuevo / f.costoAnterior : null,
+        margenGanancia: f.margenNuevo,
+      );
+}
+
+/// El nombre, el rubro y el subrubro de un producto (contrato 4): lo que se
+/// corrige con el lápiz de la hoja de precios. `categoria` es como se llama el
+/// rubro en la base y en la búsqueda; el Panel de la PC le dice "Rubro".
+class FichaProducto {
+  const FichaProducto({required this.nombre, this.categoria, this.subrubro});
+
+  final String nombre;
+  final String? categoria;
+  final String? subrubro;
+
+  Map<String, dynamic> toJson() => {'nombre': nombre, 'categoria': categoria, 'subrubro': subrubro};
 }
 
 class VentaDia {
@@ -438,6 +474,130 @@ class CambioPrecio {
   bool get precioCambioMientrasTanto => !ok && (error ?? '').contains('cambió mientras tanto');
 }
 
+/// Qué se mueve en un ajuste de precios (contrato 4). Es la pregunta que hace
+/// el Panel: subir "el precio" puede querer decir dos cosas distintas, y
+/// adivinar cuál deja la mitad de los números mal.
+enum SobreAjuste {
+  /// Subió el proveedor: suben el costo y la venta, la ganancia queda igual.
+  costo('costo'),
+
+  /// El costo queda igual: cambian la venta y, con ella, la ganancia.
+  ganancia('ganancia');
+
+  const SobreAjuste(this.clave);
+
+  /// Como lo espera la PC.
+  final String clave;
+}
+
+/// Lo que Leo estaba viendo de un producto en la vista previa de un ajuste.
+/// Van los dos: con "costo" la venta puede quedar igual por el redondeo
+/// mientras el costo sí sube, y mirando solo la venta, repetir tras un corte
+/// subía el costo dos veces.
+typedef PreciosVistos = ({double precio, double costo});
+
+/// Una fila de la vista previa o del resultado de un ajuste sobre el costo o
+/// la ganancia, o de "la misma ganancia para todos" (contrato 4). Son la misma
+/// cuenta (pos_core/bulk_edit.py) y contestan la misma forma.
+class FilaAjuste {
+  const FilaAjuste({
+    required this.codigo,
+    required this.ok,
+    this.nombre,
+    this.error,
+    this.precioAnterior = 0,
+    this.precioNuevo = 0,
+    this.costoAnterior = 0,
+    this.costoNuevo = 0,
+    this.margenAnterior = 0,
+    this.margenNuevo = 0,
+    this.sinCambio = false,
+    this.bajoCosto = false,
+    this.subeDeMas = false,
+    this.margenCorregido = false,
+    this.nota,
+    this.enOferta = false,
+  });
+
+  factory FilaAjuste.fromJson(Map<String, dynamic> j) => FilaAjuste(
+        codigo: j['codigo'] as String,
+        ok: j['ok'] as bool? ?? false,
+        nombre: j['nombre'] as String?,
+        error: j['error'] as String?,
+        precioAnterior: _d(j['precio_anterior']),
+        precioNuevo: _d(j['precio_nuevo']),
+        costoAnterior: _d(j['costo_anterior']),
+        costoNuevo: _d(j['costo_nuevo']),
+        margenAnterior: _d(j['margen_anterior']),
+        margenNuevo: _d(j['margen_nuevo']),
+        sinCambio: j['sin_cambio'] as bool? ?? false,
+        bajoCosto: j['bajo_costo'] as bool? ?? false,
+        subeDeMas: j['sube_de_mas'] as bool? ?? false,
+        margenCorregido: j['margen_corregido'] as bool? ?? false,
+        nota: j['nota'] as String?,
+        enOferta: j['en_oferta'] as bool? ?? false,
+      );
+
+  final String codigo;
+
+  /// false = no se toca (o no se tocó), y [error] dice por qué.
+  final bool ok;
+  final String? nombre;
+  final String? error;
+
+  final double precioAnterior;
+  final double precioNuevo;
+  final double costoAnterior;
+  final double costoNuevo;
+  final double margenAnterior;
+  final double margenNuevo;
+
+  /// La rebaja era más chica que el redondeo: queda como estaba.
+  final bool sinCambio;
+
+  /// Se vendería a pérdida.
+  final bool bajoCosto;
+
+  /// Por el redondeo a la centena sube más del doble de lo pedido (los baratos).
+  final bool subeDeMas;
+
+  /// El % guardado no coincidía con el precio: pasa a decir el real.
+  final bool margenCorregido;
+
+  /// "sin precio de costo cargado: se ajustó el precio de venta".
+  final String? nota;
+  final bool enOferta;
+
+  String get titulo => nombre ?? codigo;
+  bool get cambiaCosto => ok && (costoNuevo - costoAnterior).abs() >= 0.005;
+  bool get cambiaMargen => ok && (margenNuevo - margenAnterior).abs() >= 0.005;
+
+  /// La PC no lo tocó porque su precio (o su costo) ya no era el de la vista previa.
+  bool get cambioMientrasTanto => !ok && (error ?? '').contains('cambió mientras tanto');
+
+  /// Los números de antes, sin lo que haría el ajuste.
+  FilaAjuste get comoEsta => FilaAjuste(
+        codigo: codigo,
+        ok: ok,
+        nombre: nombre,
+        precioAnterior: precioAnterior,
+        precioNuevo: precioAnterior,
+        costoAnterior: costoAnterior,
+        costoNuevo: costoAnterior,
+        margenAnterior: margenAnterior,
+        margenNuevo: margenAnterior,
+        enOferta: enOferta,
+      );
+
+  /// ¿La PC ya tiene los números nuevos de esta fila? [hoy] sale de
+  /// ClienteApi.preciosDeHoy (null = no se pudo leer).
+  bool yaAplicada(FilaAjuste? hoy) =>
+      hoy != null &&
+      (hoy.precioNuevo - precioNuevo).abs() < 0.01 &&
+      (hoy.costoNuevo - costoNuevo).abs() < 0.01 &&
+      (hoy.margenNuevo - margenNuevo).abs() < 0.01;
+}
+
 /// Los 4 números de la cadena de precios TAL CUAL están en la base (0 = no
 /// cargado, nunca null). Se devuelven sin tocar como "esperado" al guardar:
 /// si alguno cambió mientras la hoja estaba abierta, la PC contesta 409.
@@ -556,6 +716,26 @@ class PreciosProducto {
   final double precioEfectivo;
   final Oferta? oferta;
   final String actualizadoEn;
+
+  /// Lo guardado hoy, para mandarlo como "esperado" al cambiarlo.
+  FichaProducto get ficha => FichaProducto(nombre: nombre, categoria: categoria, subrubro: subrubro);
+
+  /// Con el nombre y el rubro recién corregidos. Los precios quedan como
+  /// estaban: cambiar la ficha no los toca, y la hoja puede tener números
+  /// escritos que todavía no se guardaron.
+  PreciosProducto conFicha(Producto p) => PreciosProducto(
+        codigo: codigo,
+        nombre: p.nombre,
+        categoria: p.categoria,
+        subrubro: p.subrubro,
+        stock: stock,
+        valores: valores,
+        precioVenta: precioVenta,
+        crudos: crudos,
+        precioEfectivo: precioEfectivo,
+        oferta: oferta,
+        actualizadoEn: p.actualizadoEn,
+      );
 }
 
 /// PUT /api/precios/{codigo}.
@@ -643,6 +823,247 @@ class EstadoUmbrales {
 
   /// Solo en DELETE /api/config/umbral-global.
   final int? borradas;
+}
+
+/// Un producto con su propio umbral de stock (contrato 4).
+class UmbralPropio {
+  UmbralPropio({
+    required this.codigo,
+    required this.nombre,
+    required this.stock,
+    required this.stockMinimo,
+    required this.stockMaximo,
+    required this.activo,
+  });
+
+  factory UmbralPropio.fromJson(Map<String, dynamic> j) => UmbralPropio(
+        codigo: j['codigo'] as String,
+        nombre: j['nombre'] as String? ?? j['codigo'] as String,
+        stock: _i(j['stock']),
+        stockMinimo: _i(j['stock_minimo']),
+        stockMaximo: _i(j['stock_maximo']),
+        activo: j['activo'] as bool? ?? true,
+      );
+
+  final String codigo;
+  final String nombre;
+  final int stock;
+  final int stockMinimo; // 0 = no avisa si baja
+  final int stockMaximo; // 0 = no avisa si sobra
+
+  /// false = la fila quedó apagada: ese producto sigue al umbral general.
+  final bool activo;
+}
+
+/// GET /api/config/umbrales-propios. [total] son todos, se busque lo que se busque.
+class UmbralesPropios {
+  UmbralesPropios({required this.total, required this.lista});
+
+  factory UmbralesPropios.fromJson(Map<String, dynamic> j) => UmbralesPropios(
+        total: _i(j['total']),
+        lista: [for (final u in j['lista'] as List) UmbralPropio.fromJson(u as Map<String, dynamic>)],
+      );
+
+  final int total;
+  final List<UmbralPropio> lista;
+}
+
+/// Los tres tipos de oferta del Panel (pos_core/ofertas.TIPOS_DESCUENTO).
+enum TipoOferta {
+  porcentaje('PORCENTAJE'),
+  montoFijo('MONTO_FIJO'),
+  precioFijo('PRECIO_FIJO');
+
+  const TipoOferta(this.clave);
+  final String clave;
+}
+
+/// Una oferta de la lista de ofertas (contrato 4). La que tiene hoy un
+/// producto, adentro del producto, es [Oferta].
+class OfertaGuardada {
+  OfertaGuardada({
+    required this.id,
+    required this.codigo,
+    required this.nombre,
+    required this.tipoDescuento,
+    required this.valor,
+    required this.descripcion,
+    required this.fechaInicio,
+    required this.fechaFin,
+    required this.diasRestantes,
+    required this.estado,
+    required this.vigente,
+    required this.precioNormal,
+    required this.precioConDescuento,
+    required this.precioQueCobra,
+    this.repetida = false,
+  });
+
+  factory OfertaGuardada.fromJson(Map<String, dynamic> j) => OfertaGuardada(
+        id: _i(j['id']),
+        codigo: j['codigo'] as String,
+        nombre: j['nombre'] as String? ?? j['codigo'] as String,
+        tipoDescuento: j['tipo_descuento'] as String? ?? '',
+        valor: _d(j['valor']),
+        descripcion: j['descripcion'] as String? ?? '',
+        fechaInicio: j['fecha_inicio'] as String? ?? '',
+        fechaFin: j['fecha_fin'] as String? ?? '',
+        diasRestantes: _i(j['dias_restantes']),
+        estado: j['estado'] as String? ?? '',
+        vigente: j['vigente'] as bool? ?? false,
+        precioNormal: _d(j['precio_normal']),
+        precioConDescuento: _d(j['precio_con_descuento']),
+        precioQueCobra: _d(j['precio_que_cobra']),
+        repetida: j['repetida'] as bool? ?? false,
+      );
+
+  final int id;
+  final String codigo;
+  final String nombre;
+  final String tipoDescuento;
+  final double valor;
+  final String descripcion;
+
+  /// "YYYY-MM-DD"
+  final String fechaInicio;
+  final String fechaFin;
+
+  /// 0 = es el último día; negativo = ya terminó. Con la fecha de la PC.
+  final int diasRestantes;
+
+  /// ACTIVA | PROGRAMADA | VENCIDA | CANCELADA
+  final String estado;
+
+  /// Es la que la Caja aplica HOY. Una ACTIVA puede no serlo: la tapa otra más
+  /// nueva, o dejaría el producto en $ 0 y entonces la Caja cobra el de lista.
+  final bool vigente;
+  final double precioNormal;
+  final double precioConDescuento;
+
+  /// Lo que cobra hoy la Caja por ese producto, con esta oferta o sin ella.
+  final double precioQueCobra;
+
+  /// Crear: ya había una igual (un reintento). Cancelar: ya estaba cancelada.
+  final bool repetida;
+
+  bool get activa => estado == 'ACTIVA';
+}
+
+/// POST /api/ofertas/previsualizar: cómo quedaría, sin crearla.
+class VistaOferta {
+  VistaOferta({
+    required this.codigo,
+    required this.nombre,
+    required this.tipoDescuento,
+    required this.valor,
+    required this.dias,
+    required this.fechaInicio,
+    required this.fechaFin,
+    required this.precioNormal,
+    required this.precioConDescuento,
+    required this.precioCosto,
+    required this.bajoCosto,
+    required this.noBaja,
+    required this.precioQueCobra,
+    this.ofertaActual,
+  });
+
+  factory VistaOferta.fromJson(Map<String, dynamic> j) => VistaOferta(
+        codigo: j['codigo'] as String,
+        nombre: j['nombre'] as String? ?? j['codigo'] as String,
+        tipoDescuento: j['tipo_descuento'] as String? ?? '',
+        valor: _d(j['valor']),
+        dias: _i(j['dias']),
+        fechaInicio: j['fecha_inicio'] as String? ?? '',
+        fechaFin: j['fecha_fin'] as String? ?? '',
+        precioNormal: _d(j['precio_normal']),
+        precioConDescuento: _d(j['precio_con_descuento']),
+        precioCosto: _d(j['precio_costo']),
+        bajoCosto: j['bajo_costo'] as bool? ?? false,
+        noBaja: j['no_baja'] as bool? ?? false,
+        precioQueCobra: _d(j['precio_que_cobra']),
+        ofertaActual: j['oferta_actual'] == null ? null : Oferta.fromJson(j['oferta_actual'] as Map<String, dynamic>),
+      );
+
+  final String codigo;
+  final String nombre;
+  final String tipoDescuento;
+  final double valor;
+  final int dias;
+  final String fechaInicio;
+  final String fechaFin;
+
+  /// El precio de lista. Al crear se manda de vuelta: si cambió mientras
+  /// tanto, la PC contesta 409 y no crea nada.
+  final double precioNormal;
+  final double precioConDescuento;
+
+  /// 0 = no cargado.
+  final double precioCosto;
+  final bool bajoCosto;
+
+  /// No baja el precio (un "precio fijo" igual o más caro que el de siempre).
+  final bool noBaja;
+  final double precioQueCobra;
+
+  /// La que tiene hoy: manda la nueva, y al terminar vuelve esta si sigue en fecha.
+  final Oferta? ofertaActual;
+}
+
+/// Una línea que se quitó del carrito en la Caja antes de cobrar (contrato 4).
+class LineaEliminada {
+  LineaEliminada({
+    required this.fechaHora,
+    required this.codigo,
+    required this.nombre,
+    required this.cantidad,
+    required this.precioUnitario,
+    required this.subtotal,
+    required this.usuario,
+    required this.origen,
+  });
+
+  factory LineaEliminada.fromJson(Map<String, dynamic> j) => LineaEliminada(
+        fechaHora: j['fecha_hora'] as String? ?? '',
+        codigo: j['codigo'] as String? ?? '',
+        nombre: j['nombre'] as String? ?? j['codigo'] as String? ?? '',
+        cantidad: _i(j['cantidad']),
+        precioUnitario: _d(j['precio_unitario']),
+        subtotal: _d(j['subtotal']),
+        usuario: j['usuario'] as String? ?? '',
+        origen: j['origen'] as String? ?? '',
+      );
+
+  final String fechaHora;
+  final String codigo;
+  final String nombre;
+  final int cantidad;
+  final double precioUnitario;
+  final double subtotal;
+  final String usuario;
+
+  /// MAESTRO, o el pendrive de emergencia de donde vino.
+  final String origen;
+}
+
+/// GET /api/lineas-eliminadas: cuántas hay en total, las de hoy y las últimas.
+class LineasEliminadas {
+  LineasEliminadas({required this.total, required this.lineasHoy, required this.importeHoy, required this.lista});
+
+  factory LineasEliminadas.fromJson(Map<String, dynamic> j) {
+    final hoy = j['hoy'] as Map<String, dynamic>? ?? const {};
+    return LineasEliminadas(
+      total: _i(j['total']),
+      lineasHoy: _i(hoy['lineas']),
+      importeHoy: _d(hoy['importe']),
+      lista: [for (final l in j['lista'] as List) LineaEliminada.fromJson(l as Map<String, dynamic>)],
+    );
+  }
+
+  final int total;
+  final int lineasHoy;
+  final double importeHoy;
+  final List<LineaEliminada> lista;
 }
 
 class ConfigAlertas {
@@ -872,7 +1293,8 @@ class ResultadoFactura {
 const codigoSinBarra = '1';
 
 /// Lo que se manda en POST /api/productos: los mismos campos que el alta del
-/// Panel de la PC. El costo y el % de ganancia se cargan después, en Precios.
+/// Panel de la PC. Los costos y la ganancia son opcionales y son del contrato
+/// 4: solo viajan si se cargaron, así una PC anterior recibe el pedido de siempre.
 class ProductoNuevo {
   const ProductoNuevo({
     required this.codigo,
@@ -882,6 +1304,9 @@ class ProductoNuevo {
     this.marca,
     this.proveedor,
     this.categoria,
+    this.costoSinIva,
+    this.precioCosto,
+    this.margen,
   });
 
   final String codigo;
@@ -891,6 +1316,9 @@ class ProductoNuevo {
   final String? marca;
   final String? proveedor;
   final String? categoria;
+  final double? costoSinIva;
+  final double? precioCosto;
+  final double? margen;
 
   static String? _texto(String? t) {
     final v = t?.trim();
@@ -906,7 +1334,14 @@ class ProductoNuevo {
         'marca': _texto(marca),
         'proveedor': _texto(proveedor),
         'categoria': _texto(categoria),
+        'costo_sin_iva': ?costoSinIva,
+        'precio_costo': ?precioCosto,
+        'margen': ?margen,
       };
+
+  /// Los costos quedaron guardados (o no se mandó ninguno). Una PC de contrato
+  /// 3 los ignora sin decir nada: el producto nace igual, pero sin costo.
+  bool costosGuardados(Producto p) => ((precioCosto ?? 0) <= 0 && (costoSinIva ?? 0) <= 0) || p.precioCompra > 0;
 
   /// ¿El producto que la PC dice que ya existe es este mismo? Pasa cuando el
   /// alta llegó pero la respuesta se cortó (datos móviles) y Leo la mandó de
@@ -917,7 +1352,8 @@ class ProductoNuevo {
       p.precioVenta == precioVenta &&
       p.marca == _texto(marca) &&
       p.proveedor == _texto(proveedor) &&
-      p.categoria == _texto(categoria);
+      p.categoria == _texto(categoria) &&
+      (p.precioCompra - (precioCosto ?? p.precioCompra)).abs() < 0.01;
 }
 
 /// Un filtro guardado: una lista de productos con nombre ("Gaseosas", "Promo

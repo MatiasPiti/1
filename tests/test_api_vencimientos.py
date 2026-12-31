@@ -1,4 +1,4 @@
-"""La API del celular para los vencimientos: el empleado anota y ve qué vence, y nadie más.
+"""La API del celular para los vencimientos, del lado del empleado del depósito.
 
 Levanta la API de verdad (la misma ApiCelular que usa Leo, puerto 8766) sobre
 una base armada con main y mira, por HTTP:
@@ -10,7 +10,10 @@ una base armada con main y mira, por HTTP:
   (422 si viene mal armado, 400 si la fecha no existe, 404 si el producto o
   la fecha anotada no existen).
 - Que resolver deje de avisar y repetirlo no cambie nada.
-- Que Leo, con SU token, no entre a estas rutas (las ve en el Panel).
+- Que Leo, con SU token, no entre a estas rutas: desde el contrato 4 tiene
+  las suyas (/api/vencimientos, ver test_api_celular_contrato_4.py), sobre los
+  mismos datos.
+- Que los días de aviso los elija solo Leo: el empleado los ve, no los cambia.
 - Que con una base sin las tablas de los vencimientos SOLO esto diga "falta
   actualizar la PC" (503): cargar mercadería y lo de Leo siguen andando.
 - Que lo que anota Leo en el Panel le llegue al empleado.
@@ -131,8 +134,12 @@ with B.cliente(app) as c:
     for metodo, url in (("GET", "/api/deposito/vencimientos"), ("POST", "/api/deposito/vencimientos"),
                         ("POST", f"/api/deposito/vencimientos/{venc_id}/resolver")):
         r = c.request(metodo, url, headers=hl, json=cuerpo if metodo == "POST" else None)
-        verificar(r.status_code == 401, f"Leo con su token no entra a {metodo} {url} (lo ve en el Panel)",
+        verificar(r.status_code == 401, f"Leo con su token no entra a {metodo} {url} (tiene las suyas)",
                   f"Leo en {url}: {r.status_code}")
+    r = c.put("/api/config/vencimientos", headers=h, json={"dias_aviso": 90})
+    verificar(r.status_code == 401 and c.get("/api/deposito/vencimientos", headers=h).json()["dias_aviso"] == 14,
+              "el empleado no puede cambiar con cuántos días se avisa (eso lo elige Leo)",
+              f"días de aviso con el token del empleado: {r.status_code} {r.text}")
 
     # Lo que Leo anota en el Panel (directo en pos_core), con los días que eligió.
     vencimientos.definir_dias_aviso(60, usuario="Leo")

@@ -7,10 +7,14 @@ import '../estado.dart';
 import '../formato.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
+import 'depositos.dart';
 import 'inicio.dart';
 import 'modo_lector.dart';
-import 'depositos.dart';
+import 'ofertas.dart';
+import 'precios.dart' show abrirPrecios;
 import 'producto_nuevo.dart';
+import 'umbrales.dart';
+import 'vencimientos.dart';
 
 /// Aviso de ventas pendientes (D22). Con el catálogo en 0, las ventas
 /// quedan con el descuento pendiente y el StockService lo aplica apenas hay
@@ -29,6 +33,22 @@ String? avisoVentasPendientesCorto(ResultadoStock r) {
   final u = r.ventasPendientes.unidades;
   if (u <= 0) return null;
   return 'Ojo: $u vendida(s) sin descontar todavía: en unos segundos va a quedar en ${r.stockDespuesDePendientes}.';
+}
+
+/// Lo demás que se le puede hacer al producto que está abierto, sin ir a
+/// buscarlo de nuevo a otra pantalla.
+enum _Accion {
+  precio(Icons.sell_outlined, 'Precio', null),
+  oferta(Icons.percent, 'Oferta', 'las ofertas'),
+  alerta(Icons.notifications_outlined, 'Alerta', 'las alertas de cada producto'),
+  vencimiento(Icons.event_outlined, 'Vencimiento', 'los vencimientos');
+
+  const _Accion(this.icono, this.texto, this.delContrato4);
+  final IconData icono;
+  final String texto;
+
+  /// Cómo se llama lo que le falta a una PC sin actualizar (null = lo tienen todas).
+  final String? delContrato4;
 }
 
 class PantallaStock extends StatefulWidget {
@@ -160,6 +180,45 @@ class _PantallaStockState extends State<PantallaStock> {
     }
   }
 
+  void _ponerProducto(Producto nuevo) {
+    if (mounted && _producto?.codigo == nuevo.codigo) setState(() => _producto = nuevo);
+  }
+
+  Future<void> _hacer(_Accion accion, Producto p) async {
+    final que = accion.delContrato4;
+    if (que != null && !await _laPcTiene(que)) return;
+    if (!mounted) return;
+    switch (accion) {
+      case _Accion.precio:
+        await abrirPrecios(context, p, alActualizar: (precios) => _ponerProducto((_producto ?? p).conPrecios(precios)));
+      case _Accion.oferta:
+        final mensaje = await abrirOfertaNueva(context, p);
+        if (!mounted) return;
+        if (mensaje != null) mostrarMensaje(context, mensaje);
+        await _refrescar(p.codigo); // también si volvió sin crear: ahí se cancela la que tenía
+      case _Accion.alerta:
+        final nuevo = await abrirUmbral(context, codigo: p.codigo, nombre: p.nombre);
+        if (nuevo != null) _ponerProducto(nuevo);
+      case _Accion.vencimiento:
+        await anotarVencimiento(context, codigo: p.codigo, nombre: p.nombre, enCurso: (v) {
+          if (mounted) setState(() => _moviendo = v);
+        });
+    }
+  }
+
+  /// Antes de hacerle llenar nada a Leo.
+  Future<bool> _laPcTiene(String que) async {
+    String problema;
+    try {
+      if (await _api.contratoDeLaPc() >= contratoConOfertas) return true;
+      problema = textoFaltaActualizar(que);
+    } on ApiError catch (e) {
+      problema = e.mensaje;
+    }
+    if (mounted) mostrarMensaje(context, problema, error: true);
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = _producto;
@@ -227,6 +286,7 @@ class _PantallaStockState extends State<PantallaStock> {
                 avisoPendientes: _avisoPendientes,
                 alCambiarCantidad: (n) => setState(() => _cantidad = n),
                 alMover: _mover,
+                alHacer: (accion) => _hacer(accion, p),
                 alCerrar: () => setState(() {
                   _producto = null;
                   _avisoPendientes = null;
@@ -312,6 +372,7 @@ class _TarjetaMovimiento extends StatelessWidget {
     required this.avisoPendientes,
     required this.alCambiarCantidad,
     required this.alMover,
+    required this.alHacer,
     required this.alCerrar,
   });
 
@@ -322,6 +383,7 @@ class _TarjetaMovimiento extends StatelessWidget {
   final String? avisoPendientes;
   final ValueChanged<int> alCambiarCantidad;
   final Future<void> Function({required bool sumar}) alMover;
+  final ValueChanged<_Accion> alHacer;
   final VoidCallback alCerrar;
 
   @override
@@ -345,7 +407,24 @@ class _TarjetaMovimiento extends StatelessWidget {
             ),
             IconButton(tooltip: 'Cerrar', onPressed: alCerrar, icon: const Icon(Icons.close)),
           ]),
-          const SizedBox(height: 16),
+          const SizedBox(height: 4),
+          // en un solo renglón: sumar y restar tienen que seguir a la vista
+          Row(children: [
+            for (final a in _Accion.values)
+              Expanded(
+                child: TextButton(
+                  key: Key('producto_${a.name}'),
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6)),
+                  onPressed: ocupado ? null : () => alHacer(a),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(a.icono),
+                    const SizedBox(height: 2),
+                    FittedBox(fit: BoxFit.scaleDown, child: Text(a.texto, style: const TextStyle(fontSize: 12))),
+                  ]),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 4),
           Container(
             padding: const EdgeInsets.symmetric(vertical: 14),
             decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),

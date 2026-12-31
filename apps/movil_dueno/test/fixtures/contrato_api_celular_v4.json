@@ -1,0 +1,1397 @@
+{
+ "descripcion": "Ejemplos REALES de lo que la API del celular agregó en el contrato 4 (lo de antes está en contrato_api_celular_v3.json). Lo escribe tests/test_api_celular_contrato_4.py --escribir; lo leen esa prueba y test/contrato_4_test.dart. No se edita a mano.",
+ "contrato": 4,
+ "firma": "otter-api-celular",
+ "ejemplos": {
+  "ficha_guardar": {
+   "metodo": "PUT",
+   "ruta": "/api/ficha/7790001",
+   "status": 200,
+   "pedido": {
+    "nombre": " Yerba Mate Suave 1kg ",
+    "categoria": "ALMACEN",
+    "subrubro": "YERBAS",
+    "esperado": {
+     "nombre": "Yerba Mate 1kg",
+     "categoria": "ALMACEN",
+     "subrubro": "INFUSIONES"
+    }
+   },
+   "respuestas": [
+    {
+     "codigo": "7790001",
+     "nombre": "Yerba Mate Suave 1kg",
+     "marca": "Marolio",
+     "proveedor": "Distribuidora Sur",
+     "categoria": "ALMACEN",
+     "subrubro": "YERBAS",
+     "stock": 44,
+     "stock_minimo": 20,
+     "stock_maximo": 20,
+     "umbral_propio": false,
+     "precio_venta": 3500.0,
+     "precio_efectivo": 3500.0,
+     "oferta": null,
+     "precio_compra": 2420.0,
+     "costo_sin_iva": 2000.0,
+     "margen_ganancia": 44.63,
+     "actualizado_en": "2026-12-30T17:38:41.466"
+    },
+    {
+     "codigo": "7790007",
+     "nombre": "Bolsa de regalo grande",
+     "marca": null,
+     "proveedor": null,
+     "categoria": null,
+     "subrubro": null,
+     "stock": 0,
+     "stock_minimo": 20,
+     "stock_maximo": 20,
+     "umbral_propio": false,
+     "precio_venta": 0.0,
+     "precio_efectivo": 0.0,
+     "oferta": null,
+     "precio_compra": 0.0,
+     "costo_sin_iva": 0.0,
+     "margen_ganancia": 0.0,
+     "actualizado_en": "2026-12-30T17:38:41.492"
+    },
+    {
+     "codigo": "7790002",
+     "nombre": "Café Molido 500g",
+     "marca": "Colombia",
+     "proveedor": null,
+     "categoria": "ALMACEN",
+     "subrubro": "CAFES",
+     "stock": 28,
+     "stock_minimo": 5,
+     "stock_maximo": 0,
+     "umbral_propio": true,
+     "precio_venta": 4300.0,
+     "precio_efectivo": 3870.0,
+     "oferta": {
+      "id": 1,
+      "tipo_descuento": "PORCENTAJE",
+      "valor": 10.0,
+      "descripcion": "Semana del café",
+      "fecha_fin": "2027-01-06"
+     },
+     "precio_compra": 3000.0,
+     "costo_sin_iva": 0.0,
+     "margen_ganancia": 0.0,
+     "actualizado_en": "2026-12-30T17:38:41.504"
+    }
+   ]
+  },
+  "error_409_ficha": {
+   "metodo": "PUT",
+   "ruta": "/api/ficha/7790001",
+   "status": 409,
+   "pedido": {
+    "nombre": "Yerba Mate 1kg",
+    "categoria": "ALMACEN",
+    "subrubro": "YERBAS",
+    "esperado": {
+     "nombre": "Yerba Mate Suave 1kg",
+     "categoria": "ALMACEN",
+     "subrubro": "YERBAS"
+    }
+   },
+   "respuestas": [
+    {
+     "detail": "El rubro cambió mientras tanto: era «ALMACEN», ahora es «DESAYUNO». Revisalo de nuevo.",
+     "codigo": "ficha_cambio",
+     "campo": "categoria"
+    }
+   ]
+  },
+  "recalcular_iva": {
+   "metodo": "POST",
+   "ruta": "/api/precios/recalcular",
+   "status": 200,
+   "pedido": {
+    "cambio": "costo_sin_iva",
+    "costo_sin_iva": "1.000",
+    "precio_costo": null,
+    "margen": "30",
+    "precio_final": null,
+    "iva": 10.5
+   },
+   "respuestas": [
+    {
+     "costo_sin_iva": 1000.0,
+     "precio_costo": 1105.0,
+     "margen": 30.0,
+     "precio_final": 1436.5
+    },
+    {
+     "costo_sin_iva": 1100.0,
+     "precio_costo": 1215.5,
+     "margen": 30.0,
+     "precio_final": 1580.15
+    }
+   ]
+  },
+  "alta_con_costos": {
+   "metodo": "POST",
+   "ruta": "/api/productos",
+   "status": 200,
+   "pedido": {
+    "codigo": "7790300",
+    "nombre": "Pan lactal 500g",
+    "precio_venta": 1436.5,
+    "stock_inicial": 6,
+    "marca": null,
+    "proveedor": null,
+    "categoria": "PANIFICADOS",
+    "costo_sin_iva": 1000.0,
+    "precio_costo": 1105.0,
+    "margen": 30.0
+   },
+   "respuestas": [
+    {
+     "codigo": "7790300",
+     "nombre": "Pan lactal 500g",
+     "marca": null,
+     "proveedor": null,
+     "categoria": "PANIFICADOS",
+     "subrubro": null,
+     "stock": 6,
+     "stock_minimo": 20,
+     "stock_maximo": 20,
+     "umbral_propio": false,
+     "precio_venta": 1436.5,
+     "precio_efectivo": 1436.5,
+     "oferta": null,
+     "precio_compra": 1105.0,
+     "costo_sin_iva": 1000.0,
+     "margen_ganancia": 30.0,
+     "actualizado_en": "2026-12-30T17:38:41.557",
+     "movimientos": [
+      {
+       "fecha_hora": "2026-12-30T17:38:41.556",
+       "codigo": "7790300",
+       "nombre": "Pan lactal 500g",
+       "tipo": "ENTRADA_MANUAL",
+       "cantidad": 6,
+       "stock_resultante": 6,
+       "motivo": "Alta de producto nuevo",
+       "usuario": "dueño (celular)"
+      }
+     ]
+    },
+    {
+     "codigo": "7790301",
+     "nombre": "Sin costo",
+     "marca": "Fargo",
+     "proveedor": "Distribuidora Sur",
+     "categoria": null,
+     "subrubro": null,
+     "stock": 0,
+     "stock_minimo": 20,
+     "stock_maximo": 20,
+     "umbral_propio": false,
+     "precio_venta": 900.0,
+     "precio_efectivo": 900.0,
+     "oferta": null,
+     "precio_compra": 0.0,
+     "costo_sin_iva": 0.0,
+     "margen_ganancia": 0.0,
+     "actualizado_en": "2026-12-30T17:38:41.571",
+     "movimientos": []
+    }
+   ]
+  },
+  "ajuste_previsualizar": {
+   "metodo": "POST",
+   "ruta": "/api/ajustes/previsualizar",
+   "status": 200,
+   "pedido": {
+    "codigos": [
+     "7790001",
+     "7790008",
+     "7790002",
+     "7790004",
+     "7790007",
+     "0000000"
+    ],
+    "sobre": "costo",
+    "porcentaje": 10,
+    "monto_fijo": null,
+    "redondear": true
+   },
+   "respuestas": [
+    [
+     {
+      "codigo": "7790001",
+      "nombre": "Yerba Mate Suave 1kg",
+      "ok": true,
+      "precio_anterior": 3500.0,
+      "precio_nuevo": 3900,
+      "costo_anterior": 2420.0,
+      "costo_nuevo": 2662.0,
+      "margen_anterior": 44.63,
+      "margen_nuevo": 44.63,
+      "sin_cambio": false,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": null,
+      "en_oferta": false
+     },
+     {
+      "codigo": "7790008",
+      "nombre": "Fideos Guisero 500g",
+      "ok": true,
+      "precio_anterior": 3000.0,
+      "precio_nuevo": 3300,
+      "costo_anterior": 2420.0,
+      "costo_nuevo": 2662.0,
+      "margen_anterior": 21.0,
+      "margen_nuevo": 21.0,
+      "sin_cambio": false,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": null,
+      "en_oferta": false
+     },
+     {
+      "codigo": "7790002",
+      "nombre": "Café Molido 500g",
+      "ok": true,
+      "precio_anterior": 4300.0,
+      "precio_nuevo": 4800,
+      "costo_anterior": 3000.0,
+      "costo_nuevo": 3300.0,
+      "margen_anterior": 0.0,
+      "margen_nuevo": 45.45,
+      "sin_cambio": false,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": true,
+      "nota": null,
+      "en_oferta": true
+     },
+     {
+      "codigo": "7790004",
+      "nombre": "Alfajor Triple",
+      "ok": true,
+      "precio_anterior": 1000.0,
+      "precio_nuevo": 1100,
+      "costo_anterior": 0.0,
+      "costo_nuevo": 0.0,
+      "margen_anterior": 0.0,
+      "margen_nuevo": 0.0,
+      "sin_cambio": false,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": "sin precio de costo cargado: se ajustó el precio de venta",
+      "en_oferta": false
+     },
+     {
+      "codigo": "7790007",
+      "nombre": "Bolsa de regalo grande",
+      "ok": true,
+      "precio_anterior": 0.0,
+      "precio_nuevo": 0,
+      "costo_anterior": 0.0,
+      "costo_nuevo": 0.0,
+      "margen_anterior": 0.0,
+      "margen_nuevo": 0.0,
+      "sin_cambio": true,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": "sin precio de costo cargado: se ajustó el precio de venta",
+      "en_oferta": false
+     },
+     {
+      "codigo": "0000000",
+      "nombre": null,
+      "ok": false,
+      "error": "no encontrado"
+     }
+    ]
+   ]
+  },
+  "ajuste_aplicar": {
+   "metodo": "POST",
+   "ruta": "/api/ajustes/aplicar",
+   "status": 200,
+   "pedido": {
+    "productos": [
+     {
+      "codigo": "7790001",
+      "precio": 3500.0,
+      "costo": 2420.0
+     },
+     {
+      "codigo": "7790008",
+      "precio": 3000.0,
+      "costo": 2420.0
+     },
+     {
+      "codigo": "7790002",
+      "precio": 4300.0,
+      "costo": 3000.0
+     },
+     {
+      "codigo": "7790004",
+      "precio": 1000.0,
+      "costo": 0.0
+     },
+     {
+      "codigo": "7790007",
+      "precio": 0.0,
+      "costo": 0.0
+     }
+    ],
+    "sobre": "costo",
+    "porcentaje": 10,
+    "monto_fijo": null,
+    "redondear": true
+   },
+   "respuestas": [
+    [
+     {
+      "codigo": "7790001",
+      "nombre": "Yerba Mate Suave 1kg",
+      "ok": true,
+      "precio_anterior": 3500.0,
+      "precio_nuevo": 3900,
+      "costo_anterior": 2420.0,
+      "costo_nuevo": 2662.0,
+      "margen_anterior": 44.63,
+      "margen_nuevo": 44.63,
+      "sin_cambio": false,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": null,
+      "en_oferta": false
+     },
+     {
+      "codigo": "7790008",
+      "nombre": "Fideos Guisero 500g",
+      "ok": true,
+      "precio_anterior": 3000.0,
+      "precio_nuevo": 3300,
+      "costo_anterior": 2420.0,
+      "costo_nuevo": 2662.0,
+      "margen_anterior": 21.0,
+      "margen_nuevo": 21.0,
+      "sin_cambio": false,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": null,
+      "en_oferta": false
+     },
+     {
+      "codigo": "7790002",
+      "nombre": "Café Molido 500g",
+      "ok": false,
+      "error": "el costo cambió mientras tanto (era 3000.0, ahora es 3200.0): no se tocó"
+     },
+     {
+      "codigo": "7790004",
+      "nombre": "Alfajor Triple",
+      "ok": true,
+      "precio_anterior": 1000.0,
+      "precio_nuevo": 1100,
+      "costo_anterior": 0.0,
+      "costo_nuevo": 0.0,
+      "margen_anterior": 0.0,
+      "margen_nuevo": 0.0,
+      "sin_cambio": false,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": "sin precio de costo cargado: se ajustó el precio de venta",
+      "en_oferta": false
+     },
+     {
+      "codigo": "7790007",
+      "nombre": "Bolsa de regalo grande",
+      "ok": true,
+      "precio_anterior": 0.0,
+      "precio_nuevo": 0,
+      "costo_anterior": 0.0,
+      "costo_nuevo": 0.0,
+      "margen_anterior": 0.0,
+      "margen_nuevo": 0.0,
+      "sin_cambio": true,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": "sin precio de costo cargado: se ajustó el precio de venta",
+      "en_oferta": false
+     }
+    ],
+    [
+     {
+      "codigo": "7790001",
+      "nombre": "Yerba Mate Suave 1kg",
+      "ok": false,
+      "error": "el precio cambió mientras tanto (era 3500.0, ahora es 3900.0): no se tocó"
+     },
+     {
+      "codigo": "7790008",
+      "nombre": "Fideos Guisero 500g",
+      "ok": false,
+      "error": "el precio cambió mientras tanto (era 3000.0, ahora es 3300.0): no se tocó"
+     },
+     {
+      "codigo": "7790002",
+      "nombre": "Café Molido 500g",
+      "ok": false,
+      "error": "el costo cambió mientras tanto (era 3000.0, ahora es 3200.0): no se tocó"
+     },
+     {
+      "codigo": "7790004",
+      "nombre": "Alfajor Triple",
+      "ok": false,
+      "error": "el precio cambió mientras tanto (era 1000.0, ahora es 1100.0): no se tocó"
+     },
+     {
+      "codigo": "7790007",
+      "nombre": "Bolsa de regalo grande",
+      "ok": true,
+      "precio_anterior": 0.0,
+      "precio_nuevo": 0,
+      "costo_anterior": 0.0,
+      "costo_nuevo": 0.0,
+      "margen_anterior": 0.0,
+      "margen_nuevo": 0.0,
+      "sin_cambio": true,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": "sin precio de costo cargado: se ajustó el precio de venta",
+      "en_oferta": false
+     }
+    ]
+   ]
+  },
+  "ganancia_previsualizar": {
+   "metodo": "POST",
+   "ruta": "/api/ganancia/previsualizar",
+   "status": 200,
+   "pedido": {
+    "codigos": [
+     "7790001",
+     "7790002",
+     "7790004",
+     "0000000"
+    ],
+    "margen": 50
+   },
+   "respuestas": [
+    [
+     {
+      "codigo": "7790001",
+      "nombre": "Yerba Mate Suave 1kg",
+      "ok": true,
+      "precio_anterior": 3900.0,
+      "precio_nuevo": 4000,
+      "costo_anterior": 2662.0,
+      "costo_nuevo": 2662.0,
+      "margen_anterior": 44.63,
+      "margen_nuevo": 50.0,
+      "sin_cambio": false,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": null,
+      "en_oferta": false
+     },
+     {
+      "codigo": "7790002",
+      "nombre": "Café Molido 500g",
+      "ok": true,
+      "precio_anterior": 4300.0,
+      "precio_nuevo": 4800,
+      "costo_anterior": 3200.0,
+      "costo_nuevo": 3200.0,
+      "margen_anterior": 34.38,
+      "margen_nuevo": 50.0,
+      "sin_cambio": false,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": null,
+      "en_oferta": true
+     },
+     {
+      "codigo": "7790004",
+      "nombre": "Alfajor Triple",
+      "ok": false,
+      "error": "no tiene precio de costo cargado: no se tocó"
+     },
+     {
+      "codigo": "0000000",
+      "nombre": null,
+      "ok": false,
+      "error": "no encontrado"
+     }
+    ]
+   ]
+  },
+  "ganancia_aplicar": {
+   "metodo": "POST",
+   "ruta": "/api/ganancia/aplicar",
+   "status": 200,
+   "pedido": {
+    "codigos": [
+     "7790001",
+     "7790002",
+     "7790004",
+     "0000000"
+    ],
+    "margen": 50
+   },
+   "respuestas": [
+    [
+     {
+      "codigo": "7790001",
+      "nombre": "Yerba Mate Suave 1kg",
+      "ok": true,
+      "precio_anterior": 3900.0,
+      "precio_nuevo": 4000,
+      "costo_anterior": 2662.0,
+      "costo_nuevo": 2662.0,
+      "margen_anterior": 44.63,
+      "margen_nuevo": 50.0,
+      "sin_cambio": false,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": null,
+      "en_oferta": false
+     },
+     {
+      "codigo": "7790002",
+      "nombre": "Café Molido 500g",
+      "ok": true,
+      "precio_anterior": 4300.0,
+      "precio_nuevo": 4800,
+      "costo_anterior": 3200.0,
+      "costo_nuevo": 3200.0,
+      "margen_anterior": 34.38,
+      "margen_nuevo": 50.0,
+      "sin_cambio": false,
+      "bajo_costo": false,
+      "sube_de_mas": false,
+      "margen_corregido": false,
+      "nota": null,
+      "en_oferta": true
+     },
+     {
+      "codigo": "7790004",
+      "nombre": "Alfajor Triple",
+      "ok": false,
+      "error": "no tiene precio de costo cargado: no se tocó"
+     },
+     {
+      "codigo": "0000000",
+      "nombre": null,
+      "ok": false,
+      "error": "no encontrado"
+     }
+    ]
+   ]
+  },
+  "ofertas": {
+   "metodo": "GET",
+   "ruta": "/api/ofertas",
+   "status": 200,
+   "respuestas": [
+    [
+     {
+      "id": 2,
+      "codigo": "7790003",
+      "nombre": "Coca Cola 2,25 L",
+      "tipo_descuento": "PRECIO_FIJO",
+      "valor": 2000.0,
+      "descripcion": "",
+      "fecha_inicio": "2026-12-30",
+      "fecha_fin": "2027-01-02",
+      "dias_restantes": 3,
+      "estado": "ACTIVA",
+      "vigente": true,
+      "precio_normal": 2500.0,
+      "precio_con_descuento": 2000.0,
+      "precio_que_cobra": 2000.0
+     },
+     {
+      "id": 1,
+      "codigo": "7790002",
+      "nombre": "Café Molido 500g",
+      "tipo_descuento": "PORCENTAJE",
+      "valor": 10.0,
+      "descripcion": "Semana del café",
+      "fecha_inicio": "2026-12-30",
+      "fecha_fin": "2027-01-06",
+      "dias_restantes": 7,
+      "estado": "ACTIVA",
+      "vigente": true,
+      "precio_normal": 4800.0,
+      "precio_con_descuento": 4320.0,
+      "precio_que_cobra": 4320.0
+     }
+    ],
+    [
+     {
+      "id": 5,
+      "codigo": "7790009",
+      "nombre": "Chicle de menta",
+      "tipo_descuento": "MONTO_FIJO",
+      "valor": 200.0,
+      "descripcion": "",
+      "fecha_inicio": "2026-12-30",
+      "fecha_fin": "2027-01-04",
+      "dias_restantes": 5,
+      "estado": "ACTIVA",
+      "vigente": false,
+      "precio_normal": 150.0,
+      "precio_con_descuento": 0.0,
+      "precio_que_cobra": 150.0
+     },
+     {
+      "id": 2,
+      "codigo": "7790003",
+      "nombre": "Coca Cola 2,25 L",
+      "tipo_descuento": "PRECIO_FIJO",
+      "valor": 2000.0,
+      "descripcion": "",
+      "fecha_inicio": "2026-12-30",
+      "fecha_fin": "2027-01-02",
+      "dias_restantes": 3,
+      "estado": "ACTIVA",
+      "vigente": true,
+      "precio_normal": 2500.0,
+      "precio_con_descuento": 2000.0,
+      "precio_que_cobra": 2000.0
+     },
+     {
+      "id": 1,
+      "codigo": "7790002",
+      "nombre": "Café Molido 500g",
+      "tipo_descuento": "PORCENTAJE",
+      "valor": 10.0,
+      "descripcion": "Semana del café",
+      "fecha_inicio": "2026-12-30",
+      "fecha_fin": "2027-01-06",
+      "dias_restantes": 7,
+      "estado": "ACTIVA",
+      "vigente": true,
+      "precio_normal": 4800.0,
+      "precio_con_descuento": 4320.0,
+      "precio_que_cobra": 4320.0
+     }
+    ]
+   ]
+  },
+  "oferta_previsualizar": {
+   "metodo": "POST",
+   "ruta": "/api/ofertas/previsualizar",
+   "status": 200,
+   "pedido": {
+    "codigo": "7790005",
+    "tipo_descuento": "PORCENTAJE",
+    "valor": 20,
+    "dias": 7
+   },
+   "respuestas": [
+    {
+     "codigo": "7790005",
+     "nombre": "Galletitas 50%_off",
+     "tipo_descuento": "PORCENTAJE",
+     "valor": 20.0,
+     "dias": 7,
+     "fecha_inicio": "2026-12-30",
+     "fecha_fin": "2027-01-06",
+     "precio_normal": 900.0,
+     "precio_con_descuento": 720.0,
+     "precio_costo": 0.0,
+     "bajo_costo": false,
+     "no_baja": false,
+     "precio_que_cobra": 900.0,
+     "oferta_actual": null
+    },
+    {
+     "codigo": "7790002",
+     "nombre": "Café Molido 500g",
+     "tipo_descuento": "MONTO_FIJO",
+     "valor": 2000.0,
+     "dias": 3,
+     "fecha_inicio": "2026-12-30",
+     "fecha_fin": "2027-01-02",
+     "precio_normal": 4800.0,
+     "precio_con_descuento": 2800.0,
+     "precio_costo": 3200.0,
+     "bajo_costo": true,
+     "no_baja": false,
+     "precio_que_cobra": 4320.0,
+     "oferta_actual": {
+      "id": 1,
+      "tipo_descuento": "PORCENTAJE",
+      "valor": 10.0,
+      "descripcion": "Semana del café",
+      "fecha_fin": "2027-01-06"
+     }
+    }
+   ]
+  },
+  "oferta_crear": {
+   "metodo": "POST",
+   "ruta": "/api/ofertas",
+   "status": 200,
+   "pedido": {
+    "codigo": "7790005",
+    "tipo_descuento": "PORCENTAJE",
+    "valor": 20,
+    "dias": 7,
+    "descripcion": " Finde ",
+    "precio_normal": 900
+   },
+   "respuestas": [
+    {
+     "id": 3,
+     "codigo": "7790005",
+     "nombre": "Galletitas 50%_off",
+     "tipo_descuento": "PORCENTAJE",
+     "valor": 20.0,
+     "descripcion": "Finde",
+     "fecha_inicio": "2026-12-30",
+     "fecha_fin": "2027-01-06",
+     "dias_restantes": 7,
+     "estado": "ACTIVA",
+     "vigente": true,
+     "precio_normal": 900.0,
+     "precio_con_descuento": 720.0,
+     "precio_que_cobra": 720.0,
+     "repetida": false
+    },
+    {
+     "id": 3,
+     "codigo": "7790005",
+     "nombre": "Galletitas 50%_off",
+     "tipo_descuento": "PORCENTAJE",
+     "valor": 20.0,
+     "descripcion": "Finde",
+     "fecha_inicio": "2026-12-30",
+     "fecha_fin": "2027-01-06",
+     "dias_restantes": 7,
+     "estado": "ACTIVA",
+     "vigente": true,
+     "precio_normal": 900.0,
+     "precio_con_descuento": 720.0,
+     "precio_que_cobra": 720.0,
+     "repetida": true
+    }
+   ]
+  },
+  "oferta_cancelar": {
+   "metodo": "POST",
+   "ruta": "/api/ofertas/4/cancelar",
+   "status": 200,
+   "pedido": {},
+   "respuestas": [
+    {
+     "id": 4,
+     "codigo": "7790005",
+     "nombre": "Galletitas 50%_off",
+     "tipo_descuento": "PORCENTAJE",
+     "valor": 50.0,
+     "descripcion": "",
+     "fecha_inicio": "2026-12-30",
+     "fecha_fin": "2027-01-06",
+     "dias_restantes": 7,
+     "estado": "CANCELADA",
+     "vigente": false,
+     "precio_normal": 900.0,
+     "precio_con_descuento": 450.0,
+     "precio_que_cobra": 720.0,
+     "repetida": false
+    },
+    {
+     "id": 3,
+     "codigo": "7790005",
+     "nombre": "Galletitas 50%_off",
+     "tipo_descuento": "PORCENTAJE",
+     "valor": 20.0,
+     "descripcion": "Finde",
+     "fecha_inicio": "2026-12-30",
+     "fecha_fin": "2027-01-06",
+     "dias_restantes": 7,
+     "estado": "CANCELADA",
+     "vigente": false,
+     "precio_normal": 900.0,
+     "precio_con_descuento": 720.0,
+     "precio_que_cobra": 900.0,
+     "repetida": true
+    }
+   ]
+  },
+  "error_404_oferta": {
+   "metodo": "POST",
+   "ruta": "/api/ofertas/99999/cancelar",
+   "status": 404,
+   "pedido": {},
+   "respuestas": [
+    {
+     "detail": "Esa oferta no existe: volvé a la lista.",
+     "codigo": "oferta_no_existe"
+    }
+   ]
+  },
+  "ofertas_anteriores": {
+   "metodo": "GET",
+   "ruta": "/api/ofertas?filtro=anteriores",
+   "status": 200,
+   "respuestas": [
+    [
+     {
+      "id": 5,
+      "codigo": "7790009",
+      "nombre": "Chicle de menta",
+      "tipo_descuento": "MONTO_FIJO",
+      "valor": 200.0,
+      "descripcion": "",
+      "fecha_inicio": "2026-12-20",
+      "fecha_fin": "2026-12-27",
+      "dias_restantes": -3,
+      "estado": "VENCIDA",
+      "vigente": false,
+      "precio_normal": 150.0,
+      "precio_con_descuento": 0.0,
+      "precio_que_cobra": 150.0
+     },
+     {
+      "id": 4,
+      "codigo": "7790005",
+      "nombre": "Galletitas 50%_off",
+      "tipo_descuento": "PORCENTAJE",
+      "valor": 50.0,
+      "descripcion": "",
+      "fecha_inicio": "2026-12-30",
+      "fecha_fin": "2027-01-06",
+      "dias_restantes": 7,
+      "estado": "CANCELADA",
+      "vigente": false,
+      "precio_normal": 900.0,
+      "precio_con_descuento": 450.0,
+      "precio_que_cobra": 900.0
+     },
+     {
+      "id": 3,
+      "codigo": "7790005",
+      "nombre": "Galletitas 50%_off",
+      "tipo_descuento": "PORCENTAJE",
+      "valor": 20.0,
+      "descripcion": "Finde",
+      "fecha_inicio": "2026-12-30",
+      "fecha_fin": "2027-01-06",
+      "dias_restantes": 7,
+      "estado": "CANCELADA",
+      "vigente": false,
+      "precio_normal": 900.0,
+      "precio_con_descuento": 720.0,
+      "precio_que_cobra": 900.0
+     }
+    ]
+   ]
+  },
+  "umbrales_propios": {
+   "metodo": "GET",
+   "ruta": "/api/config/umbrales-propios",
+   "status": 200,
+   "respuestas": [
+    {
+     "total": 3,
+     "lista": [
+      {
+       "codigo": "7790002",
+       "nombre": "Café Molido 500g",
+       "stock": 29,
+       "stock_minimo": 5,
+       "stock_maximo": 0,
+       "activo": true
+      },
+      {
+       "codigo": "7790009",
+       "nombre": "Chicle de menta",
+       "stock": 25,
+       "stock_minimo": 0,
+       "stock_maximo": 20,
+       "activo": true
+      },
+      {
+       "codigo": "7790005",
+       "nombre": "Galletitas 50%_off",
+       "stock": 100,
+       "stock_minimo": 1,
+       "stock_maximo": 0,
+       "activo": false
+      }
+     ]
+    }
+   ]
+  },
+  "umbral_propio_guardar": {
+   "metodo": "PUT",
+   "ruta": "/api/config/umbrales-propios/7790001",
+   "status": 200,
+   "pedido": {
+    "stock_minimo": 44,
+    "stock_maximo": 0
+   },
+   "respuestas": [
+    {
+     "codigo": "7790001",
+     "nombre": "Yerba Mate Suave 1kg",
+     "marca": "Marolio",
+     "proveedor": "Distribuidora Sur",
+     "categoria": "DESAYUNO",
+     "subrubro": "YERBAS",
+     "stock": 44,
+     "stock_minimo": 44,
+     "stock_maximo": 0,
+     "umbral_propio": true,
+     "precio_venta": 4000.0,
+     "precio_efectivo": 4000.0,
+     "oferta": null,
+     "precio_compra": 2662.0,
+     "costo_sin_iva": 2200.0,
+     "margen_ganancia": 50.0,
+     "actualizado_en": "2026-12-30T17:38:41.700"
+    },
+    {
+     "codigo": "7790002",
+     "nombre": "Café Molido 500g",
+     "marca": "Colombia",
+     "proveedor": null,
+     "categoria": "ALMACEN",
+     "subrubro": "CAFES",
+     "stock": 29,
+     "stock_minimo": 7,
+     "stock_maximo": 90,
+     "umbral_propio": true,
+     "precio_venta": 4800.0,
+     "precio_efectivo": 4320.0,
+     "oferta": {
+      "id": 1,
+      "tipo_descuento": "PORCENTAJE",
+      "valor": 10.0,
+      "descripcion": "Semana del café",
+      "fecha_fin": "2027-01-06"
+     },
+     "precio_compra": 3200.0,
+     "costo_sin_iva": 2644.63,
+     "margen_ganancia": 50.0,
+     "actualizado_en": "2026-12-30T17:38:41.700"
+    }
+   ]
+  },
+  "umbral_propio_quitar": {
+   "metodo": "DELETE",
+   "ruta": "/api/config/umbrales-propios/7790001",
+   "status": 200,
+   "respuestas": [
+    {
+     "codigo": "7790001",
+     "nombre": "Yerba Mate Suave 1kg",
+     "marca": "Marolio",
+     "proveedor": "Distribuidora Sur",
+     "categoria": "DESAYUNO",
+     "subrubro": "YERBAS",
+     "stock": 44,
+     "stock_minimo": 20,
+     "stock_maximo": 20,
+     "umbral_propio": false,
+     "precio_venta": 4000.0,
+     "precio_efectivo": 4000.0,
+     "oferta": null,
+     "precio_compra": 2662.0,
+     "costo_sin_iva": 2200.0,
+     "margen_ganancia": 50.0,
+     "actualizado_en": "2026-12-30T17:38:41.700"
+    },
+    {
+     "codigo": "7790002",
+     "nombre": "Café Molido 500g",
+     "marca": "Colombia",
+     "proveedor": null,
+     "categoria": "ALMACEN",
+     "subrubro": "CAFES",
+     "stock": 29,
+     "stock_minimo": 20,
+     "stock_maximo": 20,
+     "umbral_propio": false,
+     "precio_venta": 4800.0,
+     "precio_efectivo": 4320.0,
+     "oferta": {
+      "id": 1,
+      "tipo_descuento": "PORCENTAJE",
+      "valor": 10.0,
+      "descripcion": "Semana del café",
+      "fecha_fin": "2027-01-06"
+     },
+     "precio_compra": 3200.0,
+     "costo_sin_iva": 2644.63,
+     "margen_ganancia": 50.0,
+     "actualizado_en": "2026-12-30T17:38:41.700"
+    }
+   ]
+  },
+  "vencimiento_anotar": {
+   "metodo": "POST",
+   "ruta": "/api/vencimientos",
+   "status": 200,
+   "pedido": {
+    "codigo": "7790001",
+    "fecha": "2027-01-04",
+    "cantidad": 6,
+    "deposito_id": 1,
+    "nota": "Las de arriba",
+    "operacion": "op-leo-0001"
+   },
+   "respuestas": [
+    {
+     "id": 1,
+     "codigo": "7790001",
+     "nombre": "Yerba Mate Suave 1kg",
+     "fecha": "2027-01-04",
+     "dias_restantes": 5,
+     "estado": "por_vencer",
+     "cantidad": 6,
+     "deposito_id": 1,
+     "deposito": "Galpón Norte",
+     "nota": "Las de arriba",
+     "usuario": "dueño (celular)",
+     "creado_en": "2026-12-30T17:38:42.237",
+     "resuelto": false,
+     "resolucion": null,
+     "resuelto_por": null,
+     "resuelto_en": null,
+     "producto_activo": true,
+     "repetida": false,
+     "junto": false
+    },
+    {
+     "id": 1,
+     "codigo": "7790001",
+     "nombre": "Yerba Mate Suave 1kg",
+     "fecha": "2027-01-04",
+     "dias_restantes": 5,
+     "estado": "por_vencer",
+     "cantidad": 6,
+     "deposito_id": 1,
+     "deposito": "Galpón Norte",
+     "nota": "Las de arriba",
+     "usuario": "dueño (celular)",
+     "creado_en": "2026-12-30T17:38:42.237",
+     "resuelto": false,
+     "resolucion": null,
+     "resuelto_por": null,
+     "resuelto_en": null,
+     "producto_activo": true,
+     "repetida": true,
+     "junto": false
+    },
+    {
+     "id": 2,
+     "codigo": "7790002",
+     "nombre": "Café Molido 500g",
+     "fecha": "2026-12-28",
+     "dias_restantes": -2,
+     "estado": "vencido",
+     "cantidad": null,
+     "deposito_id": null,
+     "deposito": null,
+     "nota": null,
+     "usuario": "dueño (celular)",
+     "creado_en": "2026-12-30T17:38:42.247",
+     "resuelto": false,
+     "resolucion": null,
+     "resuelto_por": null,
+     "resuelto_en": null,
+     "producto_activo": true,
+     "repetida": false,
+     "junto": false
+    }
+   ]
+  },
+  "vencimientos": {
+   "metodo": "GET",
+   "ruta": "/api/vencimientos",
+   "status": 200,
+   "respuestas": [
+    {
+     "dias_aviso": 14,
+     "hoy": "2026-12-30",
+     "vencidos": 1,
+     "por_vencer": 1,
+     "pendientes": 2,
+     "lista": [
+      {
+       "id": 2,
+       "codigo": "7790002",
+       "nombre": "Café Molido 500g",
+       "fecha": "2026-12-28",
+       "dias_restantes": -2,
+       "estado": "vencido",
+       "cantidad": null,
+       "deposito_id": null,
+       "deposito": null,
+       "nota": null,
+       "usuario": "dueño (celular)",
+       "creado_en": "2026-12-30T17:38:42.247",
+       "resuelto": false,
+       "resolucion": null,
+       "resuelto_por": null,
+       "resuelto_en": null,
+       "producto_activo": true
+      },
+      {
+       "id": 1,
+       "codigo": "7790001",
+       "nombre": "Yerba Mate Suave 1kg",
+       "fecha": "2027-01-04",
+       "dias_restantes": 5,
+       "estado": "por_vencer",
+       "cantidad": 6,
+       "deposito_id": 1,
+       "deposito": "Galpón Norte",
+       "nota": "Las de arriba",
+       "usuario": "dueño (celular)",
+       "creado_en": "2026-12-30T17:38:42.237",
+       "resuelto": false,
+       "resolucion": null,
+       "resuelto_por": null,
+       "resuelto_en": null,
+       "producto_activo": true
+      }
+     ]
+    },
+    {
+     "dias_aviso": 14,
+     "hoy": "2026-12-30",
+     "vencidos": 0,
+     "por_vencer": 0,
+     "pendientes": 0,
+     "lista": [
+      {
+       "id": 1,
+       "codigo": "7790001",
+       "nombre": "Yerba Mate Suave 1kg",
+       "fecha": "2027-01-04",
+       "dias_restantes": 5,
+       "estado": "por_vencer",
+       "cantidad": 6,
+       "deposito_id": 1,
+       "deposito": "Galpón Norte",
+       "nota": "Las de arriba",
+       "usuario": "dueño (celular)",
+       "creado_en": "2026-12-30T17:38:42.237",
+       "resuelto": true,
+       "resolucion": "Resuelto",
+       "resuelto_por": "dueño (celular)",
+       "resuelto_en": "2026-12-30T17:38:42.317",
+       "producto_activo": true
+      },
+      {
+       "id": 2,
+       "codigo": "7790002",
+       "nombre": "Café Molido 500g",
+       "fecha": "2026-12-28",
+       "dias_restantes": -2,
+       "estado": "vencido",
+       "cantidad": null,
+       "deposito_id": null,
+       "deposito": null,
+       "nota": null,
+       "usuario": "dueño (celular)",
+       "creado_en": "2026-12-30T17:38:42.247",
+       "resuelto": true,
+       "resolucion": "Se tiró o se devolvió",
+       "resuelto_por": "dueño (celular)",
+       "resuelto_en": "2026-12-30T17:38:42.261",
+       "producto_activo": true
+      }
+     ]
+    }
+   ]
+  },
+  "vencimiento_resolver": {
+   "metodo": "POST",
+   "ruta": "/api/vencimientos/2/resolver",
+   "status": 200,
+   "pedido": {
+    "motivo": "Se tiró o se devolvió"
+   },
+   "respuestas": [
+    {
+     "id": 2,
+     "codigo": "7790002",
+     "nombre": "Café Molido 500g",
+     "fecha": "2026-12-28",
+     "dias_restantes": -2,
+     "estado": "vencido",
+     "cantidad": null,
+     "deposito_id": null,
+     "deposito": null,
+     "nota": null,
+     "usuario": "dueño (celular)",
+     "creado_en": "2026-12-30T17:38:42.247",
+     "resuelto": true,
+     "resolucion": "Se tiró o se devolvió",
+     "resuelto_por": "dueño (celular)",
+     "resuelto_en": "2026-12-30T17:38:42.261",
+     "producto_activo": true,
+     "repetida": false
+    },
+    {
+     "id": 2,
+     "codigo": "7790002",
+     "nombre": "Café Molido 500g",
+     "fecha": "2026-12-28",
+     "dias_restantes": -2,
+     "estado": "vencido",
+     "cantidad": null,
+     "deposito_id": null,
+     "deposito": null,
+     "nota": null,
+     "usuario": "dueño (celular)",
+     "creado_en": "2026-12-30T17:38:42.247",
+     "resuelto": true,
+     "resolucion": "Se tiró o se devolvió",
+     "resuelto_por": "dueño (celular)",
+     "resuelto_en": "2026-12-30T17:38:42.261",
+     "producto_activo": true,
+     "repetida": true
+    },
+    {
+     "id": 1,
+     "codigo": "7790001",
+     "nombre": "Yerba Mate Suave 1kg",
+     "fecha": "2027-01-04",
+     "dias_restantes": 5,
+     "estado": "por_vencer",
+     "cantidad": 6,
+     "deposito_id": 1,
+     "deposito": "Galpón Norte",
+     "nota": "Las de arriba",
+     "usuario": "dueño (celular)",
+     "creado_en": "2026-12-30T17:38:42.237",
+     "resuelto": true,
+     "resolucion": "Resuelto",
+     "resuelto_por": "dueño (celular)",
+     "resuelto_en": "2026-12-30T17:38:42.317",
+     "producto_activo": true,
+     "repetida": false
+    }
+   ]
+  },
+  "vencimientos_dias": {
+   "metodo": "PUT",
+   "ruta": "/api/config/vencimientos",
+   "status": 200,
+   "pedido": {
+    "dias_aviso": 3
+   },
+   "respuestas": [
+    {
+     "dias_aviso": 3,
+     "hoy": "2026-12-30",
+     "vencidos": 0,
+     "por_vencer": 0,
+     "pendientes": 1
+    }
+   ]
+  },
+  "lineas_eliminadas": {
+   "metodo": "GET",
+   "ruta": "/api/lineas-eliminadas",
+   "status": 200,
+   "respuestas": [
+    {
+     "total": 2,
+     "hoy": {
+      "lineas": 1,
+      "importe": 2000.0
+     },
+     "lista": [
+      {
+       "fecha_hora": "2026-12-30T17:38:42.356",
+       "codigo": "7790003",
+       "nombre": "Coca Cola 2,25 L",
+       "cantidad": 1,
+       "precio_unitario": 2000.0,
+       "subtotal": 2000.0,
+       "usuario": "El Galpón Del Nono",
+       "origen": "MAESTRO"
+      },
+      {
+       "fecha_hora": "2026-12-29T20:15:00.000",
+       "codigo": "7790008",
+       "nombre": "Fideos Guisero 500g",
+       "cantidad": 2,
+       "precio_unitario": 3000.0,
+       "subtotal": 6000.0,
+       "usuario": "El Galpón Del Nono",
+       "origen": "MAESTRO"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "tipos_anulables": {
+  "ficha_guardar.marca": "string|null",
+  "ficha_guardar.proveedor": "string|null",
+  "ficha_guardar.categoria": "string|null",
+  "ficha_guardar.subrubro": "string|null",
+  "ficha_guardar.oferta": "object|null",
+  "alta_con_costos.marca": "string|null",
+  "alta_con_costos.proveedor": "string|null",
+  "alta_con_costos.categoria": "string|null",
+  "ajuste_previsualizar[].nombre": "string|null",
+  "ajuste_previsualizar[].nota": "string|null",
+  "ajuste_aplicar[].nota": "string|null",
+  "ganancia_previsualizar[].nombre": "string|null",
+  "ganancia_aplicar[].nombre": "string|null",
+  "oferta_previsualizar.oferta_actual": "object|null",
+  "umbral_propio_guardar.proveedor": "string|null",
+  "umbral_propio_guardar.oferta": "object|null",
+  "umbral_propio_quitar.proveedor": "string|null",
+  "umbral_propio_quitar.oferta": "object|null",
+  "vencimiento_anotar.cantidad": "number|null",
+  "vencimiento_anotar.deposito_id": "number|null",
+  "vencimiento_anotar.deposito": "string|null",
+  "vencimiento_anotar.nota": "string|null",
+  "vencimientos.lista[].cantidad": "number|null",
+  "vencimientos.lista[].deposito_id": "number|null",
+  "vencimientos.lista[].deposito": "string|null",
+  "vencimientos.lista[].nota": "string|null",
+  "vencimientos.lista[].resolucion": "string|null",
+  "vencimientos.lista[].resuelto_por": "string|null",
+  "vencimientos.lista[].resuelto_en": "string|null",
+  "vencimiento_resolver.cantidad": "number|null",
+  "vencimiento_resolver.deposito_id": "number|null",
+  "vencimiento_resolver.deposito": "string|null",
+  "vencimiento_resolver.nota": "string|null"
+ },
+ "siempre_null": [
+  "alta_con_costos.oferta",
+  "alta_con_costos.subrubro",
+  "ganancia_previsualizar[].nota",
+  "ganancia_aplicar[].nota",
+  "vencimiento_anotar.resolucion",
+  "vencimiento_anotar.resuelto_en",
+  "vencimiento_anotar.resuelto_por"
+ ]
+}

@@ -1,6 +1,9 @@
 """Alta manual de productos nuevos (sin pasar por un Excel), para cuando
 llega un solo artículo nuevo y no vale la pena armar una planilla entera.
 La usan el Panel del Dueño, el Dueño Remoto y la app del celular.
+
+También la "ficha" de un producto que ya existe (editar_ficha): cómo se
+llama y en qué rubro está, sin tocar ningún precio.
 """
 
 import uuid
@@ -13,6 +16,20 @@ class ProductoExistenteError(ValueError):
     """El código ya está en Productos (activo o dado de baja). Es ValueError
     para que el Panel y el Dueño Remoto lo sigan mostrando como siempre; la
     API del celular lo distingue para contestar 409 con el producto."""
+
+
+# Lo que se cambia con editar_ficha, en el orden en que se muestra.
+CAMPOS_FICHA = ("nombre", "categoria", "subrubro")
+
+
+class FichaCambiadaError(ValueError):
+    """El nombre, el rubro o el subrubro guardados no son los que vio quien
+    está guardando. Lleva el PRIMER campo que difiere, con lo que vio (antes)
+    y lo que hay (ahora), como precios.PrecioCambiadoError."""
+
+    def __init__(self, campo: str, antes: str, ahora: str):
+        self.campo, self.antes, self.ahora = campo, antes, ahora
+        super().__init__(f"{campo} cambió mientras tanto: era «{antes}», ahora es «{ahora}»")
 
 
 def validar_alta(*, codigo: str, nombre: str, precio_venta: float, stock_inicial: int = 0) -> tuple:
@@ -131,6 +148,54 @@ def crear_producto(*, codigo: str, nombre: str, precio_venta: float, stock_inici
         insertar_producto(conn, codigo=codigo, nombre=nombre, precio_venta=precio_venta,
                           stock_inicial=stock_inicial, proveedor=proveedor, marca=marca,
                           categoria=categoria, usuario=usuario, origen=origen, costos=costos)
+
+
+def editar_ficha(*, codigo: str, nombre: str, categoria: str = None, subrubro: str = None,
+                 esperado: dict = None) -> None:
+    """Cambia cómo se llama un producto y en qué rubro está. Nada más.
+
+    La hoja de Precios del Panel guarda las dos cosas juntas (el nombre y los
+    cuatro números) y por eso exige un precio de venta: con eso no se le puede
+    corregir el nombre a un producto que está en $ 0, y un cambio de nombre
+    volvería a escribir precios que nadie tocó. Acá los precios no se miran.
+
+    Los tres valores se guardan TAL CUAL se ven en la pantalla: un rubro o un
+    subrubro vacío queda vacío (el Panel, en cambio, toma el vacío como "no lo
+    toques"). El nombre no puede quedar vacío: es lo que sale en el ticket.
+
+    `esperado` son los tres que vio quien guarda; si alguno ya no es el
+    guardado, FichaCambiadaError SIN escribir nada (dos pantallas abiertas a
+    la vez no se pisan en silencio). Se compara adentro de la transacción.
+
+    Los tickets viejos no cambian: guardan su propia copia del nombre.
+    """
+    codigo = (codigo or "").strip()
+    nuevos = {"nombre": (nombre or "").strip(), "categoria": (categoria or "").strip(),
+              "subrubro": (subrubro or "").strip()}
+    if not nuevos["nombre"]:
+        raise ValueError("El nombre no puede quedar vacío.")
+    with transaction() as conn:
+        actual = conn.execute(
+            "SELECT nombre, categoria, subrubro FROM Productos WHERE codigo = ? AND activo = 1", (codigo,)
+        ).fetchone()
+        if actual is None:
+            raise ValueError(f"No existe un producto activo con código '{codigo}'.")
+        guardados = {c: (actual[c] or "").strip() for c in CAMPOS_FICHA}
+        if nuevos == guardados:
+            # Ya está así: no se toca ni la fecha ni la versión. Va ANTES de
+            # mirar `esperado`: guardar de nuevo tras un corte (la primera vez
+            # llegó y se perdió la respuesta) no es un conflicto con nadie.
+            return
+        if esperado is not None:
+            for campo in CAMPOS_FICHA:
+                visto = (esperado.get(campo) or "").strip()
+                if visto != guardados[campo]:
+                    raise FichaCambiadaError(campo, antes=visto, ahora=guardados[campo])
+        conn.execute(
+            "UPDATE Productos SET nombre = ?, categoria = ?, subrubro = ?, actualizado_en = ?, "
+            "version = version + 1 WHERE codigo = ?",
+            (nuevos["nombre"], nuevos["categoria"] or None, nuevos["subrubro"] or None,
+             datetime.now().isoformat(timespec="milliseconds"), codigo))
 
 
 def listar_stock(busqueda: str = None) -> list:

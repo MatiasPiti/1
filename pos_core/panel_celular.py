@@ -1,7 +1,7 @@
 """Lecturas para la app del celular (API del celular, services/api_celular.py).
 
 Todo lo de acá es de SOLO LECTURA: las escrituras siguen pasando por las
-funciones de siempre (stock_service, precios, bulk_edit, alerts). Vive en
+funciones de siempre (stock_service, precios, bulk_edit, alerts, ofertas). Vive en
 pos_core y no en la API para que la API no escriba SQL y para que las
 consultas se puedan probar contra las del Panel, la Caja y el bot.
 
@@ -245,10 +245,11 @@ def _oferta(fila):
 
 def _producto(fila) -> dict:
     from pos_core import ofertas
-    oferta = _oferta(fila)
     precio_venta = float(fila["precio_venta"] or 0)
-    efectivo = (ofertas._calcular_precio(precio_venta, oferta["tipo_descuento"], oferta["valor"])
-                if oferta else precio_venta)
+    # La MISMA regla que la Caja: una oferta que dejaría el producto en $ 0 (le
+    # bajaron el precio después de crearla) no se aplica. Antes la app mostraba
+    # $ 0 y "en oferta" mientras la Caja cobraba el precio de lista.
+    efectivo, oferta = ofertas.aplicar_oferta(precio_venta, _oferta(fila))
     return {
         "codigo": fila["codigo"], "nombre": fila["nombre"], "marca": fila["marca"],
         "proveedor": fila["proveedor"], "categoria": fila["categoria"], "subrubro": fila["subrubro"],
@@ -401,6 +402,28 @@ def resumen_umbrales() -> dict:
             "umbrales_propios": {"total": len(alerts.listar_umbrales_por_producto()), "inactivos": inactivos}}
 
 
+def umbrales_propios(q: str = "", limite: int = 500) -> dict:
+    """Los productos con umbral propio, para la pantalla "Alertas por
+    producto". `total` es el número del título del Panel (mismo JOIN que
+    alerts.listar_umbrales_por_producto), busque lo que se busque.
+
+    `activo` False es una fila apagada: no cuenta, ese producto sigue al
+    umbral global (ver el ApiDueno de octubre en CLAUDE.md)."""
+    conn = get_connection()
+    desde = ("FROM Configuracion_Alertas ca JOIN Productos p ON p.codigo = ca.producto_codigo "
+             "WHERE ca.producto_codigo IS NOT NULL")
+    total = conn.execute(f"SELECT COUNT(*) {desde}").fetchone()[0]
+    termino = (q or "").strip()
+    filtro, params = "", []
+    if termino:
+        like = f"%{_escapar_like(termino)}%"
+        filtro, params = "AND (p.codigo LIKE ? ESCAPE '\\' OR p.nombre LIKE ? ESCAPE '\\')", [like, like]
+    filas = conn.execute(
+        f"SELECT p.codigo, p.nombre, p.stock, ca.stock_minimo, ca.stock_maximo, ca.activo {desde} {filtro} "
+        f"ORDER BY p.nombre, p.codigo LIMIT ?", params + [int(limite)]).fetchall()
+    return {"total": total, "lista": [dict(f, activo=bool(f["activo"])) for f in filas]}
+
+
 def config_telegram_visible() -> dict:
     """Lo que el celular puede ver del bot. NUNCA un carácter del token
     (regla 4: ya se filtró una vez por una captura de pantalla)."""
@@ -468,6 +491,119 @@ def previsualizar_ajuste(codigos: list, *, porcentaje: float = None, monto_fijo:
                           "precio_nuevo": nuevo, "queda_en_cero": anterior > 0 and nuevo <= 0,
                           "en_oferta": codigo in en_oferta})
     return resultado
+
+
+_CLAVES_AJUSTE = ("precio_anterior", "precio_nuevo", "costo_anterior", "costo_nuevo", "margen_anterior",
+                  "margen_nuevo", "sin_cambio", "bajo_costo", "sube_de_mas", "margen_corregido")
+
+
+def filas_de_ajuste(resultado: list) -> list:
+    """Lo que devuelve pos_core.bulk_edit (la vista previa o lo aplicado, del
+    ajuste por costo/ganancia o de "la misma ganancia para todos"), con las
+    claves fijas del contrato: el celular lee siempre lo mismo, y cada
+    producto viene con su nombre también cuando no se tocó."""
+    productos = productos_por_codigo([r["codigo"] for r in resultado])
+    salida = []
+    for r in resultado:
+        p = productos.get(r["codigo"])
+        nombre = r.get("nombre") or (p["nombre"] if p else None)
+        if not r.get("ok"):
+            salida.append({"codigo": r["codigo"], "nombre": nombre, "ok": False, "error": r["error"]})
+            continue
+        salida.append({"codigo": r["codigo"], "nombre": nombre, "ok": True,
+                       **{clave: r[clave] for clave in _CLAVES_AJUSTE}, "nota": r.get("nota"),
+                       "en_oferta": bool(p and p["oferta"])})
+    return salida
+
+
+def iva_del_producto(codigo: str):
+    """El IVA de un producto: la relación entre sus dos costos (casi siempre
+    21 %, algunos 10,5 %). None si no tiene costo cargado o no se puede saber."""
+    from pos_core import precios
+    fila = get_connection().execute(
+        "SELECT costo_sin_iva, precio_compra FROM Productos WHERE activo = 1 AND codigo = ?",
+        ((codigo or "").strip(),)).fetchone()
+    return precios.iva_implicito(fila["costo_sin_iva"], fila["precio_compra"]) if fila else None
+
+
+# --------------------------------------------------------------------- #
+# Ofertas (las mismas del Panel: tabla Ofertas)
+# --------------------------------------------------------------------- #
+
+FILTROS_OFERTAS = ("activas", "anteriores")
+_ESTADOS_ACTIVOS = ("ACTIVA", "PROGRAMADA")
+
+
+def _oferta_para_pantalla(o: dict, producto, hoy: date) -> dict:
+    """Una oferta como la muestra la app. `vigente` es la que la Caja aplica
+    HOY, y `precio_que_cobra` lo que cobra hoy por ese producto: una oferta
+    ACTIVA puede no estar vigente porque la tapa otra más nueva, o porque
+    dejaría el producto en $ 0 (y ahí la Caja cobra el precio de lista)."""
+    normal = float(o["precio_normal"] or 0)
+    aplicada = producto["oferta"] if producto else None
+    return {"id": o["id"], "codigo": o["producto_codigo"], "nombre": o["producto_nombre"],
+            "tipo_descuento": o["tipo_descuento"], "valor": float(o["valor"] or 0),
+            "descripcion": o["descripcion"] or "", "fecha_inicio": o["fecha_inicio"], "fecha_fin": o["fecha_fin"],
+            "dias_restantes": (date.fromisoformat(o["fecha_fin"]) - hoy).days, "estado": o["estado"],
+            "vigente": bool(aplicada and aplicada["id"] == o["id"]),
+            "precio_normal": normal, "precio_con_descuento": o["precio_con_descuento"],
+            "precio_que_cobra": producto["precio_efectivo"] if producto else normal}
+
+
+def ofertas_para_pantalla(filtro: str = "activas", limite: int = 200) -> list:
+    """"activas" son las que todavía se pueden cancelar (y las programadas);
+    "anteriores", las vencidas y las canceladas. De la más nueva a la más vieja."""
+    from pos_core import ofertas
+    if filtro not in FILTROS_OFERTAS:
+        raise ValueError(f"Filtro inválido: tiene que ser {' o '.join(FILTROS_OFERTAS)}.")
+    elegidas = [o for o in ofertas.listar_ofertas()
+                if (o["estado"] in _ESTADOS_ACTIVOS) == (filtro == "activas")][:int(limite)]
+    productos, hoy = productos_por_codigo(list({o["producto_codigo"] for o in elegidas})), date.today()
+    return [_oferta_para_pantalla(o, productos.get(o["producto_codigo"]), hoy) for o in elegidas]
+
+
+def oferta_para_pantalla(oferta_id: int):
+    """Una sola, por su id; None si no existe."""
+    from pos_core import ofertas
+    o = next((x for x in ofertas.listar_ofertas() if x["id"] == oferta_id), None)
+    return None if o is None else _oferta_para_pantalla(o, obtener_producto(o["producto_codigo"]), date.today())
+
+
+def previsualizar_oferta(codigo: str, *, tipo_descuento: str, valor: float, dias: int) -> dict:
+    """Cómo quedaría la oferta, con la cuenta de la Caja, y lo que conviene
+    saber antes de crearla: si queda por debajo del costo, si no baja el
+    precio (un "precio fijo" más caro que el de siempre) y si ya hay otra
+    vigente (`oferta_actual`: manda la nueva, y cuando termine vuelve esa si
+    sigue en fecha)."""
+    from pos_core import ofertas
+    v = ofertas.previsualizar_oferta(codigo=codigo, tipo_descuento=tipo_descuento, valor=valor, dias=dias)
+    producto = obtener_producto(codigo)
+    normal, con_descuento, costo = v["precio_normal"], v["precio_con_descuento"], v["precio_costo"]
+    return {"codigo": codigo, "nombre": v["nombre"], "tipo_descuento": tipo_descuento, "valor": valor, "dias": dias,
+            "fecha_inicio": v["fecha_inicio"], "fecha_fin": v["fecha_fin"], "precio_normal": normal,
+            "precio_con_descuento": con_descuento, "precio_costo": costo,
+            "bajo_costo": costo > 0 and con_descuento < costo - 0.005,
+            "no_baja": con_descuento <= 0 or con_descuento > normal - 0.005,
+            "precio_que_cobra": producto["precio_efectivo"] if producto else normal,
+            "oferta_actual": producto["oferta"] if producto else None}
+
+
+# --------------------------------------------------------------------- #
+# Lo que se quitó del carrito en la Caja (auditoría, pos_core/audit.py)
+# --------------------------------------------------------------------- #
+
+def lineas_eliminadas(limite: int = 200) -> dict:
+    """Las últimas líneas quitadas antes de cobrar, con cuántas son en total
+    y cuánto suman las de hoy (la fecha de la PC del local)."""
+    from pos_core import audit
+    conn = get_connection()
+    hoy = conn.execute("SELECT COUNT(*) AS lineas, COALESCE(SUM(subtotal), 0) AS importe FROM Lineas_Eliminadas "
+                       "WHERE date(fecha_hora) = date('now','localtime')").fetchone()
+    filas = conn.execute(
+        "SELECT fecha_hora, producto_codigo AS codigo, producto_nombre AS nombre, cantidad, precio_unitario, "
+        "subtotal, usuario, origen FROM Lineas_Eliminadas ORDER BY fecha_hora DESC, id DESC LIMIT ?",
+        (int(limite),)).fetchall()
+    return {"total": audit.contar_lineas_eliminadas(), "hoy": dict(hoy), "lista": [dict(f) for f in filas]}
 
 
 # --------------------------------------------------------------------- #

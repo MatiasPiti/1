@@ -15,13 +15,24 @@ import 'modelos.dart';
 export 'package:otter_comun/red.dart';
 
 /// El contrato más viejo con el que la app todavía anda: con una PC de
-/// contrato 2 funciona todo menos lo nuevo del 3.
+/// contrato 2 funciona todo menos lo nuevo del 3 y del 4.
 const contratoMinimo = 2;
 
-/// El contrato que habla esta app entera: el 3 suma el alta de productos y
-/// los filtros guardados. Una PC de contrato 2 contesta `ruta_inexistente`
-/// solo en eso (ver [ApiError.pcVieja]).
-const contratoApp = 3;
+/// El contrato que habla esta app entera. El 3 sumó el alta de productos y los
+/// filtros guardados; el 4, lo que Leo hacía en la laptop y le faltaba acá: el
+/// nombre y el rubro, el costo en el alta, el ajuste sobre el costo o la
+/// ganancia, ofertas, el umbral de un producto, vencimientos y lo que se quitó
+/// del carrito. Una PC anterior contesta `ruta_inexistente` solo en eso (ver
+/// [ApiError.pcVieja] y [ClienteApi.contratoDeLaPc]).
+const contratoApp = 4;
+
+/// Desde este contrato la PC guarda los costos en el alta y ajusta los precios
+/// sobre el costo o la ganancia. Hay que preguntarlo antes de ofrecerlo
+/// ([ClienteApi.contratoDeLaPc]): una PC anterior ignora los costos en silencio.
+const contratoConCostos = 4;
+
+/// Y desde este, ofertas, el umbral de cada producto y vencimientos.
+const contratoConOfertas = 4;
 
 class ApiError implements Exception {
   ApiError(
@@ -53,7 +64,7 @@ class ApiError implements Exception {
   /// 429 del login: cuántos segundos faltan para poder probar de nuevo.
   final int? reintentarEnS;
 
-  /// 422 y 409 `precio_cambio`: qué campo.
+  /// 422, 409 `precio_cambio` y 409 `ficha_cambio`: qué campo.
   final String? campo;
 
   /// 409 `factura_ya_aplicada`.
@@ -67,14 +78,15 @@ class ApiError implements Exception {
   bool get sesionVencida => status == 401;
 
   /// La PC tiene una versión anterior que no conoce esta función (alta de
-  /// productos y filtros son del contrato 3).
+  /// productos y filtros son del contrato 3; ofertas, vencimientos y lo demás
+  /// que tiene la laptop, del 4).
   bool get pcVieja => codigo == 'ruta_inexistente';
   bool get sinConexion => status == null && codigo == null;
   @override
   String toString() => mensaje;
 }
 
-/// Cliente HTTP de la API del celular (services/api_celular.py, contrato 3).
+/// Cliente HTTP de la API del celular (services/api_celular.py, contrato 4).
 class ClienteApi {
   ClienteApi({
     required String servidor,
@@ -240,7 +252,21 @@ class ClienteApi {
     }
     final s = Salud.fromJson(j);
     if (s.contrato < contratoMinimo) throw ApiError(_mensajeActualizarPc, codigo: 'actualizar_pc');
+    _contratoPc = s.contrato;
     return s;
+  }
+
+  int? _contratoPc;
+
+  /// El contrato que habla la PC. Lo pregunta la pantalla que cambia según la
+  /// versión (el ajuste de precios, los costos del alta): una PC de contrato 3
+  /// IGNORA en silencio lo que no conoce, así que no alcanza con probar. Con
+  /// una PC al día se pregunta una sola vez; con una anterior, cada vez, así se
+  /// nota apenas la actualizan sin tener que cerrar la app.
+  Future<int> contratoDeLaPc() async {
+    final ya = _contratoPc;
+    if (ya != null && ya >= contratoApp) return ya;
+    return (await salud()).contrato;
   }
 
   Future<Sesion> login(String pin) async {
@@ -290,6 +316,13 @@ class ClienteApi {
     return [for (final v in lista) v as String];
   }
 
+  /// Corrige el nombre, el rubro y el subrubro (contrato 4). [esperada] es lo
+  /// que había cuando se abrió: si lo cambiaron desde el Panel mientras tanto,
+  /// 409 `ficha_cambio` y no se pisa nada. Los precios no se tocan.
+  Future<Producto> guardarFicha(String codigo, FichaProducto nueva, {required FichaProducto esperada}) async =>
+      Producto.fromJson(await _put(_ruta('/api/ficha', codigo), {...nueva.toJson(), 'esperado': esperada.toJson()})
+          as Map<String, dynamic>);
+
   // ------------------------------- stock ------------------------------ //
 
   Future<ResultadoStock> movimiento(String codigo, int cantidad, {required bool sumar, String? motivo}) async {
@@ -321,8 +354,18 @@ class ClienteApi {
   /// calcula siempre la PC (pos_core/precios.recalcular), con [cambio] = el
   /// campo que tocó Leo. No escribe nada. Los valores van como los escribió
   /// (texto) para que la PC los lea igual que el Panel ("1.500" = mil quinientos).
+  ///
+  /// El IVA para pasar de un costo al otro es el que se eligió ([iva], en el
+  /// alta) o el del producto [codigo] (algunos van con 10,5 %). Una PC anterior
+  /// al contrato 4 usa siempre 21 %.
   Future<ValoresPrecio> recalcularPrecios(
-      {required String cambio, Object? costoSinIva, Object? precioCosto, Object? margen, Object? precioFinal}) async {
+      {required String cambio,
+      Object? costoSinIva,
+      Object? precioCosto,
+      Object? margen,
+      Object? precioFinal,
+      double? iva,
+      String? codigo}) async {
     Object? limpio(Object? v) => v is String ? (v.trim().isEmpty ? null : v.trim()) : v;
     final j = await _post(
         '/api/precios/recalcular',
@@ -332,6 +375,8 @@ class ClienteApi {
           'precio_costo': limpio(precioCosto),
           'margen': limpio(margen),
           'precio_final': limpio(precioFinal),
+          'iva': ?iva,
+          'codigo': ?codigo,
         },
         escritura: false);
     return ValoresPrecio.fromJson(j as Map<String, dynamic>);
@@ -381,7 +426,154 @@ class ClienteApi {
     return [for (final c in lista) CambioPrecio.fromJson(c as Map<String, dynamic>)];
   }
 
-  // ------------------------------ filtros ----------------------------- //
+  /// El ajuste que elige entre el costo y la ganancia (contrato 4), la misma
+  /// función que la pestaña Filtros del Panel. La vista previa no escribe nada
+  /// y es la misma cuenta que aplicar.
+  Future<List<FilaAjuste>> previsualizarAjuste(List<String> codigos,
+      {required SobreAjuste sobre, double? porcentaje, double? montoFijo, bool redondear = true}) async {
+    final lista = await _post(
+        '/api/ajustes/previsualizar',
+        {
+          'codigos': codigos,
+          'sobre': sobre.clave,
+          'porcentaje': porcentaje,
+          'monto_fijo': montoFijo,
+          'redondear': redondear,
+        },
+        escritura: false) as List;
+    return _filasAjuste(lista);
+  }
+
+  /// [vistos] = {codigo: precio y costo ANTES del ajuste, los de la vista
+  /// previa}. Un producto que ya no los tiene no se toca: así "aplicar de
+  /// nuevo" tras un corte no suma el aumento dos veces.
+  Future<List<FilaAjuste>> aplicarAjuste(Map<String, PreciosVistos> vistos,
+      {required SobreAjuste sobre, double? porcentaje, double? montoFijo, bool redondear = true}) async {
+    final lista = await _post(
+        '/api/ajustes/aplicar',
+        {
+          'productos': [
+            for (final MapEntry(key: codigo, value: v) in vistos.entries)
+              {'codigo': codigo, 'precio': v.precio, 'costo': v.costo},
+          ],
+          'sobre': sobre.clave,
+          'porcentaje': porcentaje,
+          'monto_fijo': montoFijo,
+          'redondear': redondear,
+        },
+        timeout: timeoutAplicar(vistos.length)) as List;
+    return _filasAjuste(lista);
+  }
+
+  /// Lo que la PC tiene guardado HOY de esos productos (precio, costo y
+  /// ganancia), para saber cómo quedó un ajuste que se cortó. Sale de una vista
+  /// previa: trae lo que hay y no escribe nada (el 1 % es de relleno). Uno que
+  /// ya no existe no viene.
+  Future<Map<String, FilaAjuste>> preciosDeHoy(List<String> codigos) async => {
+        for (final f in await previsualizarAjuste(codigos, sobre: SobreAjuste.ganancia, porcentaje: 1))
+          if (f.ok) f.codigo: f.comoEsta,
+      };
+
+  static Map<String, dynamic> _ganancia(List<String> codigos, double margen, bool redondear) => {
+        'codigos': codigos,
+        'margen': margen,
+        if (!redondear) 'redondear': false,
+      };
+
+  /// La misma ganancia para todos: cómo quedaría cada uno, sin escribir nada.
+  Future<List<FilaAjuste>> previsualizarGanancia(List<String> codigos,
+      {required double margen, bool redondear = true}) async {
+    final lista =
+        await _post('/api/ganancia/previsualizar', _ganancia(codigos, margen, redondear), escritura: false) as List;
+    return _filasAjuste(lista);
+  }
+
+  /// Repetirlo deja los mismos números (no es "sumale 10 %", es "que todos
+  /// ganen 40 %"): tras un corte se puede volver a aplicar sin miedo.
+  Future<List<FilaAjuste>> aplicarGanancia(List<String> codigos,
+      {required double margen, bool redondear = true}) async {
+    final lista = await _post('/api/ganancia/aplicar', _ganancia(codigos, margen, redondear),
+        timeout: timeoutAplicar(codigos.length)) as List;
+    return _filasAjuste(lista);
+  }
+
+  static List<FilaAjuste> _filasAjuste(List lista) =>
+      [for (final f in lista) FilaAjuste.fromJson(f as Map<String, dynamic>)];
+
+  // ------------------------------ ofertas ----------------------------- //
+
+  /// Las del Panel (contrato 4), de la más nueva a la más vieja: las que
+  /// todavía corren o, con [anteriores], las vencidas y canceladas.
+  Future<List<OfertaGuardada>> ofertas({bool anteriores = false}) async {
+    final lista = await _get('/api/ofertas', anteriores ? {'filtro': 'anteriores'} : null) as List;
+    return [for (final o in lista) OfertaGuardada.fromJson(o as Map<String, dynamic>)];
+  }
+
+  /// Cómo quedaría, con la cuenta de la Caja. No crea nada.
+  Future<VistaOferta> previsualizarOferta(String codigo,
+          {required TipoOferta tipo, required double valor, required int dias}) async =>
+      VistaOferta.fromJson(await _post(
+          '/api/ofertas/previsualizar', {'codigo': codigo, 'tipo_descuento': tipo.clave, 'valor': valor, 'dias': dias},
+          escritura: false) as Map<String, dynamic>);
+
+  /// [precioNormal] es el de la vista previa: si cambió mientras tanto, 409
+  /// `precio_cambio` (un 20 % sobre otro precio no es lo que se aceptó).
+  /// Mandarla dos veces no crea dos: contesta la que ya estaba, `repetida`.
+  Future<OfertaGuardada> crearOferta(String codigo,
+          {required TipoOferta tipo,
+          required double valor,
+          required int dias,
+          required double precioNormal,
+          String descripcion = ''}) async =>
+      OfertaGuardada.fromJson(await _post('/api/ofertas', {
+        'codigo': codigo,
+        'tipo_descuento': tipo.clave,
+        'valor': valor,
+        'dias': dias,
+        'descripcion': descripcion,
+        'precio_normal': precioNormal,
+      }) as Map<String, dynamic>);
+
+  /// Contesta lo que la Caja cobra AHORA por ese producto. Repetirlo no hace nada.
+  Future<OfertaGuardada> cancelarOferta(int id) async =>
+      OfertaGuardada.fromJson(await _post('/api/ofertas/$id/cancelar', {}) as Map<String, dynamic>);
+
+  // ---------------------------- vencimientos --------------------------- //
+
+  /// Lo mismo que ve el empleado en Otter Depósito y la pestaña Vencimientos
+  /// del Panel (contrato 4). [filtro]: avisar (lo vencido y lo que vence dentro
+  /// de los días de aviso) | pendientes | resueltos.
+  Future<VistaVencimientos> vencimientos({String filtro = 'avisar'}) async => VistaVencimientos.fromJson(
+      await _get('/api/vencimientos', {'filtro': filtro}) as Map<String, dynamic>);
+
+  /// [depositoId] null = en el local. No toca ningún stock. Con la misma
+  /// [operacion] (un reintento) no se anota dos veces.
+  Future<Vencimiento> anotarVencimiento(String codigo, DateTime fecha,
+          {int? cantidad, int? depositoId, String? nota, required String operacion}) async =>
+      Vencimiento.fromJson(await _post('/api/vencimientos', {
+        'codigo': codigo,
+        'fecha': fechaParaPc(fecha),
+        'cantidad': ?cantidad,
+        'deposito_id': ?depositoId,
+        'nota': ?nota,
+        'operacion': operacion,
+      }) as Map<String, dynamic>);
+
+  /// Repetirlo no hace nada (la PC contesta `repetida` y deja el primero).
+  Future<Vencimiento> resolverVencimiento(int id, {required String motivo}) async => Vencimiento.fromJson(
+      await _post('/api/vencimientos/$id/resolver', {'motivo': motivo}) as Map<String, dynamic>);
+
+  /// Con cuántos días de anticipación se avisa (1 a 365). Lo elige Leo: vale
+  /// también para el celular del empleado. Contesta los números, sin la lista.
+  Future<VistaVencimientos> guardarDiasDeAviso(int dias) async => VistaVencimientos.fromJson(
+      await _put('/api/config/vencimientos', {'dias_aviso': dias}) as Map<String, dynamic>);
+
+  // ----------------------- quitado del carrito ------------------------ //
+
+  /// Las líneas que se quitaron en la Caja antes de cobrar, de la más nueva a
+  /// la más vieja (contrato 4). Solo se miran: es el registro.
+  Future<LineasEliminadas> lineasEliminadas({int limite = 200}) async => LineasEliminadas.fromJson(
+      await _get('/api/lineas-eliminadas', {'limite': '$limite'}) as Map<String, dynamic>);
 
   // ----------------------------- depósitos ----------------------------- //
 
@@ -398,6 +590,8 @@ class ClienteApi {
         for (final m in await _get('/api/depositos/movimientos', {'limite': '$limite'}) as List)
           MovimientoDeposito.fromJson(m as Map<String, dynamic>)
       ];
+
+  // ------------------------------ filtros ----------------------------- //
 
   Future<List<FiltroResumen>> filtros() async {
     final lista = await _get('/api/filtros') as List;
@@ -448,6 +642,19 @@ class ClienteApi {
   /// Borra el umbral global; los umbrales propios de cada producto no se tocan.
   Future<EstadoUmbrales> quitarUmbralGlobal() async =>
       EstadoUmbrales.fromJson(await _delete('/api/config/umbral-global') as Map<String, dynamic>);
+
+  /// Los productos con su propio umbral (contrato 4). Los demás siguen al general.
+  Future<UmbralesPropios> umbralesPropios({String q = ''}) async => UmbralesPropios.fromJson(
+      await _get('/api/config/umbrales-propios', q.isEmpty ? null : {'q': q}) as Map<String, dynamic>);
+
+  /// 0 = no avisar por ese lado. Contesta el producto como quedó.
+  Future<Producto> guardarUmbralPropio(String codigo, int minimo, int maximo) async => Producto.fromJson(
+      await _put(_ruta('/api/config/umbrales-propios', codigo), {'stock_minimo': minimo, 'stock_maximo': maximo})
+          as Map<String, dynamic>);
+
+  /// El producto vuelve a seguir al umbral general.
+  Future<Producto> quitarUmbralPropio(String codigo) async => Producto.fromJson(
+      await _delete(_ruta('/api/config/umbrales-propios', codigo)) as Map<String, dynamic>);
 
   // ------------------------------ facturas ---------------------------- //
 

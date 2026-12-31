@@ -495,8 +495,14 @@ Laptop (DuenoRemoto) ──Tailscale──► :8765 StockService/remote_api ─�
   `products.crear_producto` que el Panel (repetirlo tras un corte da 409 con el producto, nunca un
   duplicado) y `/api/filtros` trabaja sobre los mismos `Filtros_Guardados` del Panel: crear no pisa
   uno con el mismo nombre, y cambiar o borrar exigen la `huella` de lo que se cargó.
+- **Lo que Leo hacía solo en la laptop (contrato 4, API 2.4.0):** nombre, rubro y subrubro
+  (`/api/ficha`), costos en el alta, ajuste sobre el costo o la ganancia (`/api/ajustes`), la misma
+  ganancia para todo un filtro (`/api/ganancia`), ofertas (`/api/ofertas`), el umbral de un producto
+  (`/api/config/umbrales-propios`), vencimientos (`/api/vencimientos`) y lo quitado del carrito
+  (`/api/lineas-eliminadas`). Son las mismas funciones de `pos_core` que usa el Panel. Lo del
+  contrato 3 no cambió: la app anterior sigue andando.
 - **Lo que no se puede desde el celular:** el token de Telegram, "Quitar TODOS los umbrales
-  propios", Excel, ARCA ni ofertas.
+  propios", Excel ni ARCA.
 
 La guía de instalación paso a paso (compilar, ensayo, ACLs, Actualizador, PIN, verificación,
 operación y **"Desinstalar la API del celular"**) está en **`apps/movil_dueno/README.md`**.

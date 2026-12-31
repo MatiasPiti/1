@@ -27,6 +27,8 @@ import os
 import socket
 import sys
 import tempfile
+import threading
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -239,15 +241,45 @@ try:
     # ----------------------------------------------------------------- #
     # 6. La franja de "sin conexión"
     # ----------------------------------------------------------------- #
-    app._actualizar_cartel_conexion(False)
-    app.update()
-    if not app._franja_sin_conexion.winfo_ismapped() or app.lbl_conexion.cget("text") != app.TEXTO_SIN_CONEXION:
+    # El panel revisa solo si hay conexión, al abrir y cada 15 segundos. Esta
+    # prueba pintaba el cartel a mano y competía con eso: en una PC cargada, el
+    # "conectado" del primer chequeo llegaba justo después y la franja se iba
+    # (el CI de Windows, 30/12/2026). Ahora se corta la conexión y se espera a
+    # que el panel se dé cuenta, que es lo que ve Leo.
+    def espera_que_diga(texto):
+        limite = time.monotonic() + 15
+        while app.lbl_conexion.cget("text") != texto and time.monotonic() < limite:
+            app.update()
+            time.sleep(0.02)
+        app.update()
+        return app.lbl_conexion.cget("text") == texto
+
+    if not espera_que_diga(app.TEXTO_CONECTADO):
+        fallos.append(f"con el local contestando, al abrir dice «{app.lbl_conexion.cget('text')}»")
+
+    # Se corta con un chequeo de antes todavía sin contestar: cuando por fin
+    # dice "conectado", ya no vale. (Si valiera, se corregiría solo en el
+    # chequeo siguiente: por eso se mira todo lo que el panel fue diciendo.)
+    fue_diciendo, _decir = [], app._actualizar_cartel_conexion
+    app._actualizar_cartel_conexion = lambda conectado: (fue_diciendo.append(conectado), _decir(conectado))
+    soltar, contesto = threading.Event(), threading.Event()
+    app.backend.verificar_conexion = lambda: (soltar.wait(20), contesto.set(), True)[-1]
+    app._verificar_conexion_periodica()
+    app.backend.verificar_conexion = lambda: False
+    app._verificar_conexion_periodica()
+    soltar.set()
+    contesto.wait(20)
+    time.sleep(0.05)
+    if not espera_que_diga(app.TEXTO_SIN_CONEXION) or not app._franja_sin_conexion.winfo_ismapped():
         fallos.append("sin conexión no aparece la franja roja arriba")
-    app._actualizar_cartel_conexion(True)
-    app.update()
-    if app._franja_sin_conexion.winfo_ismapped() or app.lbl_conexion.cget("text") != app.TEXTO_CONECTADO:
+    if True in fue_diciendo:
+        fallos.append("un chequeo de antes, que contestó tarde, dijo «conectado» con la conexión cortada")
+
+    del app.backend.verificar_conexion      # vuelve la de verdad, contra la API
+    app._verificar_conexion_periodica()
+    if not espera_que_diga(app.TEXTO_CONECTADO) or app._franja_sin_conexion.winfo_ismapped():
         fallos.append("al volver la conexión la franja roja no se va")
-    else:
+    elif not fallos:
         ok("sin conexión aparece la franja roja; al volver se va y dice «conectado»")
 
     # ----------------------------------------------------------------- #

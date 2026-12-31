@@ -20,6 +20,7 @@ if exist venv\Scripts\python.exe set "PY=venv\Scripts\python.exe"
     --collect-data pdfminer ^
     --hidden-import pos_core.servicio_windows --hidden-import pos_core.acceso_celular ^
     --hidden-import pos_core.panel_celular --hidden-import pos_core.telegram_bot --hidden-import pos_core.depositos ^
+    --hidden-import pos_core.ofertas --hidden-import pos_core.audit --hidden-import pos_core.vencimientos ^
     --hidden-import services.api_celular --hidden-import services.api_celular_cli ^
     --hidden-import services.api_celular_autoprueba ^
     --exclude-module tkinter --exclude-module matplotlib --exclude-module numpy ^

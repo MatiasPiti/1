@@ -603,9 +603,13 @@ IMPORTS_PROHIBIDOS = {"services.remote_api", "services.stock_daemon_windows", "p
                       "pos_core.instancia_unica", "pos_core.excel_import"}
 # crear_producto no está: desde el contrato 3 el celular da de alta productos,
 # con la misma función que el Panel y SOLO desde POST /api/productos (se mira abajo).
+# Las ofertas tampoco, desde el contrato 4, pero crear_oferta sigue prohibida: es
+# la del Panel, que crea otra cada vez que se la llama. Con datos móviles, el
+# reintento de un pedido que no contestó dejaría dos; la API usa
+# crear_oferta_sin_repetir.
 LLAMADAS_PROHIBIDAS = {"init_db", "preparar_base", "aplicar_migraciones", "MonitorAlertas",
                        "revisar_umbrales_y_alertar", "token_remoto", "obtener_config_dict",
-                       "facturar_venta_arca", "crear_oferta", "cancelar_oferta", "quitar_todos_los_umbrales_propios",
+                       "facturar_venta_arca", "crear_oferta", "quitar_todos_los_umbrales_propios",
                        "db_path", "data_dir"}
 
 
@@ -701,6 +705,14 @@ verificar(altas_deposito == {"services/api_celular.py": {"alta_producto": ["depo
                              "pos_core/depositos.py": {"insertar_producto": ["alta_producto"]}},
           "el depósito da de alta productos SOLO desde POST /api/deposito/depositos/{id}/alta",
           f"quién da de alta desde el depósito: {altas_deposito}")
+with open(os.path.join(RAIZ, "services", "api_celular.py"), encoding="utf-8") as f:
+    fuente_api = f.read()
+una_sola_puerta = {nombre: quienes_llaman(fuente_api, nombre)
+                   for nombre in ("crear_oferta_sin_repetir", "cancelar_oferta", "editar_ficha", "fijar_ganancia")}
+verificar(una_sola_puerta == {"crear_oferta_sin_repetir": ["crear_oferta"], "cancelar_oferta": ["cancelar_oferta"],
+                              "editar_ficha": ["guardar_ficha"], "fijar_ganancia": ["aplicar_ganancia"]},
+          "las ofertas, el nombre y la misma ganancia se cambian SOLO desde su propia ruta (ninguna otra los toca)",
+          f"quién llama a cada una: {una_sola_puerta}")
 verificar(quienes_llaman("def a():\n    def b():\n        products.crear_producto()\n    crear_producto()\n",
                          "crear_producto") == ["b", "a"],
           "la lectura de quién llama a qué distingue funciones anidadas", "detector de quién llama")

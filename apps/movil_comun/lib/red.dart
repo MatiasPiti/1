@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 /// Cómo se llega a la PC del local. Lo comparten Panel Dueño y Otter
 /// Depósito: las dos hablan con la misma API (ApiCelular, services/api_celular.py)
@@ -62,3 +63,16 @@ bool esDireccionTailscale(String servidor) {
 /// falla y se vería como "incierto" sin haber llegado. Con 3 s del lado del
 /// celular nunca reusa una que la PC ya cerró.
 HttpClient httpClientPorDefecto() => HttpClient()..idleTimeout = const Duration(seconds: 3);
+
+/// Un número nuevo para cada cosa que se manda a la PC (sumar, pasar, anotar
+/// un vencimiento...). Si se corta la señal y la app lo vuelve a mandar con el
+/// MISMO número, la PC lo reconoce y no lo aplica dos veces: es lo que hace
+/// seguro reintentar.
+String nuevaOperacion() {
+  final azar = Random.secure();
+  return [for (var i = 0; i < 16; i++) azar.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+}
+
+/// La fecha como la espera la PC: año-mes-día, sin hora.
+String fechaParaPc(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

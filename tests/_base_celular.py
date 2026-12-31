@@ -32,7 +32,7 @@ CHAT_ID = "-987650"
 NOMBRE_LOCAL = "El Galpón Del Nono (prueba)"
 IP_CELULAR = "100.101.102.103"
 IP_PC = "100.80.1.2"
-FIXTURE = os.path.join(RAIZ, "apps", "movil_dueno", "test", "fixtures", "contrato_api_celular_v3.json")
+FIXTURES = os.path.join(RAIZ, "apps", "movil_dueno", "test", "fixtures")
 
 # Códigos de la base de prueba
 YERBA = "7790001"       # con costo 2000/2420/44,63/3500
@@ -205,6 +205,124 @@ def copiar_instalacion(origen: str, destino: str) -> None:
     shutil.copyfile(os.path.join(origen, "config.ini"), os.path.join(destino, "config.ini"))
 
 
-def cargar_fixture() -> dict:
-    with open(FIXTURE, "r", encoding="utf-8") as f:
+def ruta_fixture(version: int) -> str:
+    return os.path.join(FIXTURES, f"contrato_api_celular_v{version}.json")
+
+
+def cargar_fixture(version: int) -> dict:
+    """El contrato compartido con la app de Leo. El 3 es el de la app 2.2.0
+    (no se toca más: es lo que esa app espera) y el 4 trae SOLO lo que se
+    agregó después."""
+    with open(ruta_fixture(version), "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+# --------------------------------------------------------------------- #
+# Comparación de las respuestas contra el contrato compartido con la app
+# (reglas de la espec, §8.4)
+# --------------------------------------------------------------------- #
+
+def tipo_json(valor) -> str:
+    if valor is None:
+        return "null"
+    if isinstance(valor, bool):
+        return "bool"
+    if isinstance(valor, (int, float)):
+        return "number"          # int y float valen los dos como número; bool no
+    if isinstance(valor, str):
+        return "string"
+    if isinstance(valor, list):
+        return "list"
+    if isinstance(valor, dict):
+        return "object"
+    return type(valor).__name__
+
+
+def _recolectar(valor, ruta: str, muestras: dict) -> None:
+    muestras.setdefault(ruta, []).append(valor)
+    if isinstance(valor, dict):
+        for clave, v in valor.items():
+            _recolectar(v, f"{ruta}.{clave}", muestras)
+    elif isinstance(valor, list):
+        for elemento in valor:
+            _recolectar(elemento, f"{ruta}[]", muestras)
+
+
+class Contrato:
+    """La forma esperada de cada respuesta es la UNIÓN de todos los ejemplos
+    del fixture (todas las respuestas y todos los elementos de cada lista).
+    Un objeto real tiene que tener exactamente las claves de alguna de las
+    variantes que muestra el fixture en ese lugar (p. ej. un renglón
+    {"ok": true, ...} o uno {"ok": false, "error"}), sin faltantes ni
+    sobrantes. Un null solo vale donde tipos_anulables lo permite, o donde el
+    contrato dice que va siempre (siempre_null: p. ej. la oferta de un producto
+    recién dado de alta), y ahí no vale otra cosa."""
+
+    def __init__(self, fixture: dict):
+        self.fixture = fixture
+        self.anulables = {k: v for k, v in fixture.get("tipos_anulables", {}).items() if k != "..."}
+        self.siempre_null = set(fixture.get("siempre_null", []))
+        self.muestras = {}
+        for nombre, ejemplo in fixture["ejemplos"].items():
+            for respuesta in ejemplo["respuestas"]:
+                _recolectar(respuesta, nombre, self.muestras)
+        self.tipos = {ruta: {tipo_json(v) for v in valores} for ruta, valores in self.muestras.items()}
+        self.variantes = {ruta: {frozenset(v) for v in valores if isinstance(v, dict)}
+                          for ruta, valores in self.muestras.items()}
+
+    def errores_del_fixture(self) -> list:
+        errores = []
+        for ruta, tipos in sorted(self.tipos.items()):
+            llenos = tipos - {"null"}
+            if len(llenos) > 1:
+                errores.append(f"{ruta}: el fixture mezcla tipos {sorted(llenos)}")
+            if ruta in self.siempre_null:
+                if llenos:
+                    errores.append(f"{ruta}: el contrato dice que siempre va null y un ejemplo lo trae lleno")
+                continue
+            if not llenos:
+                errores.append(f"{ruta}: nunca aparece lleno en el fixture (no se puede validar)")
+            if "null" in tipos and ruta not in self.anulables:
+                errores.append(f"{ruta}: aparece null en el fixture pero no está en tipos_anulables")
+        errores += [f"siempre_null nombra {ruta}, que no aparece en ningún ejemplo"
+                    for ruta in sorted(self.siempre_null - set(self.tipos))]
+        for ruta, declarado in sorted(self.anulables.items()):
+            tipos = self.tipos.get(ruta)
+            if tipos is None:
+                errores.append(f"tipos_anulables nombra {ruta}, que no aparece en ningún ejemplo")
+                continue
+            if "null" not in tipos:
+                errores.append(f"{ruta}: es anulable pero ningún ejemplo lo muestra en null")
+            lleno = declarado.split("|")[0]
+            if lleno not in tipos:
+                errores.append(f"{ruta}: es anulable '{declarado}' pero ningún ejemplo lo muestra lleno")
+        return errores
+
+    def comparar(self, valor, ruta: str) -> list:
+        tipos = self.tipos.get(ruta)
+        if tipos is None:
+            return [f"{ruta}: la API lo devuelve y el contrato no lo tiene"]
+        t = tipo_json(valor)
+        if t == "null":
+            return ([] if ruta in self.anulables or ruta in self.siempre_null
+                    else [f"{ruta}: vino null y el contrato no lo permite"])
+        if ruta in self.siempre_null:
+            return [f"{ruta}: vino {t} y el contrato dice que ahí siempre va null"]
+        llenos = tipos - {"null"}
+        if t not in llenos:
+            return [f"{ruta}: vino {t} y el contrato dice {'/'.join(sorted(llenos))}"]
+        errores = []
+        if t == "object":
+            claves = frozenset(valor)
+            variantes = self.variantes.get(ruta, set())
+            if claves not in variantes:
+                cercana = min(variantes, key=lambda v: len(v ^ claves))
+                faltan, sobran = sorted(cercana - claves), sorted(claves - cercana)
+                errores.append(f"{ruta}: claves distintas del contrato (faltan {faltan}, sobran {sobran})")
+            for clave, v in valor.items():
+                if f"{ruta}.{clave}" in self.tipos:
+                    errores.extend(self.comparar(v, f"{ruta}.{clave}"))
+        elif t == "list":
+            for elemento in valor:
+                errores.extend(self.comparar(elemento, f"{ruta}[]"))
+        return errores

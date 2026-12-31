@@ -220,7 +220,9 @@ class AppDueno(tk.Tk):
         # que es exactamente cuando el dueño mira si hay conexión.
         self._generacion_conexion = getattr(self, "_generacion_conexion", 0) + 1
         generacion = self._generacion_conexion
-        self._resultado_conexion = None
+        # El de ESTE chequeo: uno viejo que contesta tarde no puede pasar por
+        # el de ahora (diría "conectado" con la conexión ya cortada).
+        resultado = []
 
         def _chequear():
             try:
@@ -231,23 +233,22 @@ class AppDueno(tk.Tk):
                 # clavado en verde mostrando datos viejos como si fueran
                 # de ahora.
                 conectado = False
-            self._resultado_conexion = (generacion, conectado)
+            resultado.append(conectado)
 
         threading.Thread(target=_chequear, daemon=True).start()
-        self.after(200, lambda: self._recoger_resultado_conexion(generacion))
+        self.after(200, lambda: self._recoger_resultado_conexion(generacion, resultado))
         self.after(15000, self._verificar_conexion_periodica)
 
-    def _recoger_resultado_conexion(self, generacion):
+    def _recoger_resultado_conexion(self, generacion, resultado):
         """Corre en el hilo de Tk: espera el resultado del chequeo y pinta."""
         if not self.winfo_exists():
             return
         if generacion != getattr(self, "_generacion_conexion", generacion):
             return   # ya arrancó un chequeo más nuevo; este sobra
-        pendiente = self._resultado_conexion
-        if pendiente is None:
-            self.after(200, lambda: self._recoger_resultado_conexion(generacion))
+        if not resultado:
+            self.after(200, lambda: self._recoger_resultado_conexion(generacion, resultado))
             return
-        self._actualizar_cartel_conexion(pendiente[1])
+        self._actualizar_cartel_conexion(resultado[0])
 
     # ------------------------------------------------------------------ #
     # Encabezado del Dueño Remoto: el logo, la conexión y el modo oscuro

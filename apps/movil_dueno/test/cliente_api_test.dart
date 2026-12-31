@@ -199,7 +199,7 @@ void main() {
     test('la API del celular de Otter pasa', () async {
       final s = await ServidorFalso().crear(pc).salud();
       expect(s.servicio, firmaApi);
-      expect(s.contrato, 3);
+      expect(s.contrato, contratoApp);
       expect(s.nombreLocal, 'El Galpón Del Nono');
     });
 
@@ -411,9 +411,7 @@ void main() {
     ClienteApi conServidor(ServidorFalso s) => s.crear(pc)..token = ServidorFalso.token;
 
     test('una PC de contrato 2 sigue entrando; lo nuevo dice que hay que actualizarla', () async {
-      final s = ServidorFalso()
-        ..salud = {...ejemplo('salud') as Map<String, dynamic>, 'contrato': 2}
-        ..contrato3 = false;
+      final s = ServidorFalso()..contrato3 = false;
       final api = conServidor(s);
       expect((await api.salud()).contrato, 2);
       await expectLater(

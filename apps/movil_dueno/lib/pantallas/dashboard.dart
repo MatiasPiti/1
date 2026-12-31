@@ -11,7 +11,11 @@ import '../estado.dart';
 import '../formato.dart';
 import '../tema.dart';
 import '../widgets/comunes.dart';
+import 'depositos.dart';
 import 'inicio.dart';
+import 'ofertas.dart';
+import 'quitados.dart';
+import 'vencimientos.dart';
 
 class PantallaDashboard extends StatefulWidget {
   const PantallaDashboard({super.key, required this.activa, required this.irAAlertas});
@@ -95,6 +99,8 @@ class _PantallaDashboardState extends State<PantallaDashboard> {
                     const SizedBox(height: 12),
                     _AvisoAlertas(cantidad: d.alertasActivas, alTocar: widget.irAAlertas),
                   ],
+                  const SizedBox(height: 12),
+                  const _Accesos(),
                   const Seccion('Últimos 7 días'),
                   _GraficoSemana(dias: d.ultimos7Dias),
                   Seccion('Más vendidos', trailing: _selectorPeriodo()),
@@ -217,6 +223,56 @@ class _Dato extends StatelessWidget {
         Text(titulo, style: const TextStyle(fontSize: 13, color: Colors.white70)),
         Text(valor, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white)),
       ]);
+}
+
+/// Las pantallas que no entran en la barra de abajo.
+class _Accesos extends StatelessWidget {
+  const _Accesos();
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        _fila(context, [
+          (Icons.percent, 'Ofertas', () => const PantallaOfertas()),
+          (Icons.event_outlined, 'Vencimientos', () => const PantallaVencimientosLeo()),
+        ]),
+        const SizedBox(height: 8),
+        _fila(context, [
+          (Icons.warehouse_outlined, 'Depósitos', () => const PantallaDepositosLeo()),
+          (Icons.remove_shopping_cart_outlined, 'Quitado del carrito', () => const PantallaQuitados()),
+        ]),
+      ]);
+
+  /// Los dos del mismo alto, también con la letra grande del celular.
+  Widget _fila(BuildContext context, List<(IconData, String, Widget Function())> accesos) {
+    final t = Theme.of(context);
+    Widget boton((IconData, String, Widget Function()) acceso) {
+      final (icono, texto, pantalla) = acceso;
+      return Expanded(
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => pantalla())),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              child: Row(children: [
+                Icon(icono, color: t.colorScheme.primary),
+                const SizedBox(width: 10),
+                Expanded(child: Text(texto, style: const TextStyle(fontWeight: FontWeight.w600))),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        boton(accesos.first),
+        const SizedBox(width: 8),
+        boton(accesos.last),
+      ]),
+    );
+  }
 }
 
 class _AvisoAlertas extends StatelessWidget {

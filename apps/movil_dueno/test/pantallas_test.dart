@@ -187,6 +187,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Café Molido 500g'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('12'));
     await tester.tap(find.text('12'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Sumar 12'));
@@ -432,6 +433,7 @@ void main() {
     await tester.pumpAndSettle();
 
     servidor.cortarEscrituras = true; // la PC aplica, pero la respuesta no llega
+    await tester.ensureVisible(find.text('12'));
     await tester.tap(find.text('12'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Sumar 12'));
@@ -648,6 +650,7 @@ void main() {
     testWidgets('con ventas sin descontar avisa cómo va a quedar el stock (12 cargadas, 6 vendidas → 6)', (tester) async {
       await arrancar(tester, logueado: true);
       await buscarEnStock(tester, '7790003');
+      await tester.ensureVisible(find.text('12'));
       await tester.tap(find.text('12'));
       await tester.pumpAndSettle();
       await tocar(tester, find.text('Sumar 12'));
@@ -662,6 +665,7 @@ void main() {
       await arrancar(tester, logueado: true);
       await buscarEnStock(tester, '7790002');
       servidor.ocupada = true;
+      await tester.ensureVisible(find.text('12'));
       await tester.tap(find.text('12'));
       await tester.pumpAndSettle();
       await tocar(tester, find.text('Sumar 12'));
@@ -721,8 +725,8 @@ void main() {
       await cambiarPrecioFinal(tester, '4500');
       expect(servidor.cuerpos['POST /api/precios/recalcular']!.single, {
         'cambio': 'precio_final', 'costo_sin_iva': '2.479,34', 'precio_costo': '3.000', 'margen': '43,33',
-        'precio_final': '4500',
-      });
+        'precio_final': '4500', 'codigo': '7790002',
+      }, reason: 'con el código, la PC usa el IVA de ese producto');
       expect(campo(tester, 'margen'), '50', reason: 'lo calculó la PC');
       expect(campo(tester, 'precio_final'), '4.500', reason: 'el campo tocado se reescribe como lo entendió la PC');
 
@@ -801,7 +805,9 @@ void main() {
       await terminar(tester);
     });
 
+    // Con la PC al día el ajuste es otro: está en ajuste_test.dart.
     Future<void> abrirAjuste(WidgetTester tester, {List<String> solo = const []}) async {
+      servidor.contrato4 = false;
       await arrancar(tester, logueado: true);
       await irA(tester, 'Precios');
       for (final nombre in solo) {
@@ -817,7 +823,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('ajuste: no se aplica si alguno quedaría en \$ 0; uno que ya estaba en \$ 0 no frena', (tester) async {
+    testWidgets('ajuste con una PC sin actualizar: no se aplica si alguno quedaría en \$ 0; uno que ya estaba en \$ 0 no frena', (tester) async {
       await abrirAjuste(tester);
       await escribirAjuste(tester, '-100');
       expect(find.textContaining('tiene que estar entre'), findsOneWidget, reason: 'el porcentaje va de −90 a 500');
@@ -852,7 +858,7 @@ void main() {
       await terminar(tester);
     });
 
-    testWidgets('ajuste: tras un corte obliga a ver la vista previa y aplicar de nuevo no suma dos veces',
+    testWidgets('ajuste con una PC sin actualizar: tras un corte obliga a ver la vista previa y aplicar de nuevo no suma dos veces',
         (tester) async {
       await abrirAjuste(tester, solo: ['Café Molido 500g', 'Yerba Mate 1kg']);
       await escribirAjuste(tester, '10');
@@ -922,7 +928,7 @@ void main() {
       expect(find.text('Poné 0 para no recibir ese aviso. Con 0 y 0 no llega ninguna alerta.'), findsOneWidget);
       expect(
           find.text('3 productos tienen umbral propio: a esos el global no les cambia nada '
-              '(1 de esos está apagado y no avisa)'),
+              '(1 de esos está apagado: sigue el global)'),
           findsOneWidget);
 
       await tester.enterText(find.byKey(const Key('campo_minimo')), '');
@@ -1073,7 +1079,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('100.101.102.103'), findsNothing);
     expect(find.textContaining('100.•••.•••.•••'), findsOneWidget);
-    expect(find.text('Versión 2.1.0 · compilado 4c01dfc · contrato 3'), findsOneWidget);
+    expect(find.text('Versión 2.1.0 · compilado 4c01dfc · contrato 4'), findsOneWidget);
     expect(find.textContaining('ApiCelular.exe cerrar-sesiones'), findsOneWidget);
 
     final gesto = await tester.startGesture(tester.getCenter(renglon));

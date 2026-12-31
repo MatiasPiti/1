@@ -8,6 +8,7 @@ import '../tema.dart';
 import '../widgets/comunes.dart';
 import 'inicio.dart';
 import 'stock.dart' show avisoVentasPendientesCorto;
+import 'umbrales.dart';
 
 class PantallaAlertas extends StatefulWidget {
   const PantallaAlertas({super.key, required this.activa});
@@ -47,12 +48,16 @@ class _PantallaAlertasState extends State<PantallaAlertas> {
   }
 
   Future<void> _reponer(Alerta a) async {
-    final repuesto = await showModalBottomSheet<bool>(
+    final sigue = await showModalBottomSheet<_TrasReponer>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _HojaReponer(alerta: a, api: _api),
     );
-    if (repuesto == true) _cargar();
+    if (sigue == null || !mounted) return;
+    if (sigue == _TrasReponer.cambiarUmbral && await abrirUmbral(context, codigo: a.codigo, nombre: a.nombre) == null) {
+      return;
+    }
+    if (mounted) _cargar();
   }
 
   Future<void> _abrirConfig() async {
@@ -202,7 +207,10 @@ class _FilaAlerta extends StatelessWidget {
   }
 }
 
-/// Reposición rápida desde la alerta: sumar stock sin cambiar de pestaña.
+enum _TrasReponer { recargar, cambiarUmbral }
+
+/// Reposición rápida desde la alerta: sumar stock sin cambiar de pestaña. O, si
+/// avisa cuando no hace falta, cambiar desde cuánto avisa ese producto.
 class _HojaReponer extends StatefulWidget {
   const _HojaReponer({required this.alerta, required this.api});
   final Alerta alerta;
@@ -225,14 +233,14 @@ class _HojaReponerState extends State<_HojaReponer> {
       if (!mounted) return;
       final pendientes = avisoVentasPendientesCorto(r);
       mostrarMensaje(context, '${r.nombre}: stock ${r.stockNuevo}${pendientes == null ? '' : '. $pendientes'}');
-      Navigator.pop(context, true);
+      Navigator.pop(context, _TrasReponer.recargar);
     } on ApiError catch (e) {
       if (!mounted) return;
       mostrarMensaje(context, e.mensaje, error: true);
       // no se sabe si se sumó: se cierra la hoja y la lista se recarga con
       // el stock real (repetir acá podría sumarlo dos veces)
       if (e.incierto) {
-        Navigator.pop(context, true);
+        Navigator.pop(context, _TrasReponer.recargar);
       } else {
         setState(() => _ocupado = false);
       }
@@ -258,6 +266,13 @@ class _HojaReponerState extends State<_HojaReponer> {
           icon: const Icon(Icons.add),
           label: Text('Sumar $_cantidad al stock'),
         ),
+        const SizedBox(height: 8),
+        TextButton.icon(
+          key: const Key('cambiar_umbral'),
+          onPressed: _ocupado ? null : () => Navigator.pop(context, _TrasReponer.cambiarUmbral),
+          icon: const Icon(Icons.tune),
+          label: const Text('Cambiar cuándo avisa este producto'),
+        ),
       ]),
     );
   }
@@ -279,7 +294,8 @@ String detalleUmbralGlobal(int minimo, int maximo) {
   return 'Va a avisar cuando un producto quede en $minimo o menos, y cuando llegue a $maximo o más.';
 }
 
-/// "3 productos tienen umbral propio: …" (null si ninguno tiene).
+/// "3 productos tienen umbral propio: …" (null si ninguno tiene). Uno apagado
+/// es como si no lo tuviera: el servicio le aplica el global.
 String? textoUmbralesPropios(int total, int inactivos) {
   if (total <= 0) return null;
   final base = total == 1
@@ -287,8 +303,8 @@ String? textoUmbralesPropios(int total, int inactivos) {
       : '$total productos tienen umbral propio: a esos el global no les cambia nada';
   if (inactivos <= 0) return base;
   return inactivos == 1
-      ? '$base (1 de esos está apagado y no avisa)'
-      : '$base ($inactivos de esos están apagados y no avisan)';
+      ? '$base (1 de esos está apagado: sigue el global)'
+      : '$base ($inactivos de esos están apagados: siguen el global)';
 }
 
 class _PantallaConfigAlertasState extends State<PantallaConfigAlertas> {
@@ -329,6 +345,19 @@ class _PantallaConfigAlertasState extends State<PantallaConfigAlertas> {
       if (mounted) setState(() => _mostrar(c));
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e.mensaje);
+    }
+  }
+
+  /// La lista de umbrales propios se abre aparte. Al volver cambia el conteo,
+  /// pero no lo que Leo haya escrito acá sin guardar.
+  Future<void> _verPropios() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PantallaUmbralesPropios()));
+    if (!mounted) return;
+    try {
+      final c = await _api.configAlertas();
+      if (mounted) setState(() => _config = c);
+    } on ApiError {
+      // sin señal: queda el conteo de antes
     }
   }
 
@@ -440,7 +469,8 @@ class _PantallaConfigAlertasState extends State<PantallaConfigAlertas> {
                     key: const Key('campo_minimo'),
                     controller: _minimo,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Stock mínimo', helperText: 'Avisa si queda en esto o menos'),
+                    decoration: const InputDecoration(
+                        labelText: 'Stock mínimo', helperText: 'Avisa si queda en esto o menos', helperMaxLines: 2),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -449,7 +479,8 @@ class _PantallaConfigAlertasState extends State<PantallaConfigAlertas> {
                     key: const Key('campo_maximo'),
                     controller: _maximo,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Stock máximo', helperText: 'Avisa si llega a esto o más'),
+                    decoration: const InputDecoration(
+                        labelText: 'Stock máximo', helperText: 'Avisa si llega a esto o más', helperMaxLines: 2),
                   ),
                 ),
               ]),
@@ -474,6 +505,13 @@ class _PantallaConfigAlertasState extends State<PantallaConfigAlertas> {
                   child: const Text('Quitar el umbral global'),
                 ),
               ],
+              const SizedBox(height: 8),
+              TextButton.icon(
+                key: const Key('ver_umbrales_propios'),
+                onPressed: _ocupado ? null : _verPropios,
+                icon: const Icon(Icons.inventory_2_outlined),
+                label: const Text('Alertas por producto'),
+              ),
               const Seccion('Telegram'),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

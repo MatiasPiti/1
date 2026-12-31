@@ -7,10 +7,16 @@ import 'package:panel_dueno/api/cliente_api.dart';
 import 'package:panel_dueno/estado.dart';
 import 'package:panel_dueno/formato.dart';
 
+part 'servidor_falso_4.dart';
+
 /// El contrato que escribe el backend (fuente de verdad, §8.4 de la espec).
 /// Lo leen test_api_celular_contrato.py, contrato_test.dart y este servidor.
 final Map<String, dynamic> fixture =
     jsonDecode(File('test/fixtures/contrato_api_celular_v3.json').readAsStringSync()) as Map<String, dynamic>;
+
+/// Lo que sumó el contrato 4 (test_api_celular_contrato_4.py, contrato_4_test.dart).
+final Map<String, dynamic> fixture4 =
+    jsonDecode(File('test/fixtures/contrato_api_celular_v4.json').readAsStringSync()) as Map<String, dynamic>;
 
 /// El contrato de la app del depósito (respuestas reales de las rutas de
 /// depósitos): las de Leo tienen la misma forma.
@@ -55,13 +61,13 @@ double? _r2(double? v) => v == null ? null : (v * 100).round() / 100;
 
 /// pos_core/precios.recalcular, copiada para que el servidor falso conteste
 /// como el de verdad.
-Map<String, double?> recalcularComoLaPc(Map<String, dynamic> pedido) {
+Map<String, double?> recalcularComoLaPc(Map<String, dynamic> pedido, {double iva = 21}) {
   final cambio = pedido['cambio'];
   var costo = _num(pedido['costo_sin_iva']);
   var precioCosto = _num(pedido['precio_costo']);
   var margen = _num(pedido['margen']);
   var precioFinal = _num(pedido['precio_final']);
-  const factorIva = 1.21;
+  final factorIva = 1 + iva / 100;
   if (cambio == 'costo_sin_iva' && costo != null) {
     precioCosto = costo * factorIva;
   } else if (cambio == 'precio_costo' && precioCosto != null) {
@@ -95,9 +101,10 @@ num nuevoPrecioComoLaPc(double anterior, {double? porcentaje, double? montoFijo,
   return redondear ? (nuevo / 100).ceil() * 100 : nuevo;
 }
 
-/// Imita a services/api_celular.py (contrato 3): las formas salen del
+/// Imita a services/api_celular.py (contrato 4): las formas salen del
 /// fixture y el estado (stock, precios crudos, umbrales, Telegram, facturas
-/// aplicadas, filtros) vive en memoria.
+/// aplicadas, filtros) vive en memoria. Lo del contrato 4 está en
+/// servidor_falso_4.dart.
 class ServidorFalso {
   static const pin = '482915';
   static const direccion = '100.101.102.103';
@@ -110,8 +117,11 @@ class ServidorFalso {
   /// Cuerpo JSON de cada pedido, por "MÉTODO /ruta".
   final cuerpos = <String, List<dynamic>>{};
 
-  /// Lo que contesta /api/salud.
+  /// Lo que contesta /api/salud (con el contrato que le dejan [contrato3] y
+  /// [contrato4]).
   Map<String, dynamic> salud = ejemplo('salud') as Map<String, dynamic>;
+  Map<String, dynamic> get _salud =>
+      {...salud, 'contrato': !contrato3 ? 2 : !contrato4 ? 3 : fixture4['contrato']};
 
   /// false: el login da 503 pin_no_definido (con el texto del fixture).
   bool pinDefinido = true;
@@ -126,6 +136,14 @@ class ServidorFalso {
   /// [sinSenal] en false).
   bool sinSenalDespuesDelCorte = false;
   bool sinSenal = false;
+
+  /// El próximo ajuste se corta cuando la PC ya aplicó esta cantidad (0 = no
+  /// llegó a aplicar ninguno). Lo que falta queda en [ajusteAMedias].
+  int? cortarAjusteEn;
+  Map<String, dynamic>? ajusteAMedias;
+
+  /// La PC termina sola el ajuste que se cortó (sigue aunque nadie la escuche).
+  void terminarAjuste() => _aplicarAjuste4(ajusteAMedias!);
 
   /// Catálogo: café (con oferta %), yerba (umbral propio), coca (oferta de
   /// precio fijo, stock 0) y un alfajor que está en $ 0.
@@ -182,6 +200,52 @@ class ServidorFalso {
   /// false: la PC tiene el contrato 2 (no conoce las rutas nuevas).
   bool contrato3 = true;
 
+  /// false: la PC tiene el contrato 3: no conoce las rutas nuevas y, lo que un
+  /// pedido trae de más (el costo en el alta, el IVA), lo ignora sin avisar.
+  bool contrato4 = true;
+
+  /// La fecha de la PC, para las ofertas y los vencimientos.
+  String hoy = '2026-10-06';
+
+  /// De la más nueva a la más vieja. Arrancan las dos del catálogo.
+  late final List<Map<String, dynamic>> ofertas = [
+    for (final p in catalogo.values)
+      if (p['oferta'] case final Map<String, dynamic> o?)
+        {...o, 'codigo': p['codigo'], 'fecha_inicio': '2026-10-02', 'activa': true},
+  ]..sort((a, b) => (b['id'] as int).compareTo(a['id'] as int));
+
+  /// Umbrales propios apagados: la fila existe, pero el producto sigue al general.
+  final umbralesApagados = <String, ({int minimo, int maximo})>{'7790003': (minimo: 1, maximo: 0)};
+
+  int diasAviso = 14;
+
+  /// Uno vencido, uno por vencer y uno de más adelante; los anotó el empleado.
+  late final List<Map<String, dynamic>> vencimientos = [
+    for (final (i, (codigo, fecha, cantidad, deposito)) in const [
+      ('7790002', '2026-10-04', 6, null),
+      ('7790001', '2026-10-15', null, 'Galpón Norte'),
+      ('7790003', '2027-03-31', 24, null),
+    ].indexed)
+      {
+        'id': i + 1, 'codigo': codigo, 'nombre': catalogo[codigo]!['nombre'], 'fecha': fecha, 'cantidad': cantidad,
+        'deposito_id': deposito == null ? null : 1, 'deposito': deposito, 'nota': null,
+        'usuario': 'depósito (celular)', 'creado_en': '2026-10-01T10:00:00.000', 'resuelto': false, 'resolucion': null,
+        'resuelto_por': null, 'resuelto_en': null,
+      },
+  ];
+
+  /// Lo que se quitó del carrito en la Caja, de lo más nuevo a lo más viejo.
+  final lineasEliminadas = <Map<String, dynamic>>[
+    {
+      'fecha_hora': '2026-10-06T11:20:00.000', 'codigo': '7790003', 'nombre': 'Coca Cola 2,25 L', 'cantidad': 2,
+      'precio_unitario': 2000.0, 'subtotal': 4000.0, 'usuario': 'El Galpón Del Nono', 'origen': 'MAESTRO',
+    },
+    {
+      'fecha_hora': '2026-10-05T20:15:00.000', 'codigo': '7790001', 'nombre': 'Yerba Mate 1kg', 'cantidad': 1,
+      'precio_unitario': 3500.0, 'subtotal': 3500.0, 'usuario': 'El Galpón Del Nono', 'origen': 'USB_CAJA',
+    },
+  ];
+
   /// false: la PC todavía no tiene lo de los depósitos (contesta ruta_inexistente).
   bool depositosEnLaPc = true;
 
@@ -200,14 +264,21 @@ class ServidorFalso {
     _recalcularEfectivo(catalogo[codigo]!);
   }
 
+  /// panel_celular + ofertas.aplicar_oferta: manda la más nueva en fecha, y una
+  /// que dejaría el producto en $ 0 no se aplica (la Caja cobra el de lista).
   void _recalcularEfectivo(Map<String, dynamic> p) {
-    final oferta = p['oferta'] as Map<String, dynamic>?;
     final lista = _d(p['precio_venta']);
-    p['precio_efectivo'] = oferta == null
-        ? lista
-        : oferta['tipo_descuento'] == 'PRECIO_FIJO'
-            ? _d(oferta['valor'])
-            : _r2(lista * (1 - _d(oferta['valor']) / 100));
+    // antes de vaciarla: la primera vez, la lista sale de las del catálogo
+    final o = ofertas.where((o) => o['codigo'] == p['codigo'] && _estadoOferta(o) == 'ACTIVA').firstOrNull;
+    p['oferta'] = null;
+    p['precio_efectivo'] = lista;
+    if (o == null) return;
+    final precio = _precioConOferta(lista, '${o['tipo_descuento']}', _d(o['valor']));
+    if (precio <= 0 && lista > 0) return;
+    p['precio_efectivo'] = precio;
+    p['oferta'] = {
+      for (final clave in const ['id', 'tipo_descuento', 'valor', 'descripcion', 'fecha_fin']) clave: o[clave],
+    };
   }
 
   Map<String, dynamic> _relleno(int i) => {
@@ -249,12 +320,18 @@ class ServidorFalso {
           {'producto': null});
     }
     final stock = d['stock_inicial'] as int? ?? 0;
+    // una PC de contrato 3 no conoce los costos: los ignora sin avisar
+    final conCosto = contrato4 && d['precio_costo'] != null && _d(d['precio_costo']) > 0;
     final p = <String, dynamic>{
       'codigo': codigo, 'nombre': (d['nombre'] as String).trim(), 'marca': d['marca'], 'proveedor': d['proveedor'],
       'categoria': d['categoria'], 'subrubro': null, 'stock': stock, 'stock_minimo': umbralMinimo,
       'stock_maximo': umbralMaximo, 'umbral_propio': false, 'precio_venta': _d(d['precio_venta']),
-      'precio_efectivo': _d(d['precio_venta']), 'oferta': null, 'precio_compra': 0.0, 'costo_sin_iva': 0.0,
-      'margen_ganancia': 0.0, 'actualizado_en': '2026-10-06T12:40:00.000',
+      'precio_efectivo': _d(d['precio_venta']), 'oferta': null,
+      'precio_compra': conCosto ? _d(d['precio_costo']) : 0.0,
+      'costo_sin_iva': conCosto ? _d(d['costo_sin_iva'] ?? _r2(_d(d['precio_costo']) / 1.21)) : 0.0,
+      'margen_ganancia':
+          conCosto ? _d(d['margen'] ?? _r2((_d(d['precio_venta']) / _d(d['precio_costo']) - 1) * 100)) : 0.0,
+      'actualizado_en': '2026-10-06T12:40:00.000',
     };
     catalogo[codigo] = p;
     if (stock > 0) {
@@ -507,7 +584,7 @@ class ServidorFalso {
     if (ocupada) return http.Response('Service Unavailable', 503, headers: {'content-type': 'text/plain'});
 
     final ruta = r.url.path;
-    if (ruta == '/api/salud') return respuesta(salud);
+    if (ruta == '/api/salud') return respuesta(_salud);
     if (ruta == '/api/auth/login') {
       if (!pinDefinido) {
         final e = ejemplo('error_503_pin') as Map<String, dynamic>;
@@ -528,6 +605,10 @@ class ServidorFalso {
         (r.method == 'POST' && ruta == '/api/productos');
     if (nuevas && !contrato3) {
       return errorApi(404, 'ruta_inexistente', 'Esa función no existe en la PC del local: hay que actualizarla.');
+    }
+    if (_Contrato4.esNueva(ruta) && contrato3 && contrato4) {
+      final hecho = atender4(r.method, ruta, q, datos is Map<String, dynamic> ? datos : const {});
+      if (hecho != null) return hecho;
     }
 
     if (r.method == 'GET' && (ruta == '/api/depositos' || ruta.startsWith('/api/depositos/'))) {
@@ -646,7 +727,9 @@ class ServidorFalso {
         final p = catalogo[codigo];
         return p == null ? _noExiste(codigo) : respuesta(_precios(p));
       case ('POST', '/api/precios/recalcular'):
-        return respuesta(recalcularComoLaPc(datos as Map<String, dynamic>));
+        final d = datos as Map<String, dynamic>;
+        final iva = !contrato4 ? null : (d['iva'] as num?)?.toDouble() ?? _ivaDe(catalogo[d['codigo']]);
+        return respuesta(recalcularComoLaPc(d, iva: iva ?? 21));
       case ('PUT', final String camino) when camino.startsWith('/api/precios/'):
         return _guardarPrecios(resto('/api/precios/'), datos as Map<String, dynamic>);
       case ('POST', '/api/precios/previsualizar'):
