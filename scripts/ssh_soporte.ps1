@@ -488,12 +488,14 @@ function SacarLlaveDePrueba() {
     } catch { Info "no se pudo sacar la llave de prueba: $($_.Exception.Message)" }
 }
 
-function Probar() {
+# $paciencia: cuantas veces seguidas, cada 5 segundos, puede no contestar el servidor la primera entrada.
+function Probar([int]$paciencia = 4) {
     $opts = @('-i', (Join-Path $dirPrueba 'llave'), '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
               '-o', 'StrictHostKeyChecking=no', '-o', ('UserKnownHostsFile=' + ((Join-Path $dirPrueba 'conocidos') -replace '\\', '/')),
               '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=4', '-o', 'LogLevel=ERROR')
     $destino = "$USUARIO@127.0.0.1"
-    $r1 = Correr $ssh ($opts + @($destino, 'echo OTTER_OK'))
+    # (de una opcion repetida, ssh usa la primera)
+    $r1 = Correr $ssh (@('-o', "ServerAliveCountMax=$paciencia") + $opts + @($destino, 'echo OTTER_OK'))
     $r2 = Correr $ssh ($opts + @($destino, 'powershell -NoProfile -Command Write-Output OTTER_PS'))
     $r3 = Correr $sftp ($opts + @('-b', (Join-Path $dirPrueba 'lote.txt'), $destino))
     return @{
@@ -523,7 +525,11 @@ if ($SinProbar) {
         $inst = InstalarLlave "$llave.pub"
         if ($inst -notmatch 'LLAVE=(agregada|ya_estaba)') { throw "no se pudo poner la llave de prueba: $inst" }
 
-        $probado = Probar
+        # La primera vez que entra un usuario recien creado, Windows le arma el perfil y mientras tanto
+        # el servidor no contesta. Con 20 segundos de paciencia se daba por roto un SSH que andaba (en
+        # GitHub, el 31/12/2026: la segunda entrada anduvo al instante). La primera espera 3 minutos.
+        Info 'Entrando por primera vez (puede tardar un par de minutos)...'
+        $probado = Probar 36
         $arreglo = ''
         $todoBien = $probado.Comando -and $probado.PowerShell -and $probado.Sftp
         if (-not $todoBien) {

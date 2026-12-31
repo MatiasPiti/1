@@ -1716,6 +1716,10 @@ laptop: la misma que se instaló en el local el 13/12) y, opcional, el `.msi` of
   devuelve) y, si el comando anda y el sftp no, con **`internal-sftp`** (si no sirve, vuelve la
   copia). La llave temporal se saca en un `finally`. Si falla, el informe trae los últimos eventos
   de OpenSSH (con las IPs tapadas).
+- **La primera entrada espera hasta 3 minutos** (31/12/2026): cuando entra por primera vez un usuario
+  recién creado, Windows le arma el perfil y mientras tanto el SSH no contesta. Con 20 segundos de
+  paciencia, una corrida de GitHub dio "no entra o no corre comandos" con todo bien (la entrada
+  siguiente anduvo al instante); en una laptop lenta habría pasado lo mismo.
 - Frena **antes de tocar nada** si no es administrador (`--uac-admin` lo pide solo), no pide nada
   por teclado y no muestra IPs. El informe va al Escritorio (`otter_ssh_laptop.txt`).
 - **El CI de Windows lo corre de verdad** (job `exe-ssh-laptop`, en cada push): instala OpenSSH en
