@@ -107,7 +107,8 @@ Si sigue igual, es el firewall de la laptop:
 PASO 6. Que probar
 -----------------------------------------------------------
 El microfono es el boton grande de abajo. La primera vez el
-celular pide permiso para usarlo.
+celular pide permiso para usarlo. Subi el volumen de la musica:
+por ahi sale la voz.
 
   Deci                                Tiene que
   ----------------------------------  -------------------------
