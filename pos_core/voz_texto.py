@@ -35,11 +35,28 @@ def sin_tildes(texto: str) -> str:
 _RE_CEROS_CON_O = re.compile(r"(?<![a-zñ0-9])(\d[\do]*|o{2,})(?=(?:gr?s?|kgs?|ml|cc|lts?|l|u|p|mts?|cm|m)?\b)")
 
 
-def _arreglar_ceros(texto: str) -> str:
-    """"3ooml" -> "300ml" y "5og" -> "50g": en la lista vieja hay medidas
-    escritas con la letra O. Solo donde ya hay un dígito al lado."""
-    return _RE_CEROS_CON_O.sub(lambda m: m.group(1).replace("o", "0") if any(c.isdigit() for c in m.group(1))
-                               else m.group(1), texto)
+# "N°40" y "Nº 40": número 40. ("N 40" a secas es la letra.)
+_RE_NUMERO = re.compile(r"\bn\s*[°º]\s*(?=\d)", re.IGNORECASE)
+_RE_PEGADO = re.compile(r"(?<=[a-zñ])\.(?=\d)|(?<=[a-zñ]{2})(?=\d)")
+_RE_H2O = re.compile(r"\b(?:h2[o0]|(?:h|hache) 2 o)(?: ?(h))?\b")          # "hache dos o" y "H20"
+_RE_SIN = re.compile(r"\bs/([ap])\b(?!/)")            # "MERMELADA S/A", "PROTECTORES S/P"
+# Las siglas: "C.M.T", o "k b" y "o b" si el celular escribió las letras
+# separadas. Las que tienen una vocal van nombradas, para no juntar "la coca o b".
+_SIGLAS = ("ob", "ocb", "usb")
+_CONSONANTE = r"(?!x \d)[bcdfghjklmnpqrstvwxzñ]"          # la de "TALLE M X 8" es un "por"
+_RE_LETRAS = re.compile(r"(?<![\w.])(?:[a-zñ]\.)+[a-zñ]\b\.?|(?<![\w/'.])(?:" + "|".join(" ".join(s) for s in _SIGLAS)
+                        + f"|{_CONSONANTE}(?: {_CONSONANTE})+)" + r"(?![\w/'.])")
+
+
+def _arreglar(texto: str) -> str:
+    """Lo que está mal escrito: "3ooml" es "300ml" (en la lista hay medidas con
+    la letra O; solo donde ya hay un dígito al lado), "h20" es el agua, en
+    "desinf.24u" y "pickles150g" el tamaño quedó pegado, y "k b" es "kb"."""
+    texto = _RE_CEROS_CON_O.sub(lambda m: m.group(1).replace("o", "0") if any(c.isdigit() for c in m.group(1))
+                                else m.group(1), texto)
+    texto = _RE_H2O.sub(lambda m: "h2o" + (m.group(1) or ""), texto)
+    texto = _RE_SIN.sub(lambda m: "s/" + {"a": "azucar", "p": "perfume"}[m.group(1)], texto)
+    return _RE_PEGADO.sub(" ", _RE_LETRAS.sub(lambda m: re.sub("[. ]", "", m.group(0)), texto))
 
 
 # --------------------------------------------------------------------- #
@@ -60,6 +77,8 @@ UNIDADES = {
     "cm": ("cm", 1), "cms": ("cm", 1), "centimetro": ("cm", 1), "centimetros": ("cm", 1),
     "mm": ("mm", 1), "milimetros": ("mm", 1), "milimetro": ("mm", 1),
     "w": ("w", 1), "watts": ("w", 1), "watt": ("w", 1), "vatios": ("w", 1), "vatio": ("w", 1),
+    "v": ("v", 1), "volts": ("v", 1), "volt": ("v", 1), "voltios": ("v", 1), "voltio": ("v", 1),
+    "p": ("p", 1), "paños": ("p", 1), "fps": ("fps", 1),
     "%": ("%", 1), "por ciento": ("%", 1),
 }
 # Una medida sin unidad ("la de 475", "MAYO NATURA 500"): vale contra
@@ -69,12 +88,14 @@ SUELTA = ""
 _NUMERO = r"\d+(?:[.,]\d+)?"
 # "un" es unidad solo pegado al número ("8un"): suelto es el artículo ("de 8 un poco").
 _PALABRAS_UNIDAD = sorted((u for u in UNIDADES if u != "un"), key=len, reverse=True)
-_RE_MEDIDA = re.compile(r"(?<![\w.,])(" + _NUMERO + r")\s*(" + "|".join(re.escape(u) for u in _PALABRAS_UNIDAD)
+# La equis de "NATURA X 5LTS." es un "por": va con el tamaño, no con el nombre.
+_RE_MEDIDA = re.compile(r"(?<![\w.,])(?:(?:x|por)\s*)?(" + _NUMERO + r")\s*(" + "|".join(re.escape(u) for u in _PALABRAS_UNIDAD)
                         + r")(?![a-zñ0-9])")
 _RE_MEDIDA_UN = re.compile(r"(?<![\w.,])(" + _NUMERO + r")(un)(?![a-zñ0-9])")
 _RE_LADOS = re.compile(r"(?<![\w.,])(" + _NUMERO + r")\s*(?:x|por)\s*(" + _NUMERO + r")\s*(cm|cms|centimetros|mts?|metros)?(?![a-zñ0-9])")
 _RE_POR_CANTIDAD = re.compile(r"(?<![\w.,])(?:x|por)\s*(\d+)(?:\s*(?:u|uni|unid|unidad|unidades))?(?![\w.,]\d|[a-zñ0-9%])")
-_RE_SUELTO = re.compile(r"(?<![\w.,])(" + _NUMERO + r")(?![\w%])")
+_RE_PIEZAS = re.compile(r"(?<![\w.,])t(\d{1,2})(?!\w)")          # "FERRERO ROCHER T12": de doce
+_RE_SUELTO = re.compile(r"(?<![\w.,])(" + _NUMERO + r")(?!\w|\s*%)")
 
 
 def _a_numero(texto: str) -> float:
@@ -85,12 +106,22 @@ def _redondo(valor: float) -> float:
     return round(valor + 0.0, 3)
 
 
-def separar_medidas(texto: str) -> tuple:
+def _suelta(numero: str) -> tuple:
+    """La medida de un número sin unidad. La harina "000" y la "0000" no son
+    las dos el número cero: se guardan como están escritas. Y un "0" solo no es
+    ninguna medida: "COCA COLA 0" es la cero."""
+    if numero == "0":
+        return None
+    return SUELTA, numero if re.fullmatch("0{2,}", numero) else _redondo(_a_numero(numero))
+
+
+def separar_medidas(texto: str, dejar=()) -> tuple:
     """(medidas, resto) de un NOMBRE o de una frase ya pasada por
     `frase_a_cifras`. `medidas` son pares (unidad base, valor) en el orden en
     que aparecen: ("g", 475.0), ("ml", 1500.0), ("u", 8.0), ("cm", "45x60"),
-    y (SUELTA, 500.0) para un número sin unidad. `resto`, el texto sin ellas."""
-    texto = _arreglar_ceros(sin_tildes(texto))
+    y (SUELTA, 500.0) para un número sin unidad. `resto`, el texto sin ellas
+    (las de `dejar` se quedan ahí, en su lugar)."""
+    texto = _arreglar(sin_tildes(texto))
     halladas = []
 
     def _sacar(patron, leer):
@@ -114,15 +145,25 @@ def separar_medidas(texto: str) -> tuple:
 
     def _con_unidad(m):
         base, factor = UNIDADES[m.group(2)]
-        return (base, _redondo(_a_numero(m.group(1)) * factor))
+        valor = _redondo(_a_numero(m.group(1)) * factor)
+        # "HEINEKEN 0% LATA" no es un tamaño de la Heineken: es la cero.
+        return None if (base == "%" and not valor) or (base, valor) in dejar else (base, valor)
 
     _sacar(_RE_LADOS, _lados)
     _sacar(_RE_MEDIDA, _con_unidad)
     _sacar(_RE_MEDIDA_UN, _con_unidad)
     _sacar(_RE_POR_CANTIDAD, lambda m: ("u", _redondo(float(m.group(1)))))
-    _sacar(_RE_SUELTO, lambda m: (SUELTA, _redondo(_a_numero(m.group(1)))))
+    _sacar(_RE_PIEZAS, lambda m: ("u", _redondo(float(m.group(1)))))
+    _sacar(_RE_SUELTO, lambda m: None if _suelta(m.group(1)) in dejar else _suelta(m.group(1)))
     halladas.sort(key=lambda h: h[0])
     return tuple(v for _, v in halladas), re.sub(r"\s+", " ", texto).strip()
+
+
+def nombre_a_cifras(nombre: str) -> str:
+    """El nombre para buscarlo: "DOS ANCLAS" es "2 ANCLAS", que es como queda
+    lo que dijo Leo, y en "N°40" lo que cuenta es el 40."""
+    return re.sub(r"\b(?:" + "|".join(p for p, v in _VALOR.items() if 2 <= v < 100) + r")\b(?=\s+\w)",
+                  lambda m: str(_VALOR[sin_tildes(m.group(0))]), _RE_NUMERO.sub("", nombre or ""), flags=re.IGNORECASE)
 
 
 def misma_medida(dicha: tuple, escrita: tuple) -> bool:
@@ -141,8 +182,9 @@ def misma_medida(dicha: tuple, escrita: tuple) -> bool:
     if sola == valor:
         return True
     # 1500 ml también se lee "1,5" (litros) y 1000 g, "1" (kilo). Y "la de dos
-    # veinticinco" (2,25 L) llega como 225.
-    return unidad in ("g", "ml") and valor >= 1000 and sola in (_redondo(valor / 1000), _redondo(valor / 10))
+    # veinticinco" (2,25 L) llega como 225; pero "la de 500" no es la de 5 L.
+    return unidad in ("g", "ml") and valor >= 1000 and (
+        sola == _redondo(valor / 1000) or (valor % 1000 != 0 and sola == _redondo(valor / 10)))
 
 
 # --------------------------------------------------------------------- #
@@ -215,6 +257,13 @@ _FRACCIONES = (
     (re.compile(r"\b(?:(?:1|una) )?docena\b"), lambda m: "12 unidades"),
     # "la yerba de kilo", "la coca litro": uno.
     (re.compile(r"(?<![\d.,])(?<!\d )\b(kilo|litro)\b"), lambda m: f"1 {m.group(1)}"),
+    (re.compile(r"(?<![\d.,])\b(\d) en un[oa]\b"), lambda m: f"{m.group(1)} en 1"),       # el shampoo "dos en uno"
+    (re.compile(r"\bfactor (\d+)\b"), lambda m: f"{m.group(1)} fps"),                      # el protector solar
+    # "Ochenta por ciento diez": una bolsa de 80 por 110. ("Setenta por ciento setenta gramos", no.)
+    (re.compile(r"\b(\d{2,3}) ?% ?(\d{1,2})(?= ?(?:cms?|centimetros)\b|$)"), lambda m: f"{m.group(1)} x {100 + int(m.group(2))}"),
+    (re.compile(r"\bnumero (?=\d)"), lambda m: ""),                                        # el secador "N°40"
+    # La harina "cuatro ceros" (o "cuatro cero") es la 0000.
+    (re.compile(r"(?<![\d.,])\b(?:([2-5]) ceros|([34]) cero)\b"), lambda m: "0" * int(m.group(1) or m.group(2))),
     # "la de cuatro setenta y cinco": 475.
     (re.compile(r"(?<![\d.,])(?<!\d )([1-9]) ([1-9]\d)(?![\d.,])(?! \d)"), lambda m: m.group(1) + m.group(2)),
 )
@@ -250,6 +299,10 @@ def frase_a_cifras(frase: str) -> str:
     while i < len(palabras):
         valor, usadas = _cifras_en_palabras(palabras, i)
         siguiente = palabras[i + usadas] if usadas and i + usadas < len(palabras) else ""
+        if palabras[i] in ("cero", "0") and not (palabras[i + 1:i + 2] and palabras[i + 1] in (*UNIDADES, "coma", "punto")):
+            salida.append("cero")          # "la coca cola CERO" no es un número: es cuál
+            i += 1
+            continue
         if usadas == 1 and palabras[i] in ("un", "una", "uno") and not _es_un_numero(palabras, i):
             salida.append(palabras[i])
             i += 1
@@ -259,7 +312,7 @@ def frase_a_cifras(frase: str) -> str:
             i += 1
             continue
         # "uno coma cinco", "dos con veinticinco" (litros).
-        if siguiente in ("coma", "punto", "con") and valor < 100:
+        if siguiente in ("coma", "punto") or (siguiente == "con" and valor < 100):
             decimal, mas = _cifras_en_palabras(palabras, i + usadas + 1)
             if mas and decimal < 100:
                 salida.append(f"{int(valor)}.{int(decimal)}")
@@ -430,6 +483,7 @@ ABREVIATURAS = {
     "pque": "paquete", "paq": "paquete", "cja": "caja", "bot": "botella", "fco": "frasco", "bco": "blanco",
     "tto": "tinto", "s/tacc": "sin TACC", "tacc": "sin TACC", "p/": "para", "c/": "con", "s/": "sin",
     "lc": "La Campagnola", "lm": "La Morenita", "dp": "doypack", "liv": "liviana", "dgc": "Dolce Gusto", "mr": "míster",
+    "dr": "doctor",
     "cyv": "carne y verdura", "jyq": "jamón y queso",
 }
 # Palabras de la lista que sin la tilde se dirían mal ("jabon" suena "jábon").
@@ -442,18 +496,23 @@ _CON_TILDE = {sin_tildes(p): p for p in (
     "colágeno ácido ácida básico íntimo íntima óptimo único única energía Serenísima yogurísimo exótico tropical "
     "ébano ámbar maquinita débil fácil móvil útil frágil fútbol lápiz lápices ajíes champiñón jengibre "
     "plátano maracuyá fragancia pájaro tónica tónico cosmético mágico mágica gástrico aloé eucalipto orgánico "
-    "orgánica pastelón cañón rincón sartén imán almacén desinfección solución expresión ración edición").split()}
+    "orgánica pastelón cañón rincón sartén imán almacén desinfección solución expresión ración edición número").split()}
 
 _RE_SIGLA = re.compile(r"^[bcdfghjklmnpqrstvwxyzñ]{1,4}$")
 _UNIDAD_HABLADA = {"g": ("gramo", "gramos"), "ml": ("mililitro", "mililitros"), "u": ("unidad", "unidades"),
                    "m": ("metro", "metros"), "cm": ("centímetro", "centímetros"), "mm": ("milímetro", "milímetros"),
-                   "w": ("vatio", "vatios"), "%": ("por ciento", "por ciento")}
+                   "w": ("vatio", "vatios"), "%": ("por ciento", "por ciento"), "v": ("voltio", "voltios"),
+                   "p": ("paño", "paños")}
+_ANTES = {"fps": "factor"}                 # la que se dice antes del número
+_UNIDAD_ESCRITA = {"w": "W", "v": "V", "p": "paños"}
 
 
 def medida_hablada(medida: tuple, con_unidad: bool = True) -> str:
     """("g", 475) -> "cuatrocientos setenta y cinco gramos"; ("ml", 1500) ->
     "un litro y medio"; ("g", 500) -> "quinientos gramos"."""
     unidad, valor = medida
+    if unidad == SUELTA and isinstance(valor, str):
+        return f"{_HASTA_29[len(valor)]} ceros"          # la harina 0000
     if isinstance(valor, str):
         return " por ".join(numero_en_palabras(float(x)) for x in valor.split("x")) + (
             " centímetros" if con_unidad else "")
@@ -470,6 +529,8 @@ def medida_hablada(medida: tuple, con_unidad: bool = True) -> str:
         return f"{numero_en_palabras(valor / 1000, 3)} {grande}s"
     if unidad == SUELTA or not con_unidad:
         return numero_en_palabras(valor, 3)
+    if unidad in _ANTES:
+        return f"{_ANTES[unidad]} {numero_en_palabras(valor, 3)}"
     singular, plural = _UNIDAD_HABLADA[unidad]
     if valor == int(valor) and unidad != "%":
         return cantidad_en_palabras(int(valor), singular, plural, femenino=unidad == "u")
@@ -480,32 +541,49 @@ def medida_corta(medida: tuple) -> str:
     """Para el botón: ("g", 475) -> "475 g"; ("ml", 1500) -> "1,5 L"."""
     unidad, valor = medida
     if isinstance(valor, str):
-        return valor.replace("x", " x ") + " cm"
+        return valor if unidad == SUELTA else valor.replace("x", " x ") + " cm"
     if unidad in ("g", "ml") and valor >= 1000:
         return f"{valor / 1000:g} ".replace(".", ",") + ("kg" if unidad == "g" else "L")
     numero = f"{valor:g}".replace(".", ",")
-    return numero if unidad == SUELTA else f"{numero}{'' if unidad == '%' else ' '}{unidad}"
+    if unidad in _ANTES:
+        return f"{_ANTES[unidad]} {numero}"
+    return numero if unidad == SUELTA else f"{numero}{'' if unidad == '%' else ' '}{_UNIDAD_ESCRITA.get(unidad, unidad)}"
+
+
+def _piezas(resto: str) -> list:
+    texto = re.sub(r"\b([csp])\s*/\s*(?=[a-zñ])", r"\1/ ", sin_tildes(resto))
+    texto = re.sub(r"\b([cj]) y ([vq])\b", r"\1y\2", texto)       # los rellenos de las pastas: "J Y Q"
+    texto = re.sub(r"(?<![csp])/|(?<=[a-zñ]{2})/", " ", texto)
+    texto = re.sub(r"(?<=\d)\s+%", "%", texto)
+    texto = re.sub(r"((?<=\d)(?:[.,](?=\d)|%))|[^\wñ\s/+&]", lambda m: m.group(1) or ("" if m.group(0) == "'" else " "), texto)
+    return [p for p in texto.replace("&", " y ").replace("+", " ").split() if p != "/"]
 
 
 def palabras_del_nombre(resto: str) -> list:
     """Las palabras de un nombre sin sus medidas, separando lo que viene
     pegado con barras y puntos ("AJO/AHU/PIC." -> ajo, ahu, pic). La
-    abreviatura "C/" o "S/" queda como "c/" y "s/"."""
-    texto = re.sub(r"\b([csp])\s*/\s*(?=[a-zñ])", r"\1/ ", sin_tildes(resto))
-    texto = re.sub(r"\b([cj]) y ([vq])\b", r"\1y\2", texto)       # los rellenos de las pastas: "J Y Q"
-    texto = re.sub(r"(?<![csp])/|(?<=[a-zñ]{2})/", " ", texto)
-    texto = re.sub(r"[^\wñ\s/+&]", lambda m: "" if m.group(0) == "'" else " ", texto)
-    return [p for p in texto.replace("&", " y ").replace("+", " ").split() if p != "/"]
+    abreviatura "C/" o "S/" queda como "c/" y "s/". La cerveza "0%" es la
+    "cero"."""
+    return ["cero" if p in ("0", "0%") else p for p in _piezas(resto)]
 
 
 def _palabra_hablada(palabra: str, deletrear: bool = True) -> str:
+    if re.fullmatch(_NUMERO + "%?", palabra):
+        if not deletrear:
+            return palabra.replace(".", ",")
+        numero = palabra.rstrip("%")
+        dicho = medida_hablada(_suelta(numero)) if numero != "0" else "cero"
+        return dicho + (" por ciento" if palabra.endswith("%") else "")
+    if any(c.isdigit() for c in palabra):          # "H2O", "BX7": todo junto, una voz lo lee mal
+        return " ".join(entero_en_palabras(int(p)) if p.isdigit() else " ".join(p.upper())
+                        for p in re.findall(r"\d+|[^\d]+", palabra)) if deletrear else palabra.upper()
     if palabra in ABREVIATURAS:
         return ABREVIATURAS[palabra]
     if palabra in _CON_TILDE:
         return _CON_TILDE[palabra]
     if re.search(r"[a-z]{2}(c|s)ion$", palabra):
         return palabra[:-2] + "ón"
-    if _RE_SIGLA.match(palabra) and palabra not in ("y", "x"):
+    if palabra in _SIGLAS or (_RE_SIGLA.match(palabra) and palabra not in ("y", "x")):
         return (" " if deletrear else "").join(palabra.upper())
     return palabra
 
@@ -513,18 +591,27 @@ def _palabra_hablada(palabra: str, deletrear: bool = True) -> str:
 def palabras_habladas(texto: str, deletrear: bool = True) -> str:
     """Un texto de la lista (un rubro, el nombre sin medidas) como se dice:
     "ALMACEN" -> "almacén". Una sigla se deletrea ("K B") solo para la voz."""
-    dicho = " ".join(_palabra_hablada(p, deletrear) for p in palabras_del_nombre(texto))
+    dicho = " ".join(_palabra_hablada(p, deletrear) for p in _piezas(texto))
     return re.sub(r"\bsin sin TACC\b", "sin TACC", dicho)
+
+
+def es_del_nombre(medida: tuple) -> bool:
+    """¿Es un número del nombre y no un tamaño? El de "9 DE ORO" o "MACH 3
+    REP." (sin unidad), y el del alcohol "70%"."""
+    return medida[0] in (SUELTA, "%")
+
+
+def _partes_del_nombre(nombre: str) -> tuple:
+    """(medidas, resto) para decirlo: el tamaño va al final, pero un número
+    que es del nombre se queda donde está."""
+    nombre = _RE_NUMERO.sub("NUMERO ", nombre or "")
+    return separar_medidas(nombre, [x for x in separar_medidas(nombre)[0] if es_del_nombre(x)])
 
 
 def nombre_hablado(nombre: str) -> str:
     """"NATURA MAYO 475G." -> "Natura mayonesa, cuatrocientos setenta y cinco
     gramos". Nunca devuelve vacío: ante un nombre raro, dice lo que hay."""
-    # Un porcentaje es parte del nombre ("Heineken cero por ciento lata") y no
-    # un tamaño: se dice en su lugar.
-    nombre_corto = re.sub(r"(\d+(?:[.,]\d+)?)\s*%", lambda m: " " + porcentaje_en_palabras(_a_numero(m.group(1))) + " ",
-                          nombre or "")
-    medidas, resto = separar_medidas(nombre_corto)
+    medidas, resto = _partes_del_nombre(nombre)
     texto = palabras_habladas(resto)
     dichas = [medida_hablada(m) for m in medidas]
     completo = ", ".join(p for p in (texto, *dichas) if p) or (nombre or "").strip().lower()
@@ -587,7 +674,7 @@ def nombre_en_cifras(nombre: str) -> str:
     escribió una persona: ya se lee bien como está."""
     if any(c.islower() for c in nombre or ""):
         return nombre.strip()
-    medidas, resto = separar_medidas(nombre)
+    medidas, resto = _partes_del_nombre(nombre)
     partes = [palabras_habladas(resto, deletrear=False), *map(medida_corta, medidas)]
     return _con_mayuscula(", ".join(p for p in partes if p) or (nombre or "").strip())
 
@@ -626,9 +713,10 @@ def palabras_en_frase(texto: str) -> str:
     return _las_dos(palabras_habladas(texto, deletrear=False), palabras_habladas(texto))
 
 
-def familia_en_frase(nombre: str) -> str:
-    """El nombre sin sus medidas: "NATURA MAYO 475G." -> "Natura mayonesa"."""
-    resto = separar_medidas(nombre)[1]
+def familia_en_frase(nombre: str, dejar=()) -> str:
+    """El nombre sin sus medidas: "NATURA MAYO 475G." -> "Natura mayonesa".
+    `dejar`: los números que son del nombre (el 3 de "MACH 3 REP. 2U.")."""
+    resto = separar_medidas(_RE_NUMERO.sub("NUMERO ", nombre or ""), dejar)[1]
     return _las_dos(_con_mayuscula(palabras_habladas(resto, deletrear=False)), _con_mayuscula(palabras_habladas(resto)))
 
 

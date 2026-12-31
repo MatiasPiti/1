@@ -22,6 +22,7 @@ siguiente. Se revisa como cualquier dato que llega de afuera.
 """
 
 import re
+from datetime import date, timedelta
 
 from pos_core import voz_apodos as ap
 from pos_core import voz_buscador as vb
@@ -37,6 +38,7 @@ MAX_OPCIONES = 12             # botones en pantalla
 MAX_RECORDADAS = 40           # entre cuántas puede seguir eligiendo hablando
 MAX_OPCIONES_DICHAS = 6       # las que se dicen de corrido: más no se retienen de oído
 MAX_NOMBRES_DICHOS = 4        # y de cuántos productos distintos (el resto son tamaños del mismo)
+MAX_PARECIDAS = 120           # entre cuántas busca las que se parecen a lo que dijo
 MAX_SEGUNDA_LISTA = 60        # cuando la IA pide buscar por las marcas que conoce
 
 
@@ -44,12 +46,14 @@ MAX_SEGUNDA_LISTA = 60        # cuando la IA pide buscar por las marcas que cono
 # Lo que entiende la PC sola
 # --------------------------------------------------------------------- #
 
-_ARTICULOS = frozenset("el la los las lo un una uno unos unas de del al a en con para por y".split())
+_ARTICULOS = frozenset("el la los las lo un una uno unos unas de del al a en con para por y and".split())
 _CORTESIA = frozenset("hola che ver decime deci decis dame pasame mostrame quiero saber necesito favor porfa me podes "
                       "podrias decir eh bueno sabes contame fijate averiguame gracias ok dale otter querria quisiera "
                       "digame decirme averigua buscame".split())
 
 _LO = r"(?:(?:la|lo|las|los) )?"
+_COMO_ESTA = r"como (?:esta|estan|anda|andan|viene|vienen)"             # la coca, el filtro limpieza
+_COMO_ANDAMOS = r"como (?:andamos|ando|estamos|estoy|venimos|vengo) (?:de|con) ?"     # de coca, de stock
 # (dato, cómo se pide). El orden importa: "precio de costo" es el costo y no el
 # precio, y "cuánto ME sale" es el costo aunque "cuánto sale" sea el precio.
 _DATOS_DICHOS = tuple((dato, re.compile(r"\b(?:" + patron + r")\b")) for dato, patron in (
@@ -63,47 +67,73 @@ _DATOS_DICHOS = tuple((dato, re.compile(r"\b(?:" + patron + r")\b")) for dato, p
                r"cobramos)|a (?:cuanto|que precio|como) " + _LO + r"(?:esta|estan|tengo|tenemos|vendo|vendemos|anda|andan|"
                r"queda|quedan|quedo|quedaron)|que (?:sale|salen|vale|valen)|"
                r"(?:cual es |que )?(?:el )?precio(?: (?:final|de venta|al publico))?(?: (?:tiene|tienen|es))?"),
-    ("ganancia", r"(?:cual es |cuanto es |cuanta |que )?(?:el |la )?(?:margen|ganancia)(?: (?:tiene|tienen|hay))?|"
+    ("ganancia", r"(?:cual es |cuanto es |cuanta |que )?(?:el |la )?(?:margen|ganancia)(?: (?:tiene|tienen|hay|(?:le|les) (?:saco|sacamos|hago|hacemos)|"
+                 r"(?:me|nos) (?:deja|dejan)))?|"
                  r"cuanto (?:(?:le|les) )?(?:gano|ganamos|saco|sacamos)(?: (?:con|por))?|cuanto (?:me|nos) (?:deja|dejan)"),
-    ("stock", r"(?:cuanto |que |hay )?(?:el )?stock(?: (?:tiene|tienen|hay|tengo|tenemos|queda|quedan))?|"
-              r"cuant[oa]s?(?: unidades)? (?:(?:me|nos) )?(?:hay|queda|quedan|tengo|tenemos)|(?:(?:me|nos) )?(?:queda|quedan)|"
-              r"hay|tengo|tenemos"),
+    ("stock", r"(?:" + _COMO_ANDAMOS + r")?(?:cuanto |que |hay )?(?:el )?stock(?: (?:tiene|tienen|hay|tengo|tenemos|queda|quedan))?|"
+              + _COMO_ANDAMOS + "|"
+              r"(?:cuant[oa]s?(?: unidades)?|(?:que |cuanta )?cantidad) (?:(?:me|nos) )?(?:hay|queda|quedan|tengo|tenemos)"
+              r"(?: en stock)?|(?:(?:me|nos) )?(?:queda|quedan|hay|tengo|tenemos)(?: en stock)?"),
     ("vencimiento", r"(?:cuando )?(?:se )?(?:vence|vencen)|(?:cual es |que )?(?:el |la )?(?:fecha de )?vencimiento(?: tiene)?"),
     ("oferta", r"(?:que |hay |tiene |tienen |esta en |estan en )?(?:alguna )?oferta(?: (?:tiene|tienen|hay))?"),
     ("movimientos", r"(?:los |que )?(?:ultimos? )?movimientos?(?: (?:tiene|tuvo|hubo))?"),
     ("codigo", r"(?:cual es |que )?(?:el )?codigo(?: de barras)?(?: tiene)?"),
     ("rubro", r"(?:en )?(?:que |cual es )?(?:el )?rubro(?: (?:tiene|esta|es))?"),
+    ("resumen", _COMO_ESTA),
 ))
 
 _PERIODOS_DICHOS = (
     (r"(?:(?:en|de) )?(?:(?:los|estos) )?(?:ultimos )?(?:7|siete) dias|(?:(?:en|de) )?(?:la|esta) (?:ultima )?semana", "7dias"),
     (r"(?:(?:en|de) )?(?:(?:los|estos) )?(?:ultimos )?(?:30|treinta) dias", "30dias"),
-    (r"(?:(?:en|de) )?(?:el |este )?(?:mes|ano)", "otro"),
+    (r"(?:(?:en|del?) )?(?:el |este )?(?:mes|ano)", "otro"),
     (r"(?:de |desde )siempre", "historico"),
-    (r"(?:en |de )?(?:el dia de )?hoy", "hoy"), (r"(?:de )?ayer", "ayer"),
+    (r"(?:en |de )?(?:el dia de )?hoy", "hoy"),
+    (r"(?:de )?(?:anteayer|antier|antes de ayer)", "anteayer"), (r"(?:de )?ayer", "ayer"),
 ) + tuple((rf"(?:del? )?(?:el )?(?:dia )?{d}(?: pasado)?", d) for d in vr.PERIODOS[3:10])
 
-_VENDI = r"(?:vendi|vendimos|se vendio|vendio|hice|hicimos|facture|facturamos|llevo|llevamos|va|vamos|entro|hay)(?: vendido)?"
+# "¿Cuánto hay?" a secas no está: hablando de un producto, es el stock.
+_VENDI = (r"(?:(?:vendi|vendimos|se vendio|vendio|hice|hicimos|facture|facturamos|llevo|llevamos|entro)(?: vendido)?|"
+          r"(?:hay|va|vamos) vendido)")
 _NEGOCIO_DICHO = tuple((dato, re.compile(patron)) for dato, patron in (
     ("ventas", rf"(?:en )?cuanto {_VENDI}(?: en total)?|(?:cuanto es |cual es )?(?:las |el |que )?(?:total de )?ventas?(?: total)?|"
+               r"cuantas ventas(?: (?:hice|hicimos|hubo|hay|van|llevo|llevamos|tuve|tuvimos))?|"
                r"como (?:vienen|van|estan|estuvieron|fueron) las ventas|como (?:vengo|venimos|viene|estuvo) (?:la venta|el dia)?"),
     ("mas_vendidos", r"(?:cual(?:es)? (?:es|son|fue|fueron) |que (?:es|fue) )?(?:los productos |los |lo |el producto )?"
                      r"(?:que )?mas (?:se )?(?:vendidos?|vendio|vende|venden|vendieron|sale|salen|salio)|"
-                     r"que (?:es lo que )?(?:se vendio|se vende|sale|salio) mas"),
+                     r"que (?:es lo que )?(?:se vendio|se vende|sale|salio) mas|que (?:se vendio|vendi|vendimos)"),
     ("metodos_de_pago", r"(?:los )?(?:metodos|medios) de pago|cuanto (?:entro|hay|vendi|vendimos|se cobro|cobre|cobramos) (?:en|con|por) "
                         r"(?:efectivo|debito|tarjeta|transferencia|credito|mercado pago)"),
-    ("alertas", r"(?:que |hay |las |cuales son las )?(?:alguna )?alertas(?: de stock)?(?: (?:hay|tengo|tenemos))?"),
-    ("vencimientos", r"(?:hay |tengo )?(?:algo |que |lo )?(?:que )?(?:se |este |esta |hay )?(?:vence|por vencer|vencido|vencidos)|"
-                     r"(?:que |los |hay )?vencimientos(?: (?:hay|tengo|tenemos))?"),
-    ("ofertas", r"(?:que |hay |las |cuales son las )?ofertas(?: (?:hay|tengo|tenemos|activas|andando))?"),
-    ("quitados", r"(?:que )?(?:lo que )?(?:se )?(?:quitaron|quito|sacaron|saco|borraron|borro)(?: (?:del|en el) (?:carrito|ticket))|"
+    ("alertas", r"(?:que |hay |tengo |las |cuales son las |" + _COMO_ESTA + r" las |" + _COMO_ANDAMOS + r")?"
+                r"(?:alguna )?alertas?(?: de stock)?(?: (?:hay|tengo|tenemos))?|"
+                r"que (?:productos |cosas )?(?:(?:me|nos) )?(?:(?:esta|estan) )?(?:falta|faltan|faltando)"),
+    ("vencimientos", r"(?:hay |tengo )?(?:algo |que |lo )?(?:(?:productos|cosas) )?(?:que )?(?:se )?(?:(?:me|nos) )?"
+                     r"(?:este |esta |estan |hay |tengo )?(?:vence|vencen|por vencer|vencido|vencidos)|"
+                     r"(?:que |los |hay |" + _COMO_ESTA + r" los |" + _COMO_ANDAMOS + r"(?:los )?)?"
+                     r"vencimientos(?: (?:hay|tengo|tenemos))?"),
+    ("ofertas", r"(?:que |hay |tengo |tenemos |las |cuales son las |" + _COMO_ESTA + r" las |" + _COMO_ANDAMOS + r")?"
+                r"(?:alguna )?ofertas?"
+                r"(?: (?:hay|tengo|tenemos|activas?|andando|cargadas?|puestas?))?|"
+                r"que (?:cosas |productos )?(?:hay|tengo|tenemos|esta|estan) en oferta"),
+    ("quitados", r"(?:que )?(?:lo que )?(?:se )?(?:quitaron|quito|sacaron|saco|borraron|borro)(?: algo)?"
+                 r"(?: (?:del|en el) (?:carrito|ticket))|"
                  r"(?:las )?lineas (?:eliminadas|quitadas|borradas)"),
     ("depositos", r"(?:que |cuanto )?(?:hay )?(?:en )?(?:los |mis )?depositos|que hay en los depositos|cuales son los depositos"),
 ))
 
+# "¿Cómo estuvo ayer?", "¿cómo viene la semana?": solo diciendo cuándo.
+_COMO_ESTUVO = re.compile(r"como (?:(?:me|nos) )?(?:viene|vengo|venimos|estuvo|estuvimos|anduvo|anduvimos|fue|va|vamos)")
+
+# Lo que todavía no sabe y se parece a algo que sí. Es para cuando no está la IA:
+# buscando un producto, "¿cuánto gané hoy?" terminaba en "¿Decís Milka Ganze?".
+_NO_LO_SABE = re.compile(r"cuanto (?:gane|se gano|llevo ganado|llevamos ganado)(?: .+)?|"
+                         r"cuant[oa]s? (?:.+ )?(?:vendi|vendimos|se vendio|se vendieron)(?: .+)?|"
+                         r"cuant[oa] (?:plata |guita |efectivo )?(?:hay|tengo|queda)(?: (?:de )?(?:plata|guita|efectivo))? en (?:la )?caja")
+_NO_SABE_DE_UN_DIA = re.compile(r"(?:(?:cual|cuanto) (?:es|fue) )?(?:la |las |mi )?ganancias?(?: total| neta| limpia)?|"
+                                r"cuanto (?:gano|ganamos|saque|saco|sacamos)")
+
 _OTRA_VEZ = re.compile(r"(?:(?:me )?(?:repeti|repetis|repetime|repetilo|repetimelo)(?: (?:por favor|eso))?|(?:decilo |decimelo )?"
                        r"(?:otra vez|de nuevo)|como(?: dijiste)?|que dijiste|no te (?:escuche|entendi))")
-_HOLA = re.compile(r"(?:hola |buenas )?(?:hola|buen dia|buenos dias|buenas(?: tardes| noches)?|otter)(?: otter| como estas| como andas)?")
+_HOLA = re.compile(r"(?:hola |buenas )?(?:hola|buen dia|buenos dias|buenas(?: tardes| noches)?|otter)(?: otter| como estas| como andas)?|como (?:estas|andas)")
 _AYUDA = re.compile(r"ayuda(?:me)?|(?:en )?que (?:cosas )?(?:me )?(?:podes|puedes|sabes) (?:hacer|decir(?:me)?|contestar|ayudar)|"
                     r"que (?:cosas )?(?:te )?puedo (?:preguntar(?:te)?|pedir(?:te)?|decir(?:te)?)|como funciona(?:s)?")
 _CANCELAR = ("nada cancelar cancela cancelalo dejalo dejala deja olvidate olvidalo olvidala salir chau basta").split()
@@ -130,7 +160,8 @@ _MULETILLA = re.compile(r"^(?:ponele que|digamos(?: que)?|a ver|escuchame|decime
 # "El filtro de limpieza", "¿qué productos hay en el grupo Saphirus?": lo que va
 # después es el nombre del filtro, y lo de antes, si es esto, pide verlo.
 _UN_FILTRO = re.compile(r"\b(?:filtro|grupo) (?:(?:de|del|que se llama|llamado) )?(?:(?:la|las|los|el) )?(.+)")
-_VER_UN_FILTRO = re.compile(r"(?:(?:abri(?:me)?|ver|mostrar(?:me)?|entra(?:me)?|anda) )?(?:(?:que|cuantos|cuales) )?(?:son )?"
+_VER_UN_FILTRO = re.compile(r"(?:(?:abri(?:me)?|ver|mostrar(?:me)?|entra(?:me)?|anda) )?"
+                            r"(?:(?:que|cuantos|cuales) )?(?:son )?"
                             r"(?:(?:los )?(?:productos|articulos|cosas|precios) )?(?:(?:hay|tiene|tengo|trae|estan|entran) )?"
                             r"(?:adentro |dentro )?(?:en|del?|al?)? ?(?:el|ese|un)? ?")
 _CUALES_FILTROS = re.compile(r"(?:(?:que|cuales|cuantos) (?:son )?)?(?:(?:los|mis) )?(?:filtros|grupos)(?: (?:hay|tengo|tenemos|guardados?))*")
@@ -144,8 +175,9 @@ def _sin_muletilla(texto: str) -> str:
 
 
 def _plano(texto: str) -> str:
-    """Minúsculas, sin tildes ni signos: "¿Y el costo?" -> "y el costo"."""
-    return " ".join(re.sub(r"[^a-z0-9ñ/%.,' ]", " ", vt.sin_tildes(texto)).replace(" .", " ").rstrip(".,").split())
+    """Minúsculas, sin tildes ni signos: "Che, ¿y el costo?" -> "che y el
+    costo". El punto y la coma quedan solo adentro de un número (1,5)."""
+    return " ".join(re.sub(r"[^a-z0-9ñ/%.,' ]|(?<!\d)[.,]|[.,](?!\d)", " ", vt.sin_tildes(texto)).split())
 
 
 def datos_dichos(texto: str) -> tuple:
@@ -156,6 +188,10 @@ def datos_dichos(texto: str) -> tuple:
         if m:
             hallados.append((m.start(), dato))
             resto = resto[:m.start()] + " " * (m.end() - m.start()) + resto[m.end():]
+    # "¿Cómo está el stock de la coca?" es el stock y nada más.
+    hallados = [h for h in hallados if h[1] != "resumen"] or hallados
+    if any(d == "stock" for _, d in hallados):
+        resto = re.sub(r"\bcuant[oa]s?\b", " ", resto, count=1)       # "¿CUÁNTAS cocas me quedan?"
     return [d for _, d in sorted(hallados)], " ".join(resto.split())
 
 
@@ -181,18 +217,26 @@ def _sin_cortesia(texto: str) -> str:
     return " ".join(palabras)
 
 
-def _del_negocio(texto: str, venian_hablando: str = None):
-    """La ficha de una pregunta del negocio dicha derecho, o None. Con el hilo:
-    "¿cuánto vendí hoy?" y después "¿y ayer?"."""
-    frase, periodo = _sin_cortesia(_plano(texto)), "ninguno"
+def _sin_periodo(texto: str) -> tuple:
+    """"¿Cuánto vendí ayer?" -> ("cuanto vendi", "ayer")."""
+    frase = _sin_cortesia(_plano(texto))
     for patron, nombre in _PERIODOS_DICHOS:
         m = re.search(rf"\b(?:{patron})\b", frase)
         if m:
-            periodo = nombre
-            frase = _sin_cortesia(" ".join((frase[:m.start()] + frase[m.end():]).split()))
-            break
+            if nombre == "anteayer":
+                nombre = vr.PERIODOS[3 + (date.today() - timedelta(days=2)).weekday()]      # el día que haya sido
+            return _sin_cortesia(" ".join((frase[:m.start()] + frase[m.end():]).split())), nombre
+    return frase, "ninguno"
+
+
+def _del_negocio(texto: str, venian_hablando: str = None):
+    """La ficha de una pregunta del negocio dicha derecho, o None. Con el hilo:
+    "¿cuánto vendí hoy?" y después "¿y ayer?"."""
+    frase, periodo = _sin_periodo(texto)
     if frase in ("", "y", "en", "que") and periodo != "ninguno" and venian_hablando:
         return Ficha("negocio", [venian_hablando], periodo=periodo)
+    if periodo != "ninguno" and _COMO_ESTUVO.fullmatch(frase):
+        return Ficha("negocio", ["ventas"], periodo=periodo)
     for dato, patron in _NEGOCIO_DICHO:
         if patron.fullmatch(frase):
             return Ficha("negocio", [dato], periodo=periodo)
@@ -267,10 +311,10 @@ def _clave_de(nombre) -> str:
 
 class _Charla:
     def __init__(self, texto, alternativas, contexto, usuario, interprete):
-        self.texto = " ".join(str(texto or "").split())[:MAX_TEXTO]
-        self.alternativas = [t for t in (" ".join(str(a).split())[:MAX_TEXTO] for a in (alternativas or ())[:4])
-                             if t and t != self.texto]
         self.productos, self.filtros = vb.indice_productos(), vb.indice_filtros()
+        self.texto, *otras = (self.productos.como_en_la_lista(" ".join(str(t or "").split())[:MAX_TEXTO])
+                              for t in (texto, *(alternativas or ())[:4]))
+        self.alternativas = [t for t in otras if t and t != self.texto]
         self.antes = _Contexto(contexto, self.productos, self.filtros)
         self.usuario = usuario
         self.interprete = interprete or voz_ia.interpretar
@@ -379,24 +423,30 @@ class _Charla:
         if ficha is not None:
             return ficha
         datos, resto = datos_dichos(texto)
-        de_filtro = re.search(r"\b(?:filtro|grupo)\b", resto)
-        resto = re.sub(r"\b(?:filtro|grupo)\b", " ", resto)
-        sueltas = [p for p in re.findall(r"[a-zñ]+", resto) if p not in _CORTESIA and p not in _ARTICULOS]
+        sin_filtro = re.sub(r"\b(?:filtro|grupo)\b", " ", resto)
+        sin_tamanos = vt.separar_medidas(vt.frase_a_cifras(sin_filtro))[1]    # "de dos UNIDADES" ya se entendió
+        sueltas = [p for p in re.findall(r"[a-zñ]+", sin_tamanos) if p not in _CORTESIA and p not in _ARTICULOS]
         # Sin tildes ya no se sabe si "te" es la infusión: eso se mira en lo que dijo.
         m = vb.mencion(re.sub(r"\bte\b", "té", resto) if "te" in vb.mencion(texto).palabras else resto)
-        if any(p in vb.VACIAS for p in sueltas if p not in m.palabras and not (p == "mas" and m.superlativa)):
-            return None                 # "no", "todas", "ayer"...: cambia lo que pide
+        # "No", "todas", "ayer"... cambian lo que pide, salvo que sean del nombre
+        # ("SAPO DE OTRO POZO", "DEA ESPONJA NO RAYA").
+        dudosas = {p for p in sueltas if p in vb.VACIAS and p not in m.palabras and not (p == "mas" and m.superlativa)}
+        if dudosas:
+            e = self._la_que_dice_todo(self.productos, m, dudosas)
+            return Ficha("producto", datos, dicho=m.texto, productos=[e]) if e else None
+        if sin_filtro != resto:
+            f = self._la_que_dice_todo(self.filtros, vb.mencion(sin_filtro))
+            if f is not None:
+                return Ficha("filtro", datos, dicho=sin_filtro.strip(), filtros=[f])
+            if "filtro" not in m.palabras:
+                return None             # "el filtro OCB slim" sí puede ser un producto; "el grupo OCB", no
         if m.vacia:
             if datos and (self.antes.entrada or self.antes.filtro):
                 return self._lo_mismo(datos)
             return Ficha("producto", datos) if datos else None
-        if not de_filtro:
-            _, conocida = ap.buscar(self.productos, [m])
-            if conocida is not None:
-                return Ficha("producto", datos, dicho=m.texto, productos=[conocida])
-        if de_filtro:
-            f = self._la_que_dice_todo(self.filtros, m)
-            return Ficha("filtro", datos, dicho=m.texto, filtros=[f]) if f else None
+        _, conocida = ap.buscar(self.productos, [m])
+        if conocida is not None:
+            return Ficha("producto", datos, dicho=m.texto, productos=[conocida])
         if not set(m.palabras) - set(vb.RELATIVAS):
             # "¿y la de 950?", "¿y la más chica?": de lo que venían hablando.
             if self.antes.entrada is None:
@@ -425,13 +475,15 @@ class _Charla:
         return Ficha("filtro", datos, filtros=[self.antes.filtro])
 
     @staticmethod
-    def _la_que_dice_todo(indice: vb.Indice, m: vb.Mencion):
-        """La más parecida que tiene TODAS las palabras y la medida que dijo.
-        Con una sola que no esté, None."""
+    def _la_que_dice_todo(indice: vb.Indice, m: vb.Mencion, tambien=frozenset()):
+        """La más parecida que tiene TODAS las palabras y la medida que dijo
+        (y `tambien` estas, tal cual). Con una sola que no esté, None."""
         nombres = [p for p in m.palabras if p not in vb.RELATIVAS]
         for _, e in indice.puntuar(m)[:80]:
             cubre = indice.cubre(m, e)
-            if all(cubre.get(p, 0) >= 0.86 for p in nombres) and vb.medida_de(m, e) in (vb.IGUAL, vb.NO_DICHA):
+            # "La de 90 metros por cuatro" puede no ser la de 90 metros: tiene que tener todo.
+            if all(cubre.get(p, 0) >= 0.86 for p in nombres) and tambien <= set(e.todas) and vb.medida_de(m, e) in (vb.IGUAL, vb.NO_DICHA) \
+                    and vb.tiene_las_medidas(m, e):
                 # "La yerba de medio kilo" no dice cuál, aunque una sola lo tenga en el nombre.
                 return e if not vb.solo_la_clase(m) or indice.dice_todo(m, e) else None
         return None
@@ -469,18 +521,29 @@ class _Charla:
     def _a_tientas(self) -> dict:
         """Sin la IA: si algo de la lista se parece bastante, se ofrece. Nunca
         se contesta directo, porque quedó algo sin entender."""
+        frase, periodo = _sin_periodo(self.texto)
+        if _NO_LO_SABE.fullmatch(frase) or (periodo != "ninguno" and _NO_SABE_DE_UN_DIA.fullmatch(frase)):
+            return self._no_se()
         nombrado = _UN_FILTRO.search(_sin_cortesia(_plano(self.texto)))
         if nombrado is not None:
             m = vb.mencion(nombrado.group(1))
             entradas = [e for _, e in self.filtros.puntuar(m)[:20]
                         if 2 * sum(v >= 0.8 for v in self.filtros.cubre(m, e).values()) >= len(m.palabras) > 0]
-            return self._preguntar(entradas[:5], ["resumen"], m.texto) if entradas else self._de_filtro(Ficha("filtro"))
+            if entradas:
+                return self._preguntar(entradas[:5], ["resumen"], m.texto)
         datos, resto = datos_dichos(_sin_muletilla(self.texto))
         m = vb.mencion(_como_lo_nombro(_sin_cortesia(resto)))
-        parecidas = self._parecidas([m])
+        if nombrado is not None and not any(len(self.productos.cubre(m, e)) > 1 for e in self.productos.con_palabra("filtro")):
+            return self._de_filtro(Ficha("filtro"))         # y no es uno de cigarrillos
+        # "La mayonesa": van todas, así dice cuántas hay y pide la marca. Con
+        # las primeras cinco parecía que había de una sola.
+        una_clase = vb.solo_la_clase(m)
+        parecidas = self._parecidas([m], cuantas=MAX_PARECIDAS if una_clase else 5)
         if parecidas:
-            return self._preguntar(parecidas, datos, m.texto,
-                                   antes="" if vb.solo_la_clase(m) else "No te entendí del todo.")
+            antes = self._lo_que_no_tiene(Ficha("producto"), m, parecidas) or ("" if una_clase else "No te entendí del todo.")
+            return self._preguntar(parecidas, datos, m.texto, antes=antes)
+        if una_clase:       # "la yerba", y en la lista están por la marca: repetirlo no sirve
+            return self._de_cual("¿De qué marca?", datos)
         return self._no_entendi()
 
     def _parecidas(self, menciones: list, menos=(), cuantas: int = 5) -> list:
@@ -492,7 +555,7 @@ class _Charla:
         salida, tiene = {}, {}
         for m in menciones:
             nombres = vb.lo_que_nombra(m)
-            for _, e in self.productos.puntuar(m)[:120]:
+            for _, e in self.productos.puntuar(m)[:MAX_PARECIDAS]:
                 cubre = {p: v for p, v in self.productos.cubre(m, e).items() if p in nombres and v >= 0.8}
                 marca = any(v >= 0.93 and self.productos.cuantas_tienen(p) <= 12 for p, v in cubre.items())
                 if nombres and (len(cubre) * 2 >= len(nombres) or marca) and e.clave not in menos:
@@ -526,6 +589,9 @@ class _Charla:
         if dato is None:
             return self._no_se()
         decir, tarjeta = vr.negocio([dato], f.periodo)
+        if dato == "ventas" and self.antes.entrada and (f.periodo == "ninguno" or _plano(self.texto).startswith("y ")):
+            # Venían hablando de la coca: "¿y cuánto vendí?" puede ser de esa.
+            decir = f"De un producto solo todavía no lo sé. En total: {decir[0].lower()}{decir[1:]}"
         return self._respuesta(RESPONDIDA, decir, mostrar=tarjeta, abrir={"pantalla": dato},
                                contexto=_contexto(negocio=dato, periodo=f.periodo))
 
@@ -570,8 +636,9 @@ class _Charla:
 
     def _lo_que_no_tiene(self, f: Ficha, m: vb.Mencion, entradas: list) -> str:
         """Pidió algo que ninguna de esas es: "No encontré una que diga zero"."""
-        if all(vb.medida_de(m, e) == vb.DISTINTA for e in entradas):
-            return f"No encontré una de {vt.medida_en_frase(m.medidas[0])}."
+        no_hay = vb.le_falta(m, entradas)
+        if no_hay and any(e.medidas for e in entradas):
+            return f"No encontré una de {vt.medida_en_frase(no_hay[0])}."
         falta = [p for p in vb.mencion(f.no_tiene).palabras
                  if p in m.palabras and not any(p in self.productos.cubre(m, e) for e in entradas)]
         return f"No encontré una que diga {vt.lista_en_palabras(falta)}." if falta else ""
@@ -633,7 +700,9 @@ class _Charla:
         g = vr.grupo_de(e.nombre, e.codigos)
         if not g.productos:
             return self._respuesta(NO_ENTENDI, "Ese producto ya no está en la lista.")
-        decir, tarjeta = vr.producto(g, datos or ["resumen"])
+        # "¿Cuánto salen dos cocas?": se contesta lo que vale una, y se dice.
+        de_a_una = any(vb.dijo_cuantas(x, e) for x in (self.texto, dicho))
+        decir, tarjeta = vr.producto(g, datos or ["resumen"], de_a_una=de_a_una)
         return self._respuesta(RESPONDIDA, decir, mostrar=tarjeta, apodo=apodo,
                                contexto=_contexto(codigo=e.codigos[0], datos=datos, dicho=dicho),
                                abrir={"pantalla": "producto", "codigo": e.codigos[0]})
@@ -648,12 +717,14 @@ class _Charla:
     def _preguntar(self, entradas: list, datos: list, dicho: str, *, antes: str = "") -> dict:
         """"¿Cuál?", con las opciones dichas y en botones, cada una con su
         dato al lado: muchas veces con mirar ya alcanza."""
+        if len({e.base for e in entradas}) == 1:
+            entradas = sorted(entradas, key=vb.orden_de_medida)     # de menor a mayor, como se dicen
         mostradas = entradas[:MAX_OPCIONES]
         de_filtros = mostradas[0].es_filtro
         dato = next((d for d in datos if d not in ("resumen",)), "precio")
-        misma = len({e.base for e in entradas}) == 1 and all(e.medidas for e in entradas)
-        etiquetas = [" ".join(vt.medida_corta(x) for x in e.medidas) for e in mostradas] if misma else []
-        if len(set(etiquetas)) != len(mostradas) or len(mostradas) == 1:
+        misma = len({e.base for e in entradas}) == 1
+        etiquetas = [" ".join(map(vt.medida_corta, t)) for t in _para_elegir(entradas)[:MAX_OPCIONES]] if misma else []
+        if not all(etiquetas) or len(set(etiquetas)) != len(mostradas) or len(mostradas) == 1:
             etiquetas = [e.nombre for e in mostradas]
         opciones = [{"texto": etiqueta, "detalle": e.nombre if etiqueta != e.nombre else None,
                      "valor": None if de_filtros else vr.valor_corto(vr.grupo_de(e.nombre, e.codigos), dato),
@@ -691,30 +762,40 @@ def _como_preguntar(entradas: list, m: vb.Mencion) -> str:
             return f"{cuantas} Te los dejo en pantalla: ¿cuál?"
         falta = "la marca o el tamaño" if vb.solo_la_clase(m) else "qué es, o el tamaño"
         return f"{cuantas} Decime un poco más: {falta}."
-    if len(familias) == 1:
-        con_medida = [e for e in entradas if e.medidas]
-        if len(con_medida) == len(entradas):
-            return f"{_familia_dicha(entradas[0])} hay de {_medidas_dichas(entradas)}. ¿Cuál?"
-        return f"¿{_familia_dicha(entradas[0])} solo, o de {_medidas_dichas(con_medida, 'o')}?"
-    # El tamaño que tienen todas no ayuda a elegir: no se dice.
-    comunes = set.intersection(*(set(e.medidas) for e in entradas))
-    partes = []
+    partes, comunes = [], vb.en_comun(entradas)
     for grupo in familias.values():
-        con_medida, nombre = [e for e in grupo if set(e.medidas) - comunes], _familia_dicha(grupo[0])
-        solo = " solo, o" if con_medida and len(con_medida) < len(grupo) else ""
-        partes.append(f"{nombre}{solo} de {_medidas_dichas(con_medida, 'o')}" if con_medida else nombre)
+        tamanos = _para_elegir(grupo, comunes)
+        distintos, nombre = [t for t in tamanos if t], _familia_dicha(grupo)
+        if len(tamanos) - len(distintos) > 1 or not grupo[0].palabras:
+            # "KB PERFUME ROPA" y "KB PERFUME PARA ROPA": los nombres, tal cual.
+            partes += [vt.nombre_en_frase(e.nombre) for e in grupo]
+        elif len(familias) > 1 or not distintos:
+            solo = " solo, o" if len(distintos) < len(grupo) else ""
+            partes.append(f"{nombre}{solo} de {_medidas_dichas(distintos, 'o')}" if distintos else nombre)
+        elif len(distintos) == len(grupo):
+            return f"{nombre} hay de {_medidas_dichas(distintos)}. ¿Cuál?"
+        else:
+            return f"¿{nombre} solo, o de {_medidas_dichas(distintos, 'o')}?"
     # Con comas adentro, las opciones se separan con una pausa más larga.
-    pausa = "; " if any("," in vt.para_la_voz(p) or " o " in p for p in partes) else ", "
+    pausa = "; " if any(re.search(r",| [ou] ", vt.para_la_voz(p)) for p in partes) else ", "
     return f"¿Cuál? {pausa.join(partes[:-1])}{';' if pausa == '; ' else ''} o {partes[-1]}."
 
 
-def _familia_dicha(e: vb.Entrada) -> str:
-    return vt.familia_en_frase(e.nombre) if e.palabras else vt.nombre_en_frase(e.nombre)
+def _para_elegir(grupo: list, comunes=frozenset()) -> list:
+    """De cada una de las que se llaman igual, los tamaños que sirven para
+    elegirla: el que tienen todas no ayuda, y no se dice."""
+    menos = comunes | (vb.en_comun(grupo) if len(grupo) > 1 else set(filter(vt.es_del_nombre, grupo[0].medidas)))
+    return [tuple(x for x in e.medidas if x not in menos) for e in grupo]
 
 
-def _medidas_dichas(entradas: list, conector: str = "y") -> str:
+def _familia_dicha(grupo: list) -> str:
+    """Cómo se llaman todas esas. El 3 de "MACH 3 REP." y "MACH 3 REP. 2U." es
+    del nombre."""
+    return vt.familia_en_frase(grupo[0].nombre, set(filter(vt.es_del_nombre, vb.en_comun(grupo))))
+
+
+def _medidas_dichas(medidas: list, conector: str = "y") -> str:
     """"118, 237, 475 y 950 gramos": la unidad se dice una sola vez."""
-    medidas = [e.medidas for e in entradas]
     if all(len(m) == 1 and not isinstance(m[0][1], str) for m in medidas) and len({m[0][0] for m in medidas}) == 1:
         unidad = medidas[0][0][0]
         if unidad not in (vt.SUELTA, "%") and all(m[0][1] < 1000 or unidad not in ("g", "ml") for m in medidas):

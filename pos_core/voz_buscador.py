@@ -21,10 +21,11 @@ solo cuando cambia algún nombre (alta, baja o cambio de nombre).
 """
 
 import difflib
+import itertools
 import math
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from pos_core import voz_texto as vt
 from pos_core.db import get_connection
@@ -36,7 +37,7 @@ MAX_FILTROS = 8
 # las que se pregunta. (Un producto que se llama SOLO con palabras de estas las
 # conserva: "LA PROVIDENCIA" no pierde nada, "LOS DOS" no queda vacío.)
 VACIAS = frozenset(vt.sin_tildes(
-    "el la los las lo un una unos unas de del al a en con para por y o u e que cual cuales como cuanto cuanta cuantos "
+    "el la los las lo un una unos unas de del al a en con para por y o u e and que cual cuales como cuanto cuanta cuantos "
     "cuantas cuando donde quien es son esta estan este esta estos estas ese esa esos esas eso esto aquel aquella me te "
     "se le les nos mi mis tu tus su sus si no ya muy mas menos sale salen salia vale valen valia cuesta cuestan costaba "
     "sabes saber quiero queria querria quisiera necesito decime decir decirme decis dame deci dice digame digas diria "
@@ -46,7 +47,7 @@ VACIAS = frozenset(vt.sin_tildes(
     "producto productos articulo articulos cosa cosas marca codigo favor porfa hola che bueno dale eh ah mmm ahora hoy "
     "ayer final plata pesos peso otter aca ahi alla tambien ademas entonces porque pero tipo tamaño tamano tamaños "
     "medida gano gana ganamos dejo deja deje oferta ofertas alerta vence vencen vencimiento vencimientos rubro "
-    "proveedor subrubro movimientos movimiento informacion info dato datos todo toda todos todas filtro filtros grupo "
+    "proveedor subrubro movimientos movimiento informacion info dato datos todo toda todos todas grupo "
     "grupos otro otra otros otras mismo misma vez comun normalito gustaria podes podrias puedo puede local deposito "
     "depositos salir cuestame estaria estarian seria serian anda andan va van fue estar hace").split())
 # Dos que además son parte de un nombre: "GREEN HILLS TE", "KINDER BUENO". En la
@@ -84,7 +85,7 @@ _CLASES = (
     "aromatizante balde bolsa bolsita broches cepillo cera desengrasante desinfectante desodorante detergente enjuague "
     "escoba escobillon esponja espirales guantes higienico insecticida jabon lavandina limpiador limpiavidrios papel "
     "perfumina quitamanchas rejilla repasador repelente rollo sahumerio secador servilletas suavizante toalla toallitas "
-    "trapo vela "
+    "trapo vela filtro "
     "acondicionador afeitadora champu shampoo colonia cotonetes hisopos curitas maquinita pañales pañuelos pañuelitos "
     "perfume preservativos protectores talco tampones tintura "
     "cigarrillo pucho encendedor carga pila foco foquito lampara lamparita figuritas "
@@ -99,6 +100,9 @@ _ENVASES = frozenset("lata latita botella frasco paquete sachet pote sobre barra
 _RE_SUPERLATIVO = re.compile(r"\b(?:mas|la mas|el mas) (chic\w+|pequeñ\w+|grand\w+)\b")
 
 PARECIDO_MINIMO = 0.7
+# "¿QUÉ sabores hay?" no es la marca QUESABORES, ni "casi NO queda", CASINO, ni
+# "¿a cuánto la COMPRO?", COM PRO.
+_NO_SE_PEGAN = frozenset(("que", "mas", "no", "si", "compro"))
 
 
 # --------------------------------------------------------------------- #
@@ -111,7 +115,7 @@ _SONIDOS = tuple((re.compile(p), r) for p, r in (
     (r"ph", "f"), (r"ght", "t"), (r"th", "t"), (r"ck", "k"),
     (r"oo|ou", "u"), (r"oa|ow", "o"), (r"ee|ea(?=[^aeiou]*$)", "i"),
     (r"a[iy](?=[^aeiou]|$)|ey(?=[^aeiou]|$)", "ei"),     # "lays" -> "leis"
-    (r"ll(?![bcdfghjkmnñpqrstvwxz])|y(?=[aeiou])", "Y"), (r"y", "i"),    # en "hellmanns" no es una elle
+    (r"(?:ll|y)(?=[aeiou])", "Y"), (r"y", "i"),          # en "hellmanns" y "bull" no es una elle
     (r"qu(?=[ei])", "k"), (r"gu(?=[ei])", "G"), (r"g(?=[ei])", "j"), (r"c(?=[ei])", "s"),
     (r"[cq]", "k"), (r"z", "s"), (r"v", "b"), (r"w", "u"), (r"x", "ks"), (r"G", "g"), (r"h", ""),
     (r"(.)\1+", r"\1"), (r"n(?=[bp])", "m"),
@@ -189,6 +193,7 @@ class Entrada:
     palabras: tuple
     cortadas: frozenset              # las que están abreviadas
     medidas: tuple
+    todas: tuple                     # con las que se saltean: el "o" de "BON O BON", el "no" de "NO RAYA"
     base: tuple = field(default=())  # las palabras ordenadas: la "familia"
 
     @property
@@ -196,15 +201,31 @@ class Entrada:
         return not self.codigos
 
 
+def _las_que_dicen(todas: tuple) -> tuple:
+    return tuple(p for p in todas if (p not in VACIAS or p in _TAMBIEN_NOMBRE) and p.strip("/")) or todas
+
+
 def _entrada(nombre: str, codigos: tuple = (), rubro: str = "") -> Entrada:
-    medidas, resto = vt.separar_medidas(nombre)
-    todas = vt.palabras_del_nombre(resto)
-    palabras = tuple(p for p in todas if (p not in VACIAS or p in _TAMBIEN_NOMBRE) and p.strip("/")) or tuple(todas)
-    cortadas = {p for p in re.findall(r"([a-zñ]{2,})\.", vt.sin_tildes(nombre))}
+    medidas, resto = vt.separar_medidas(vt.nombre_a_cifras(nombre))
+    todas = tuple(vt.palabras_del_nombre(resto))
+    palabras = _las_que_dicen(todas)
+    cortadas = {p for p in re.findall(r"([a-zñ]{2,})\.", vt.sin_tildes(nombre)) if p != "gas"}      # "H2O SIN GAS."
     cortadas |= {p for p in palabras if p in vt.ABREVIATURAS}
     return Entrada(nombre=nombre, clave=" ".join(vt.sin_tildes(nombre).split()), codigos=tuple(codigos), rubro=rubro or "",
-                   palabras=palabras, cortadas=frozenset(cortadas & set(palabras)), medidas=medidas,
+                   palabras=palabras, cortadas=frozenset(cortadas & set(palabras)), medidas=medidas, todas=todas,
                    base=tuple(sorted(palabras)))
+
+
+def _con_la_marca_junta(e: Entrada, enteras: dict) -> Entrada:
+    """"PACHA MAMA TABACO" y "PACHAMAMA TABACO" se escuchan igual: si la marca
+    está entera en otro nombre, acá también. (Dos productos así se preguntan.)"""
+    for i, (una, otra) in enumerate(zip(e.todas, e.todas[1:])):
+        entera = enteras.get(sonido(_raiz(una + otra)))
+        if entera and not e.cortadas & {una, otra}:
+            todas = (*e.todas[:i], entera, *e.todas[i + 2:])
+            palabras = _las_que_dicen(todas)
+            return _con_la_marca_junta(replace(e, todas=todas, palabras=palabras, base=tuple(sorted(palabras))), enteras)
+    return e
 
 
 @dataclass(frozen=True)
@@ -215,6 +236,7 @@ class Mencion:
     medidas: tuple
     relativa: int = None             # -1 chica, 0 mediana, 1 grande
     superlativa: bool = False        # "la MÁS grande"
+    cuantas: tuple = ()              # "DOS cocas": un número que no es del nombre ni un tamaño
 
     @property
     def vacia(self) -> bool:
@@ -239,8 +261,11 @@ def mencion(texto: str) -> Mencion:
     palabras = [p for i, p in enumerate(todas) if p not in VACIAS or (p == "te" and del_te)
                 or (p == "bueno" and i and todas[i - 1] not in VACIAS)]
     relativas = [RELATIVAS[p] for p in palabras if p in RELATIVAS]
+    # "9 de oro" no son nueve: una cantidad va pegada al nombre ("2 cocas", "2 de las cocas").
+    cuantas = re.search(rf"(?<![\d.,/])\b(\d{{1,2}}) (?:de (?:la|las|el|los) )?{re.escape(palabras[0])}\b", cifras) if palabras else None
     return Mencion(texto=texto, palabras=tuple(dict.fromkeys(palabras)), medidas=medidas,
-                   relativa=relativas[-1] if relativas else None, superlativa=bool(superlativo))
+                   relativa=relativas[-1] if relativas else None, superlativa=bool(superlativo),
+                   cuantas=((vt.SUELTA, float(cuantas.group(1))),) if cuantas else ())
 
 
 def es_clase(palabra: str) -> bool:
@@ -272,6 +297,41 @@ def medida_de(m: Mencion, e: Entrada) -> str:
     return DISTINTA if e.medidas else SIN_DATO
 
 
+def en_comun(entradas: list) -> set:
+    """Los tamaños que tienen todas: no sirven para elegir entre ellas."""
+    return set.intersection(*(set(e.medidas) for e in entradas))
+
+
+def _cuantas_tiene(m: Mencion, e: Entrada) -> int:
+    """De los tamaños que dijo, cuántos tiene. "El repuesto mach TRES de DOS"
+    es el que tiene los dos, y no cualquiera con un tres."""
+    dichas = [d for d in m.medidas if d not in m.cuantas] or m.medidas
+    return sum(any(vt.misma_medida(d, x) for x in e.medidas) for d in dichas)
+
+
+def le_falta(m: Mencion, entradas: list) -> list:
+    """Los tamaños que dijo y no tiene ninguna: "el de 90 metros POR CUATRO",
+    "el nivea SIETE en uno" (y está el cinco en uno)."""
+    tienen = {x for e in entradas for x in e.medidas}
+    return [d for d in m.medidas if d not in m.cuantas and not any(vt.misma_medida(d, x) for x in tienen)]
+
+
+def tiene_las_medidas(m: Mencion, e: Entrada) -> bool:
+    """¿Tiene TODAS las que dijo?"""
+    return not le_falta(m, [e])
+
+
+def dijo_cuantas(texto: str, e: Entrada) -> bool:
+    """"Dos cocas de litro y medio", "tres natura de 475". Un número que es del
+    nombre ("9 DE ORO") o del tamaño no cuenta."""
+    for m in re.finditer(r"(?<!\bx )(?<!\bpor )(?<![\d.,/])\b(\d{1,2}) (?=([a-zñ]{2,}))", vt.frase_a_cifras(texto or "")):
+        numero, sigue = int(m.group(1)), m.group(2)
+        if numero > 1 and sigue not in vt.UNIDADES and not re.search(rf"(?<![\d.,]){numero}(?![.,]?\d)", e.nombre) \
+                and not any(vt.misma_medida((vt.SUELTA, float(numero)), x) for x in e.medidas):
+            return True
+    return False
+
+
 def casi_mide(m: Mencion, e: Entrada) -> bool:
     """"Medio kilo" y viene de 475 gramos, "de litro" y viene de 900: se le
     dice así, pero hay que preguntar."""
@@ -293,7 +353,8 @@ class Indice:
     armado: con un nombre nuevo se arma otro."""
 
     def __init__(self, entradas: list):
-        self.entradas = list(entradas)
+        self._enteras = {sonido(_raiz(p)): p for e in entradas for p in e.palabras if len(p) >= 6 and p.isalpha()}
+        self.entradas = [_con_la_marca_junta(e, self._enteras) for e in entradas]
         self.por_clave = {e.clave: e for e in self.entradas}
         self.por_codigo = {c: e for e in self.entradas for c in e.codigos}
         self._familias, self._con_palabra, self._cortadas = {}, {}, set()
@@ -303,14 +364,39 @@ class Indice:
                 self._con_palabra.setdefault(p, []).append(e)
             self._cortadas |= e.cortadas
         # Lo que quiere decir cada abreviatura: "ddl" se encuentra con "dulce"
-        # y con "leche".
-        self._vocabulario = [(_oida(p), p in self._cortadas,
+        # y con "leche". La que no se sabe se encuentra por cómo empieza.
+        self._vocabulario = [(_oida(p), p in self._cortadas and p not in vt.ABREVIATURAS,
                               [_oida(x) for x in vt.sin_tildes(vt.ABREVIATURAS.get(p, "")).split() if x not in VACIAS])
                              for p in self._con_palabra]
+        # Cómo suenan pegadas las marcas de más de una palabra: "bonobon", "redbull".
+        self._pegadas = {}
+        for e in self.entradas:
+            marca = tuple(itertools.dropwhile(lambda p: p in VACIAS, e.todas))       # el nombre empieza con la marca
+            for tramo in {marca[:2], marca[:3]}:
+                junta = "".join(tramo)
+                if len(tramo) > 1 and len(junta) >= 6 and junta.isalpha() and min(len(tramo[0]), len(tramo[-1])) > 1 \
+                        and not e.cortadas & set(tramo) and sonido(_raiz(junta)) not in self._enteras:
+                    self._pegadas.setdefault(sonido(_raiz(junta)), " ".join(tramo))
         self._memoria = {}
         self._candado = threading.Lock()
 
     # -- palabras ------------------------------------------------------- #
+
+    def como_en_la_lista(self, texto: str) -> str:
+        """El celular pega o separa las marcas como le parece: "bonobon" es BON
+        O BON, y "rosa monte", ROSAMONTE. Solo si suena igual, entera."""
+        partes = re.split(r"([^\W\d_]+)", texto or "")         # en las impares, las palabras
+        planas = [vt.sin_tildes(p) for p in partes]
+        i = 1
+        while i < len(partes):
+            dos = planas[i:i + 3:2]
+            entera = self._enteras.get(sonido(_raiz("".join(dos)))) if len(dos) == 2 and partes[i + 1] == " " else None
+            if entera and not _NO_SE_PEGAN & set(dos):
+                partes[i:i + 3], planas[i:i + 3] = [entera], [entera]
+            elif len(planas[i]) >= 6 and planas[i] not in VACIAS | _NO_SE_PEGAN:
+                partes[i] = self._pegadas.get(sonido(_raiz(planas[i])), partes[i])
+            i += 2
+        return "".join(partes)
 
     def _parecidas(self, dicha: str) -> dict:
         """{palabra de la lista: parecido} para una palabra dicha."""
@@ -333,6 +419,10 @@ class Indice:
     def _peso(self, palabra: str) -> float:
         """Cuánto dice una palabra: "SAPHIRUS" mucho, "LATA" poco."""
         return math.log((len(self.entradas) + 1) / (len(self._con_palabra.get(palabra, ())) + 0.5))
+
+    def con_palabra(self, palabra: str) -> list:
+        """Los nombres que tienen esa palabra, escrita así."""
+        return self._con_palabra.get(palabra, [])
 
     def cuantas_tienen(self, dicha: str) -> int:
         """En cuántos nombres está esa palabra (con la que más se le parece)."""
@@ -469,8 +559,9 @@ class Indice:
                     grupo.setdefault(hermana.clave, hermana)
         entradas = list(grupo.values())
         # La medida que dijo manda sobre las que no la tienen.
-        if any(medida_de(m, e) == IGUAL for e in entradas):
-            entradas = [e for e in entradas if medida_de(m, e) == IGUAL or e.clave in propuestas]
+        tope = max((_cuantas_tiene(m, e) for e in entradas), default=0)
+        if tope:
+            entradas = [e for e in entradas if _cuantas_tiene(m, e) == tope or e.clave in propuestas]
         elif m.medidas:
             # "La de medio kilo", y viene de 475: esa, y no las cuatro que hay.
             entradas = [e for e in entradas if casi_mide(m, e)] or entradas
@@ -620,7 +711,11 @@ def _las_que_dice(indice: "Indice", m: Mencion, opciones: list) -> list:
         return []
     quedan = list(opciones)
     if m.medidas:
-        quedan = [e for e in quedan if medida_de(m, e) == IGUAL]
+        # "La de setenta", entre el chocolate 70% y el 80%, los dos de 70
+        # gramos: es por lo que se distinguen.
+        comunes = en_comun(opciones)
+        quedan = [e for e in quedan if any(vt.misma_medida(d, x) for d in m.medidas for x in e.medidas if x not in comunes)] \
+            or [e for e in quedan if medida_de(m, e) == IGUAL]
     for p in m.palabras:
         con_ella = [e for e in quedan if p in indice.cubre(m, e)]
         if not con_ella and p not in RELATIVAS:

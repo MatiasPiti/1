@@ -64,6 +64,9 @@ def _frase(*partes) -> str:
 # Un producto (o varios códigos con el mismo nombre)
 # --------------------------------------------------------------------- #
 
+_SEGUN_EL_CODIGO = ", según el código"
+
+
 class Grupo:
     """Los productos que se llaman igual. Casi siempre es uno solo; en
     "SAPHIRUS TEXTIL 250ML." son 53 códigos que valen lo mismo. Si no valen
@@ -82,11 +85,11 @@ class Grupo:
         valores = self.valores(campo)
         return valores[0] if len(valores) == 1 else None
 
-    def dicho(self, campo) -> str:
+    def dicho(self, campo, cada: str = "") -> str:
         valores = self.valores(campo)
         if len(valores) < 2:
-            return vt.pesos_en_frase(valores[0] if valores else 0)
-        return (f"entre {vt.pesos_en_frase(valores[0])} y {vt.pesos_en_frase(valores[-1])}, según el código")
+            return vt.pesos_en_frase(valores[0] if valores else 0) + cada
+        return f"entre {vt.pesos_en_frase(valores[0])} y {vt.pesos_en_frase(valores[-1])}{cada}{_SEGUN_EL_CODIGO}"
 
     def escrito(self, campo) -> str:
         valores = self.valores(campo)
@@ -134,7 +137,7 @@ def _iva(g: Grupo) -> tuple:
         return ("no puedo saber el IVA, porque no tiene cargados los dos costos",
                 [renglon("IVA", "No se puede saber", detalle="faltan los costos")])
     iva, monto = ivas.pop(), lambda p: p["precio_compra"] - p["costo_sin_iva"]
-    return (f"lleva {vt.porcentaje_en_frase(iva)} de IVA: {g.dicho(monto)} por unidad",
+    return (f"lleva {vt.porcentaje_en_frase(iva)} de IVA: {g.dicho(monto, ' por unidad')}",
             [renglon("IVA", porciento(iva), detalle=f"{g.escrito(monto)} por unidad")])
 
 
@@ -158,18 +161,17 @@ def _ganancia(g: Grupo) -> tuple:
     en_oferta = any(p["oferta"] for p in g.productos)
     montos, margenes = g.valores(por_unidad), g.valores(_margen_de)
     if montos[-1] < 0:
-        falta = Grupo(g.nombre, g.productos)
         perdida = lambda p: p["precio_compra"] - p["precio_efectivo"]       # noqa: E731
-        return (f"ojo, se vende por debajo del costo: perdés {falta.dicho(perdida)} por unidad",
+        return (f"ojo, se vende por debajo del costo: perdés {g.dicho(perdida, ' por unidad')}",
                 [renglon("Ganancia", f"-{g.escrito(perdida)}", detalle="por unidad: se vende bajo el costo", tono="alerta")])
     escrito = porciento(margenes[0]) if len(margenes) == 1 else f"{porciento(margenes[0])} a {porciento(margenes[-1])}"
     fila = renglon("Ganancia", escrito, detalle=f"{g.escrito(por_unidad)} por unidad" + (" con la oferta" if en_oferta else ""),
                    tono="alerta" if montos[0] < 0 else "normal")
     if en_oferta:
-        return f"con la oferta le ganás {g.dicho(por_unidad)} por unidad", [fila]
+        return f"con la oferta le ganás {g.dicho(por_unidad, ' por unidad')}", [fila]
     porcentaje = vt.porcentaje_en_frase(margenes[0]) if len(margenes) == 1 else (
         f"entre {vt.numero_en_frase(margenes[0], 1)} y {vt.porcentaje_en_frase(margenes[-1])}")
-    return f"le ganás {porcentaje}: {g.dicho(por_unidad)} por unidad", [fila]
+    return f"le ganás {porcentaje}: {g.dicho(por_unidad, ' por unidad')}", [fila]
 
 
 def _en_depositos(g: Grupo) -> list:
@@ -312,6 +314,7 @@ _LEER = {"precio": _precio, "costo": _costo, "costo_sin_iva": _costo_sin_iva, "i
          "stock": _stock, "oferta": _oferta, "alerta": _alerta, "vencimiento": _vencimiento, "movimientos": _movimientos,
          "rubro": _rubro, "codigo": _codigo}
 _RESUMEN = ("precio", "costo", "ganancia")                   # lo que se DICE si nombró el producto y nada más
+_DE_UNA = {"precio", "costo", "costo_sin_iva", "ganancia"}    # lo que cambia si lleva más de una
 _SIEMPRE = ("precio", "costo", "ganancia", "iva", "stock")   # lo que lleva toda tarjeta, abajo de lo que preguntó
 
 
@@ -321,8 +324,9 @@ def grupo_de(nombre: str, codigos) -> Grupo:
     return Grupo(nombre, [por_codigo[c] for c in codigos if c in por_codigo])
 
 
-def producto(g: Grupo, datos: list) -> tuple:
-    """(decir, tarjeta) de uno o más datos de un producto."""
+def producto(g: Grupo, datos: list, *, de_a_una: bool = False) -> tuple:
+    """(decir, tarjeta) de uno o más datos de un producto. `de_a_una`: preguntó
+    por varias ("¿cuánto salen dos cocas?") y lo que se dice es de una."""
     pedidos = [d for d in dict.fromkeys(datos) if d in _LEER]
     if "resumen" in datos or not pedidos:
         pedidos = list(dict.fromkeys([*pedidos, *_RESUMEN]))
@@ -331,8 +335,11 @@ def producto(g: Grupo, datos: list) -> tuple:
     frases = [leidos[d][0] for d in pedidos if not (d == "ganancia" and "costo" in pedidos and not _con_costo(g))]
     # "Natura mayonesa...: sale tanto; te cuesta tanto; y le ganás tanto."
     corridas = len(frases) < 3 and not any(c in vt.para_la_voz(f) for f in frases for c in ",:.")
-    decir = _frase(vt.nombre_en_frase(g.nombre) + ":", vt.lista_en_palabras(frases) if corridas or len(frases) < 2 else
+    nombre = vt.nombre_en_frase(g.nombre) + (", la unidad:" if de_a_una and set(pedidos) <= _DE_UNA else ":")
+    decir = _frase(nombre, vt.lista_en_palabras(frases) if corridas or len(frases) < 2 else
                    "; ".join(frases[:-1]) + "; y " + frases[-1])
+    antes, segun, sigue = decir.partition(_SEGUN_EL_CODIGO)
+    decir = antes + segun + sigue.replace(_SEGUN_EL_CODIGO, "")         # se dice una sola vez
     renglones = []
     for d in pedidos:
         renglones += [dict(f, tono="fuerte") if f["tono"] == "normal" else f for f in leidos[d][1]]

@@ -7,6 +7,8 @@
   puede salir "cuatro punto seiscientos", y ahí lo que se escucha es un precio
   equivocado.
 - Un nombre de góndola se dice como lo diría una persona, y nunca queda vacío.
+  Un número que es del nombre ("9 DE ORO", la harina "0000", "HEINEKEN 0%") se
+  dice en su lugar: es lo que le confirma a Leo de cuál se está hablando.
 """
 import os
 import sys
@@ -60,6 +62,15 @@ tabla("la frase con los numeros en cifras", vt.frase_a_cifras, [
     ("la de 2.25", "la de 2.25"),                     # y acá no
     ("medios de pago", "medios de pago"),
     ("media docena de huevos", "6 unidades de huevos"),
+    ("la harina cuatro ceros", "la harina 0000"), ("la harina tres cero", "la harina 000"),
+    ("el shampoo dos en uno", "el shampoo 2 en 1"),
+    ("la coca cola cero", "la coca cola cero"),       # no es un número: es cuál
+    ("la coca 0 de litro y medio", "la coca cero de 1.5 litro"),
+    ("la cerveza cero por ciento", "la cerveza 0 %"), ("cero coma cinco litros", "0.5 litros"),
+    ("la oreo de ciento ochenta y dos coma cinco", "la oreo de 182.5"),
+    ("la bolsa de ochenta por ciento diez", "la bolsa de 80 x 110"), ("la bolsa de 80% 10 cm", "la bolsa de 80 x 110 cm"),
+    ("el águila setenta por ciento setenta gramos", "el aguila 70 % 70 gramos"),          # y esta no es una bolsa
+    ("el secador número cuarenta", "el secador 40"),
     ("", ""),
 ])
 
@@ -80,6 +91,8 @@ tabla("medidas dichas", medidas, [
     ("el alcohol setenta por ciento", (("%", 70.0),)),
     ("la bolsa de 45 por 60", (("cm", "45x60"),)),
     ("la mayonesa natura", ()),
+    ("la harina tres ceros", ((SUELTA, "000"),)),
+    ("la coca cero", ()), ("la heineken cero por ciento", ()),
 ])
 tabla("medidas escritas en la lista", lambda n: vt.separar_medidas(n)[0], [
     ("NATURA MAYO 475G.", ((G, 475.0),)),
@@ -90,6 +103,32 @@ tabla("medidas escritas en la lista", lambda n: vt.separar_medidas(n)[0], [
     ("KNORR CALDO 12U.", ((U, 12.0),)),
     ("OREO", ()),
     ("7 UP", ((SUELTA, 7.0),)),
+    ("CEPILLO X 2U.", ((U, 2.0),)),
+    ("NATURA X 5LTS.", ((ML, 5000.0),)),
+    ("BLANCAFLOR 0000", ((SUELTA, "0000"),)),
+    ("AGUILA 70% 70G.", (("%", 70.0), (G, 70.0))),
+    ("HEINEKEN 0% LATA", ()),
+    ("TOALLITAS DESINF.24U", ((U, 24.0),)), ("PICKLES150G.", ((G, 150.0),)),      # quedó pegado
+    ("FERRERO ROCHER T12", ((U, 12.0),)), ("PILAS 9V 1U.", (("v", 9.0), (U, 1.0))),
+    ("NIVEA 50FPS. 200G.", (("fps", 50.0), (G, 200.0))), ("DURACELL D2 2U.", ((U, 2.0),)),
+    ("PAÑALES M X 8", ((U, 8.0),)),
+])
+tabla("un nombre de la lista, con los numeros en cifras como la frase", vt.nombre_a_cifras, [
+    ("DOS ANCLAS FINA", "2 ANCLAS FINA"), ("FANTOCHE TRES REGIONES", "FANTOCHE 3 REGIONES"), ("Dos Corazones", "2 Corazones"),
+    ("NAZAR SECADOR N°40", "NAZAR SECADOR 40"), ("SECADOR Nº 40", "SECADOR 40"), ("NATURA MAYO 475G.", "NATURA MAYO 475G."),
+    ("LOS DOS", "LOS DOS"), ("UN TOQUE", "UN TOQUE"),
+])
+tabla("las palabras de un nombre", lambda n: vt.palabras_del_nombre(vt.separar_medidas(n)[1]), [
+    ("NATURA MAYO 475G.", ["natura", "mayo"]), ("BOLSAS AJO/AHU/PIC.", ["bolsas", "ajo", "ahu", "pic"]),
+    ("GALLETITAS S/SAL", ["galletitas", "s/", "sal"]), ("RAVIOLES J Y Q", ["ravioles", "jyq"]),
+    ("HEINEKEN 0% LATA", ["heineken", "cero", "lata"]), ("COCA COLA 0 1,5L.", ["coca", "cola", "cero"]),
+    ("C.M.T SECADOR", ["cmt", "secador"]), ("O.B. 8U.", ["ob"]), ("PAÑALES M X 8", ["pañales", "m"]),
+    ("ELEGANTE DH 20M.", ["elegante", "dh"]), ("H20H! 500ML.", ["h2oh"]),
+])
+tabla("las siglas, como las escriba el celular", lambda f: vt.palabras_del_nombre(vt.separar_medidas(vt.frase_a_cifras(f))[1]), [
+    ("k b perfume", ["kb", "perfume"]), ("KB perfume", ["kb", "perfume"]), ("o b de ocho", ["ob", "de"]),
+    ("la hache dos o", ["la", "h2o"]), ("la h2o h de medio", ["la", "h2oh", "de"]), ("la coca o b", ["la", "coca", "ob"]),
+    ("elegante d h veinte metros", ["elegante", "dh"]), ("ravioles j y q", ["ravioles", "jyq"]),
 ])
 
 
@@ -107,6 +146,12 @@ tabla("la medida que dijo contra la que tiene el producto", es_la_misma, [
     (("la de 237", "NATURA MAYO 475G."), False),
     (("la de 500 gramos", "COCA COLA 500ML."), False),          # gramos no son mililitros
     (("la de cinco", "AZUCAR 5KG."), True),
+    (("la de 500", "NATURA X 5LTS."), False),                   # "dos veinticinco" son 2,25; 500 no son 5
+    (("la de cien", "PLAYADITO 1KG."), False),
+    (("la tres ceros", "BLANCAFLOR 000"), True),
+    (("la cuatro ceros", "BLANCAFLOR 000"), False),
+    (("el ferrero de doce", "FERRERO ROCHER T12"), True), (("el factor cincuenta", "NIVEA 50FPS. 200G."), True),
+    (("la pila de nueve voltios", "ENERGIZER 9V 1U."), True), (("la de factor treinta", "NIVEA 50FPS. 200G."), False),
 ])
 
 # --------------------------------------------------------------------- #
@@ -146,6 +191,7 @@ tabla("listas", vt.lista_en_palabras, [
 ])
 tabla("los nombres, dichos", vt.nombre_hablado, [
     ("NATURA MAYO 475G.", "Natura mayonesa, cuatrocientos setenta y cinco gramos"),
+    ("NATURA X 5LTS.", "Natura, cinco litros"),                 # la equis es "por": no es del nombre
     ("COCA COLA 1,5L.", "Coca cola, un litro y medio"),
     ("COCA COLA 2,25L.", "Coca cola, dos litros y cuarto"),
     ("AXE DEO. BLACK 150ML.", "Axe desodorante black, ciento cincuenta mililitros"),
@@ -156,6 +202,16 @@ tabla("los nombres, dichos", vt.nombre_hablado, [
     ("BIZCOCHOS S/TACC", "Bizcochos sin TACC"),
     ("PLAYADITO 1KG.", "Playadito, un kilo"),
     ("475", "Cuatrocientos setenta y cinco"),
+    ("9 DE ORO CLASICO", "Nueve de oro clásico"),
+    ("BLANCAFLOR 000", "Blancaflor tres ceros"), ("BLANCAFLOR 0000", "Blancaflor cuatro ceros"),
+    ("1882 FERNET 750ML.", "Mil ochocientos ochenta y dos fernet, setecientos cincuenta mililitros"),
+    ("GILLETTE MACH 3 REP. 2U.", "Gillette mach tres repuesto, dos unidades"),
+    ("AGUILA 70% 70G.", "Aguila setenta por ciento, setenta gramos"),
+    ("SECADOR N°40", "Secador número cuarenta"), ("DOS ANCLAS FINA", "Dos anclas fina"), ("DR LEMON 1L.", "Doctor lemon, un litro"),
+    ("MERMELADA S/A HIGO", "Mermelada sin azúcar higo"), ("PROTECTORES S/P 40U.", "Protectores sin perfume, cuarenta unidades"),
+    ("LEIVA S/SAL", "Leiva sin sal"), ("O.B. 8U.", "O B, ocho unidades"), ("KB PERFUME", "K B perfume"),
+    ("H20 1,5 SIN GAS", "H dos O uno coma cinco sin gas"), ("FERRERO ROCHER T12", "Ferrero rocher, doce unidades"),
+    ("NIVEA 50FPS. 200G.", "Nivea, factor cincuenta, doscientos gramos"), ("ENERGIZER 9V 1U.", "Energizer, nueve voltios, una unidad"),
 ])
 
 # --------------------------------------------------------------------- #
@@ -175,7 +231,10 @@ tabla("los nombres, escritos", vt.nombre_en_cifras, [
     ("NATURA MAYO 475G.", "Natura mayonesa, 475 g"),
     ("COCA COLA 1,5L.", "Coca cola, 1,5 L"),
     ("KB PERFUME ROPA", "KB perfume ropa"),                  # para la voz, "K B"
-    ("HEINEKEN 0% LATA", "Heineken lata, 0%"),
+    ("HEINEKEN 0% LATA", "Heineken 0% lata"), ("ALCOHOL 70 % 500ML.", "Alcohol 70%, 500 ml"),
+    ("9 DE ORO CLASICO", "9 de oro clásico"), ("BLANCAFLOR 0000", "Blancaflor 0000"),
+    ("GILLETTE MACH 3 REP. 2U.", "Gillette mach 3 repuesto, 2 u"), ("COCA COLA 0 1,5L.", "Coca cola 0, 1,5 L"),
+    ("O.B. 8U.", "OB, 8 u"), ("H20 1,5 SIN GAS", "H2O 1,5 sin gas"), ("NIVEA 50FPS. 200G.", "Nivea, factor 50, 200 g"),
     ("LV TE 25U.", "La Virginia té, 25 u"),
     ("Mate cocido y té", "Mate cocido y té"),                # lo escribió Leo: queda como lo puso
     ("Yerba Mate 1kg", "Yerba Mate 1kg"),

@@ -52,7 +52,7 @@ PRIMERO = [
     ("la jelmans de 475", "HELLMANN'S MAYO 475G."),           # como lo escribe el celular
     ("la elmans de 475", "HELLMANN'S MAYO 475G."),
     ("la coca de litro y medio", "COCA COLA 1,5L."),
-    ("la coca cola zero", "COCA COLA ZERO 1,5L."),
+    ("la coca cola zero", "COCA COLA ZERO 1,5L."), ("la coca cola cero", "COCA COLA ZERO 1,5L."),
     ("el desodorante axe", "AXE DEO. BLACK 150ML."),
     ("las papas leis", "LAYS CLASICAS 85G."),
     ("playadito de kilo", "PLAYADITO 1KG."),
@@ -87,6 +87,14 @@ verificar(vb.mencion("cuánto salen tres alfajores toddy").medidas == ()
 varias = indice.candidatas([vb.mencion("la spray de litro y medio"), vb.mencion("la sprite de litro y medio")])
 verificar(entrada("SPRITE 1,5L.") in varias[:2], "la segunda lectura del celular tambien cuenta",
           f"sprite no quedo entre las dos primeras: {[e.nombre for e in varias[:4]]}")
+
+# Las abreviaturas: la conocida ("REP.") es "repuesto" y nada más; la que no se
+# sabe qué es ("ALIM.") se encuentra por cómo empieza.
+otro = vb.Indice([vb._entrada(n) for n in ("GILLETTE REP. 2U.", "H2O SIN GAS. 500ML.", "ALIM. GATO", "VALERIANA REJILLA")])
+encuentra = {f: [e.nombre for _, e in otro.puntuar(vb.mencion(f))] for f in
+             ("un repasador", "el repuesto", "la gaseosa", "el alimento de gato")}
+verificar(encuentra == {"un repasador": [], "el repuesto": ["GILLETTE REP. 2U."], "la gaseosa": [], "el alimento de gato": ["ALIM. GATO"]},
+          "una abreviatura no trae cualquier cosa que empiece igual", f"trajo {encuentra}")
 
 # --------------------------------------------------------------------- #
 # ¿Alcanza con lo que dijo? Lo decide la PC, no la IA
@@ -185,6 +193,33 @@ verificar(ap.buscar(indice, [vb.mencion("la mayonesa natura chica")]) == (None, 
 otra = ap.aprender(indice, vb.mencion("la mayonesa natura grande"), entrada("NATURA MAYO 950G."), usuario="prueba")
 verificar(otra == numero and len(ap.listar()) == 1 and ap.listar()[0]["nombre"] == "NATURA MAYO 950G.",
           "elegir otra cambia el apodo, no suma uno", f"quedaron {ap.listar()}")
+
+# --------------------------------------------------------------------- #
+# El celular pega o separa las marcas
+# --------------------------------------------------------------------- #
+
+marcas = vb.Indice([vb._entrada(n) for n in (
+    "BON O BON OBLEA", "DON SATUR", "RED BULL 355ML.", "BLANCAFLOR 0000", "ROSAMONTE 500G.", "COCA COLA 1,5L.", "QUESABORES",
+    "CASINO 40 NAIPES", "COM-PRO DURAZNO S/A", "Q CREMA", "EIGHT", "RISKY DIT", "LA PAULINA QUESO", "GUANTE S", "SAL FINA")])
+for dicho, esperado in (("el bonobon", "el bon o bon"), ("Los Bonobónes, ¿a cuánto?", "Los bon o bon, ¿a cuánto?"), ("donsatur", "don satur"),
+                        ("un redbul de 355", "un red bull de 355"), ("La Cocacola de litro", "La coca cola de litro"),
+                        ("la blanca flor cuatro ceros", "la blancaflor cuatro ceros"), ("Rosa Monte", "rosamonte"),
+                        # Y lo que no: lo que ya está bien, y las palabras de preguntar.
+                        ("el red bull", "el red bull"), ("la coca cola", "la coca cola"), ("¿qué sabores hay?", "¿qué sabores hay?"),
+                        ("casi no queda", "casi no queda"), ("¿a cuánto la compro?", "¿a cuánto la compro?"), ("la crema", "la crema"),
+                        ("precio de eight", "precio de eight"), ("los guantes", "los guantes"), ("rosa, monte", "rosa, monte"),
+                        ("la mayo liviana", "la mayo liviana"), ("", "")):
+    verificar(marcas.como_en_la_lista(dicho) == esperado, f"\"{dicho}\" -> \"{esperado}\"",
+              f"\"{dicho}\" quedo \"{marcas.como_en_la_lista(dicho)}\" y no \"{esperado}\"")
+
+# Y si en la lista está de las dos formas, son dos que se escuchan igual: se pregunta.
+marcas = vb.Indice([vb._entrada(n) for n in ("SIN CULPA", "SINCULPA", "HELLMANN'S MAYO LIV. 237G.", "MAYOLIVA 237G.")])
+for dicho in ("los sin culpa", "el sinculpa"):
+    m = vb.mencion(marcas.como_en_la_lista(dicho))
+    dio = [e.nombre for e in marcas.aclarar(m, [marcas.puntuar(m)[0][1]])]
+    verificar(dio == ["SIN CULPA", "SINCULPA"], f"\"{dicho}\": las dos", f"\"{dicho}\" dio {dio}")
+verificar(marcas.entradas[2].palabras != marcas.entradas[3].palabras and "mayo" in marcas.entradas[2].palabras,
+          "\"MAYO LIV.\" es mayonesa liviana, y no MAYOLIVA", f"quedo {marcas.entradas[2].palabras}")
 
 # --------------------------------------------------------------------- #
 # El índice sigue a la base

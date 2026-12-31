@@ -25,6 +25,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+from datetime import date, timedelta
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
@@ -32,7 +33,7 @@ import _base_celular as B  # noqa: E402
 import _base_voz as V  # noqa: E402
 from _ia_de_mentira import CLAVE, IaDeMentira, ficha  # noqa: E402
 
-from pos_core import db, panel_celular, paths, sales  # noqa: E402
+from pos_core import db, panel_celular, paths, products, sales  # noqa: E402
 from pos_core import voz_apodos as ap  # noqa: E402
 from pos_core import voz_consultas as vc  # noqa: E402
 from pos_core import voz_ia  # noqa: E402
@@ -110,6 +111,16 @@ def sin_lo_de_la_voz():
 
 TMP = tempfile.mkdtemp(prefix="voz_consultas_")
 V.armar(TMP)
+for i, nombre in enumerate((
+        "MOGUL 100G.", "MOGUL 30G.", "MOGUL 50G.", "9 DE ORO CLASICO", "CONSORCIO 45 X 60CM.",          # en cualquier orden
+        "BLANCAFLOR 000", "BLANCAFLOR 0000", "GILLETTE MACH 3 REP.", "GILLETTE MACH 3 REP. 2U.", "HEINEKEN 0% LATA", "HEINEKEN 1L.",
+        "AGUILA 70% 70G.", "AGUILA 80% 70G.", "KB PERFUME PARA ROPA", "KB PERFUME ROPA", "FERRERO ROCHER T12", "FERRERO ROCHER T8",
+        "OCB FILTRO SLIM 150U.", "OCB SLIM", "BON O BON", "BON O BON OBLEA", "RED BULL", "SAPO DE OTRO POZO", "DOS ANCLAS FINA",
+        "SECADOR NAZAR N°40", "SECADOR DEA N°40")):
+    products.crear_producto(codigo=str(9000 + i), nombre=nombre, precio_venta=900 + i, stock_inicial=0, usuario="prueba")
+for codigo, costo in (("9200", 500), ("9201", 600)):
+    products.crear_producto(codigo=codigo, nombre="VINCHA", precio_venta=2 * costo, stock_inicial=0, usuario="prueba",
+                            costo_sin_iva=costo / 1.21, precio_costo=costo, margen=100)
 ANTES = sin_lo_de_la_voz()
 
 # --------------------------------------------------------------------- #
@@ -148,6 +159,11 @@ verificar("sale tres mil ciento cincuenta pesos" in r["decir"] and "te cuesta do
 r = leo.dice("el quento")
 verificar("entre mil pesos y mil doscientos pesos" in r["decir"],
           "codigos con el mismo nombre y distinto precio: lo dice, no elige uno", str(r))
+r = leo.dice("la vincha")
+verificar(r["leer"] == "Vincha: sale entre $ 1.000 y $ 1.200, según el código; te cuesta entre $ 500 y $ 600; y le ganás 100 %: "
+          "entre $ 500 y $ 600 por unidad.", "y con todo junto, \"según el código\" una sola vez", str(r))
+r = leo.dice("¿cuánto le gano?")
+verificar(r["leer"] == "Vincha: le ganás 100 %: entre $ 500 y $ 600 por unidad, según el código.", "y al final", str(r))
 
 leo = Charla()
 r = leo.dice("precio de la mayonesa natura grande")
@@ -220,9 +236,138 @@ r = leo.dice("la sprite")
 verificar("sale dos mil ochocientos cincuenta pesos" in r["decir"] and "cuesta" not in r["decir"], "y contesta solo lo que pidio", str(r))
 
 leo = Charla()
-for frase, contesta in (("hola", "Hola"), ("qué podés hacer", "Te puedo decir"), ("gracias", "De nada.")):
+for frase, contesta in (("hola", "Hola"), ("¿cómo andás?", "Hola"), ("qué podés hacer", "Te puedo decir"), ("gracias", "De nada.")):
     r = leo.dice(frase)
     verificar(r["decir"].startswith(contesta), f"\"{frase}\"", str(r))
+
+for frase, dato, periodo in (
+        ("¿cuánto vendí hoy?", "ventas", "hoy"), ("che, ¿cómo vienen las ventas de la semana?", "ventas", "7dias"),
+        ("¿qué fue lo más vendido ayer?", "mas_vendidos", "ayer"), ("cuánto entró en efectivo", "metodos_de_pago", "ninguno"),
+        ("¿qué se me está por vencer?", "vencimientos", "ninguno"), ("hay algo vencido", "vencimientos", "ninguno"),
+        ("tengo algún vencimiento", None, None), ("¿qué productos me están faltando?", "alertas", "ninguno"),
+        ("¿hay alguna alerta?", "alertas", "ninguno"), ("¿tengo alguna oferta cargada?", "ofertas", "ninguno"),
+        ("qué ofertas hay", "ofertas", "ninguno"), ("¿sacaron algo del carrito hoy?", "quitados", "hoy"),
+        ("la oferta de la coca", None, None), ("cuánto le falta a la yerba", None, None),
+        ("¿cuántas ventas hice hoy?", "ventas", "hoy"), ("cuánto va vendido", "ventas", "ninguno"),
+        ("¿y cuánto vendí anteayer?", "ventas", vc.vr.PERIODOS[3 + (date.today() - timedelta(days=2)).weekday()]),
+        ("ventas del mes", "ventas", "otro"), ("¿qué vendí ayer?", "mas_vendidos", "ayer"), ("qué hay en oferta", "ofertas", "ninguno"),
+        ("¿cómo estuvo ayer?", "ventas", "ayer"), ("cómo viene la semana", "ventas", "7dias"),
+        ("¿y cómo nos fue el sábado?", "ventas", "sabado"), ("cómo andan las alertas", "alertas", "ninguno"),
+        ("cómo andamos de vencimientos", "vencimientos", "ninguno"), ("cómo están las ofertas", "ofertas", "ninguno"),
+        ("cómo viene", None, None), ("cómo está la coca", None, None), ("cómo andamos de coca", None, None),
+        ("cuánto hay", None, None), ("a cuánto va", None, None), ("cuánto gané hoy", None, None)):
+    f = vc._del_negocio(frase)
+    verificar((f and (f.datos, f.periodo)) == (dato and ([dato], periodo)),
+              f"\"{frase}\": {dato or 'no es una pregunta general'}", f"{frase}: {f}")
+
+# "¿Cuánto hay?" a secas contestaba las ventas del día, aunque vinieran hablando de un producto.
+leo = Charla()
+leo.dice("precio de la playadito de kilo")
+r = leo.dice("¿y cuánto hay?")
+verificar(r["contexto"]["datos"] == ["stock"] and r["abrir"]["codigo"] == V.codigo("PLAYADITO 1KG."),
+          "\"¿y cuánto hay?\" es el stock de lo que venían hablando, no las ventas", str(r))
+r = leo.dice("¿y cuánto vendí?")
+verificar(r["decir"].startswith("De un producto solo todavía no lo sé. En total: hoy no hay"),
+          "\"¿y cuánto vendí?\" hablando de un producto: aclara que lo que dice es el total", str(r))
+for frase in ("¿cuántas cocas de litro y medio me quedan?", "cuántas cocas de litro y medio tengo en stock",
+              "qué cantidad hay de coca de litro y medio"):
+    r = Charla().dice(frase)
+    verificar(titulo(r) == "COCA COLA 1,5L." and r["contexto"]["datos"] == ["stock"], f"\"{frase}\"", str(r))
+for frase, datos in (("cómo está la coca de litro y medio", ["resumen"]), ("¿cómo está el stock de la coca de litro y medio?", ["stock"]),
+                     ("cómo andamos de coca de litro y medio", ["stock"]), ("¿cómo venimos con la coca de litro y medio?", ["stock"])):
+    r = Charla().dice(frase)
+    verificar(titulo(r) == "COCA COLA 1,5L." and r["contexto"]["datos"] == datos, f"\"{frase}\": {datos[0]}", str(r))
+for frase in ("¿cuánto gané hoy?", "la ganancia del mes", "¿cuánta coca vendí?", "cuánto vendí de yerba esta semana",
+              "cuánta plata hay en la caja"):
+    r = Charla().dice(frase)
+    verificar(r["estado"] == vc.NO_SE and r["decir"] == "Eso todavía no lo sé.", f"\"{frase}\": no lo sabe, y lo dice", str(r))
+
+# Preguntó por dos y se le dice lo que vale una: que no lo tome por el total.
+for frase, nombre in (("¿cuánto salen dos cocas de litro y medio?", "COCA COLA 1,5L."), ("precio de tres natura mayo de 475", "NATURA MAYO 475G."),
+                      ("cuánto es 2 coca cola de 2,25", "COCA COLA 2,25L."), ("a cuánto me salen 10 ayudín de dos litros", "AYUDIN 2L.")):
+    r = Charla().dice(frase)
+    verificar(titulo(r) == nombre and ", la unidad: " in r["decir"], f"\"{frase}\": lo que vale una, y lo dice", str(r))
+leo = Charla()
+leo.dice("precio de dos natura mayo")
+r = leo.dice("la de 475")
+verificar(", la unidad: sale cuatro mil doscientos" in r["decir"], "también si entre medio hubo que preguntar", str(r))
+for frase in ("precio de la coca de dos y cuarto", "precio de una coca de litro y medio", "precio de la carga encendedor",
+              "cuántas cocas de litro y medio me quedan", "precio de los ravioles don jaime j y q", "cuánto sale el 9 de oro",
+              "precio del nueve de oro clásico", "cuánto sale el consorcio de 45 por 60"):
+    r = Charla().dice(frase)
+    verificar(r["estado"] == vc.RESPONDIDA and "la unidad" not in r["decir"], f"\"{frase}\": sin aclarar de más", str(r))
+r = Charla().dice("precio del family de noventa metros por cuatro")
+verificar(r["estado"] == vc.PREGUNTA and [o["texto"] for o in r["opciones"]] == ["FAMILY 90M."],
+          "\"por cuatro\" no lo dice ningún nombre: pregunta", str(r))
+
+r = Charla().dice("¿qué ganancia le saco a la playadito de kilo?")
+verificar("le ganás treinta y cinco por ciento" in r["decir"], "\"¿qué ganancia le saco a...?\"", str(r))
+r = Charla().dice("precio de las gomitas mogul")
+verificar([o["texto"] for o in r["opciones"]] == ["30 g", "50 g", "100 g"] and "de treinta, cincuenta y cien gramos" in r["decir"],
+          "los tamaños, de menor a mayor", str(r))
+
+# Un número que es del nombre se dice en su lugar: así Leo sabe de cuál se habla.
+for frase, empieza in (
+        ("precio de la blancaflor cuatro ceros", "Blancaflor cuatro ceros: sale"), ("¿cuánto sale la blancaflor tres cero?", "Blancaflor tres ceros: sale"),
+        ("precio del repuesto gillette mach 3", "Gillette mach tres repuesto: sale"),
+        ("repuesto gillette mach tres de dos", "Gillette mach tres repuesto, dos unidades: sale"),
+        ("precio de gillette mach 3 de dos unidades", "Gillette mach tres repuesto, dos unidades: sale"),
+        ("precio de la heineken cero", "Heineken cero por ciento lata: sale"), ("la heineken cero por ciento", "Heineken cero por ciento lata: sale"),
+        ("precio del águila setenta por ciento", "Aguila setenta por ciento, setenta gramos: sale"),
+        ("el ferrero rocher de doce", "Ferrero rocher, doce unidades: sale"),
+        # El filtro de armar cigarrillos no es un filtro de Otter, y tampoco es el papel de la misma marca.
+        ("¿cuánto sale el filtro ocb slim?", "O C B filtro slim, ciento cincuenta unidades: sale"),
+        ("precio del ocb slim", "O C B slim: sale"),
+        # Pegado, separado o con palabras que casi siempre se saltean: es el nombre.
+        ("precio del bonobon", "Bon o bon: sale"), ("precio del bon o bon oblea", "Bon o bon oblea: sale"), ("el redbull", "Red bull: sale"),
+        ("la oreo o el sapo de otro pozo", None), ("cuánto sale el sapo de otro pozo", "Sapo de otro pozo: sale"),
+        ("precio de la dos anclas fina", "Dos anclas fina: sale"), ("el secador nazar número cuarenta", "Secador nazar número cuarenta: sale"),
+        ("precio de la coca cero", "Coca cola zero, un litro y medio: sale")):
+    r = Charla().dice(frase)
+    verificar((r["estado"] == vc.RESPONDIDA and r["decir"].startswith(empieza)) if empieza else r["estado"] != vc.RESPONDIDA,
+              f"\"{frase}\"" + ("" if empieza else ": son dos, no contesta por una"), str(r))
+r = Charla().dice("precio de la gelman", "precio del bonobon")
+verificar(titulo(r) == "BON O BON", "y si lo pegó en su otra lectura, también", str(r))
+r = Charla().dice("precio del grupo ocb")
+verificar(r["estado"] == vc.NO_ENTENDI and "No encontré ese filtro" in r["decir"], "\"el grupo\" sí es siempre uno de Otter", str(r))
+r = Charla().dice("¿cuánto sale el filtro ese de ocb?")
+verificar(r["estado"] == vc.PREGUNTA and "OCB FILTRO SLIM 150U." in [o["texto"] for o in r["opciones"]],
+          "\"el filtro ese de ocb\": pregunta por los productos, no dice que no encontró el filtro", str(r))
+# Y se pregunta nada más que por lo que distingue a uno de otro.
+for frase, pregunta, contesta, nombre in (
+        ("precio de la blancaflor", "Blancaflor hay de tres ceros y cuatro ceros. ¿Cuál?", "la de cuatro ceros", "BLANCAFLOR 0000"),
+        ("precio de la gillette", "¿Gillette mach tres repuesto solo, o de dos unidades?", "el de dos", "GILLETTE MACH 3 REP. 2U."),
+        ("precio de la heineken", "¿Cuál? Heineken cero por ciento lata o Heineken de un litro.", "la cero", "HEINEKEN 0% LATA"),
+        ("precio del águila", "Aguila hay de setenta por ciento y ochenta por ciento. ¿Cuál?", "la de setenta", "AGUILA 70% 70G."),
+        ("chocolate águila", "No te entendí del todo. ¿Cuál? Aguila de setenta por ciento u ochenta por ciento; o Kinder chocolate.",
+         "la de ochenta", "AGUILA 80% 70G."),
+        ("precio del secador número cuarenta", "¿Cuál? Secador dea número cuarenta o Secador nazar número cuarenta.", "el dea", "SECADOR DEA N°40"),
+        ("precio del k b perfume", "¿Cuál? K B perfume para ropa o K B perfume ropa.", "la segunda", "KB PERFUME ROPA")):
+    leo = Charla()
+    r = leo.dice(frase)
+    otra = leo.dice(contesta)
+    verificar(r["estado"] == vc.PREGUNTA and r["decir"] == pregunta and titulo(otra) == nombre,
+              f"\"{frase}\": \"{r['leer']}\", y \"{contesta}\"", f"{r['decir']} | {contesta}: {otra['decir']}")
+r = Charla().dice("precio de la sprite cero")
+verificar(r["estado"] == vc.PREGUNTA, "\"cero\" no se pasa por alto: de la Sprite hay una sola y no es esa", str(r))
+for frase, no_hay in (("precio del águila noventa por ciento", "noventa por ciento"), ("la harina blancaflor cinco ceros", "cinco ceros")):
+    r = Charla().dice(frase)
+    verificar(r["estado"] == vc.PREGUNTA and r["decir"].startswith(f"No encontré una de {no_hay}."), f"\"{frase}\": dice que no la hay", str(r))
+
+# "La mayonesa", sin la marca: van las de todas, y si están nada más que por la marca, la pregunta.
+leo = Charla()
+r = leo.dice("precio de la mayonesa")
+verificar(r["estado"] == vc.PREGUNTA and len(r["opciones"]) == 6 and "Hellmanns" in r["leer"] and "Natura" in r["leer"]
+          and "No te entendí" not in r["decir"], "\"la mayonesa\": las de las dos marcas", str(r))
+r = leo.dice("la natura")
+verificar([o["texto"] for o in r["opciones"]] == ["118 g", "237 g", "475 g", "950 g"], "y con la marca, los tamaños", str(r))
+for frase, sigue, nombre, dice in (("el costo de la gaseosa", "la sprite de litro y medio", "SPRITE 1,5L.", "te cuesta mil novecientos"),
+                                   ("cuánto sale un repasador", "el consorcio", "CONSORCIO 45 X 60CM.", "sale novecientos cuatro")):
+    leo = Charla()
+    r = leo.dice(frase)
+    otra = leo.dice(sigue)
+    verificar(r["estado"] == vc.PREGUNTA and r["decir"] == "¿De qué marca?" and not r["opciones"] and titulo(otra) == nombre
+              and dice in otra["decir"], f"\"{frase}\": de qué marca; y con la marca, contesta", f"{r} | {otra}")
 
 # --------------------------------------------------------------------- #
 print("\n== Es de solo lectura ==")
@@ -448,9 +593,13 @@ with db.transaction() as conn:
         conn.execute("INSERT INTO Filtros_Guardados (nombre, definicion_json) VALUES (?, ?)",
                      (nombre, json.dumps({"tipo": "manual", "codigos": codigos})))
 leo = Charla()
+products.crear_producto(codigo="9100", nombre="MATE FILTRO BOMBILLA", precio_venta=500, stock_inicial=0, usuario="prueba")
 r = leo.dice("el filtro para el mate")
+verificar(r["contexto"]["filtro"] == "Para el mate" or [o["filtro"] for o in r["opciones"]][:1] == ["Para el mate"],
+          "si hay uno de Otter que se llama así, es ese y no el producto", str(r))
 verificar(r["estado"] in (vc.RESPONDIDA, vc.PREGUNTA), "un filtro por su nombre", str(r))
 for frase in ("qué hay en el filtro mate cocido y té", "mostrame el filtro mate cocido y té", "abrí el grupo mate cocido y te",
+              "¿cómo está el filtro mate cocido y té?",
               "cuántos productos tiene el filtro de mate cocido y té"):
     r = Charla().dice(frase)
     verificar(titulo(r) == "Mate cocido y té" and r["aviso"] is None, f"\"{frase}\"", str(r))
