@@ -1,5 +1,5 @@
 ===========================================================
- ACTUALIZAR LA PC DEL LOCAL DESDE CASA, POR SSH (12/12/2026)
+ ACTUALIZAR LA PC DEL LOCAL DESDE CASA, POR SSH (31/12/2026)
  sin pendrive y sin viajar
  Otter - El Galpon Del Nono
 ===========================================================
@@ -22,16 +22,13 @@ pendrive, DESPUES de la PC del local (paso 10).
 
 
 -----------------------------------------------------------
-QUE TRAE ESTE BUILD
+QUE TRAE ESTE BUILD (el de main del 31/12)
 -----------------------------------------------------------
-- Los vencimientos (12/12): la pestana "Vencimientos" del
-  Panel y del Dueno Remoto y los avisos en la app del deposito
-  (la app 1.1.0 va aparte, paso 10). El servicio crea las
-  tablas nuevas al arrancar; no se toca ninguna de las que ya
-  existen. Todo opcional: si nadie anota una fecha, no cambia
-  nada.
-- El Actualizador que sabe correr sin ventana (lo que usa
-  esto mismo). La Caja cobra y graba las ventas igual que hoy.
+- La API para la app de Leo 2.3.0, la que hace en el celular
+  todo lo que hace en su laptop. La app va aparte y DESPUES
+  (paso 10); la que tiene hoy sigue andando igual.
+- La base no cambia, y la Caja cobra y graba las ventas igual
+  que hoy.
 
 
 -----------------------------------------------------------
@@ -67,6 +64,8 @@ PASO 2. Tailscale andando en la laptop
 -----------------------------------------------------------
 PASO 3. La llave de la laptop (UNA sola vez)
 -----------------------------------------------------------
+  Se puso el 13/12: si es la misma laptop, segui con el 4.
+
     scripts/actualizar_por_ssh.sh --instalar-llave
 
   - Crea la llave de la laptop (en ~/.ssh/otter_soporte). Te
@@ -84,31 +83,36 @@ PASO 3. La llave de la laptop (UNA sola vez)
 
 
 -----------------------------------------------------------
-PASO 4. El build de hoy
+PASO 4. La vuelta atras (ANTES de bajar el build nuevo)
 -----------------------------------------------------------
-  Cuando el codigo llega a main, GitHub tarda unos 15 minutos
+  Se guarda el build que anda hoy en el local, por si el nuevo
+  falla: el 738adde, desde el 26/12. Va antes a proposito: el
+  paso 5 borra de la laptop los builds anteriores. Es una sola
+  linea:
+
+    test -f ~/otter_builds/738adde1419342f397b7a60b342f0a0e2cf62197/BUILD.txt && rm -rf ~/otter_builds/guardado && mv ~/otter_builds/738adde1419342f397b7a60b342f0a0e2cf62197 ~/otter_builds/guardado && echo "Vuelta atras lista"
+
+  Si no dice "Vuelta atras lista", no toco nada: ese build ya
+  no esta en la laptop. Entonces hace el paso 5 y, con el
+  pendrive que llevaste al local el 26/12 enchufado:
+
+    rm -r ~/otter_builds/guardado
+    scripts/pasar_build_al_pendrive.sh --guardar
+
+  La proxima vez es lo mismo, con el nombre del build que ande
+  en ese momento (el largo, de letras y numeros, que muestra
+  ls ~/otter_builds ).
+
+
+-----------------------------------------------------------
+PASO 5. El build de hoy
+-----------------------------------------------------------
+  Cuando el codigo llega a main, GitHub tarda unos 20 minutos
   en compilarlo. Despues:
 
     scripts/pasar_build_al_pendrive.sh --solo-bajar
 
   Termina con "listo en ~/otter_builds/...". No pide pendrive.
-
-
------------------------------------------------------------
-PASO 5. La vuelta atras al dia (DESPUES del paso 4)
------------------------------------------------------------
-  En la PC del local anda el build 3a93e40 desde el 5/12, y es
-  el que tiene el pendrive OTTER. Lo guardado en la laptop es
-  de antes (la Caja del 1/12 y el resto del 28/11): se
-  reemplaza. Enchufa el pendrive OTTER y:
-
-    rm -r ~/otter_builds/guardado
-    scripts/pasar_build_al_pendrive.sh --guardar
-
-  Tiene que decir que guardo la Caja, el Panel y el servicio.
-  (Va despues del paso 4 a proposito: con el 3a93e40 todavia
-  bajado en la laptop, --guardar lo tomaria por un build nuevo
-  y no lo guardaria.)
 
 
 -----------------------------------------------------------
@@ -161,9 +165,9 @@ PASO 9. Si algo salio mal: la vuelta atras
 -----------------------------------------------------------
     scripts/actualizar_por_ssh.sh --build ~/otter_builds/guardado
 
-  Instala lo del paso 5 (lo que andaba), con el Actualizador
-  del build de hoy (el que sabe correr sin ventana: por eso el
-  build de hoy tiene que seguir en ~/otter_builds).
+  Instala lo del paso 4 (lo que andaba). El build de hoy tiene
+  que seguir en ~/otter_builds: si lo guardado salio de un
+  pendrive, usa el Actualizador de ese.
 
 
 -----------------------------------------------------------
@@ -173,15 +177,20 @@ PASO 10. Despues
     siempre (scripts/pasar_build_al_pendrive.sh y el
     Actualizador en la laptop). Siempre DESPUES de la PC del
     local.
-  - La app del deposito 1.1.0 (los avisos de vencimiento):
-    desde la laptop, el tag
+  - La app de Leo 2.3.0. Desde la laptop, el tag:
 
-      git tag deposito-v1.1.0
-      git push origin deposito-v1.1.0
+      git tag movil-v2.3.0
+      git push origin movil-v2.3.0
 
-    y en el celular del empleado se instala encima de la
-    1.0.0 (si el Samsung la rechaza, por cable:
-    adb install -r otter-deposito.apk).
+    A los 10 minutos esta en github.com/MatiasPiti/1/releases
+    (panel-dueno.apk). En el celular de Leo se baja con el
+    navegador y se instala encima de la que tiene. Si el
+    celular la rechaza, por cable:
+
+      adb install -r panel-dueno.apk
+
+  - La del deposito (1.1.0) ya esta publicada ahi mismo: si el
+    celular del empleado sigue con la 1.0.0, se instala encima.
 
 
 -----------------------------------------------------------

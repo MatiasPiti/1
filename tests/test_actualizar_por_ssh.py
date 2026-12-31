@@ -548,6 +548,21 @@ open(llave + ".pub", "w").write("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPruebaDeOt
     if not [f for f in fallos if "vuelta atrás" in f]:
         ok("la vuelta atrás instala lo guardado con el Actualizador del build de hoy; sin él, frena")
 
+    # Lo de siempre desde el 31/12/2026 (paso 4 de la guía): el build que anda en el local se muda a
+    # "guardado" ANTES de bajar el nuevo, que lo borraría. Es un build entero: va con su Actualizador.
+    SHA3 = "3" * 40
+    shutil.rmtree(GUARDADO)
+    os.rename(build_de_github(SHA3, "ANTERIOR"), GUARDADO)
+    instalacion()
+    codigo, salida = correr("--build", GUARDADO)
+    esperar(codigo == 1 and f"build {SHA3[:7]}" in salida
+            and set(programas().values()) == {"ANTERIOR MaestroCaja", "ANTERIOR MaestroDueno", "ANTERIOR StockService"}
+            and leer(os.path.join(REMOTO, SHA3[:12], "OtterActualizador", "OtterActualizador.exe"))
+            == "ANTERIOR OtterActualizador",
+            f"un build entero guardado tenía que instalarse solo, sin el de hoy ({codigo}, {programas()}):\n{salida}")
+    if not [f for f in fallos if "build entero guardado" in f]:
+        ok("un build de GitHub mudado a la vuelta atrás se instala con su propio Actualizador")
+
 
 # ================================================================ #
 # 3. En Windows: el ayudante con el PowerShell de siempre

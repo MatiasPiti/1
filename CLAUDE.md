@@ -1598,9 +1598,11 @@ build por SSH y corre allá el Actualizador sin ventana. Guía para Matías:
   descomprimir (si no coincide, se manda entero otra vez). `--solo-mandar` lo deja allá de día; a la
   noche no se manda dos veces. Con la Caja o el Panel abiertos no se lanza nada.
 - **La vuelta atrás** (`--build ~/otter_builds/guardado`) instala lo guardado con el Actualizador
-  del build de HOY: el de la vuelta atrás puede ser de antes del modo sin ventana. Un Actualizador
-  viejo, si llegara, abre su ventana (que nadie ve) y espera el botón: a los 2 minutos sin informe
-  la laptop detiene la tarea y lo dice, sin haber tocado nada.
+  del build de HOY: el de la vuelta atrás puede ser de antes del modo sin ventana. **`--solo-bajar`
+  borra de la laptop los builds anteriores**, también el que anda en el local: antes de bajar el nuevo,
+  ese se muda entero a `~/otter_builds/guardado` (paso 4 de la guía; así va con su propio Actualizador).
+  Un Actualizador viejo, si llegara, abre su ventana (que nadie ve) y espera el botón: a los 2 minutos
+  sin informe la laptop detiene la tarea y lo dice, sin haber tocado nada.
 - `scripts/pasar_build_al_pendrive.sh --solo-bajar` baja el build de hoy sin pendrive (lo usa el
   script SSH). Los tres archivos de esto no cambian ningún `.exe`: están fuera de `RUTAS_BUILD`.
 - **La laptop de Leo no se actualiza así** (no tiene SSH): pendrive, después del local.
@@ -1824,7 +1826,7 @@ está claro **pregunte las veces que haga falta: "es preferible que pregunte ant
 Y antes, que la app de Leo tenga **todas** las funciones que él ya tiene en la laptop.
 
 **El plan, en 4 fases. Aprobó la 1 y la 2; la 3 y la 4 no se empiezan sin su OK:**
-1. **Completar la app de Leo** (hecha, abajo; pull request 8).
+1. **Completar la app de Leo** (hecha, abajo; en `main` desde el 31/12/2026).
 2. Voz para **consultas**, que no cambia nada (programada el 31/12/2026: ver la sección siguiente).
 3. Voz para **órdenes**, con confirmación y "deshacé lo último".
 4. Voz en **Otter Depósito**, sin costos ni cambios de precio.
@@ -1872,8 +1874,8 @@ TODOS los umbrales propios".
 ### LA VOZ: CONSULTAS (fase 2, 31/12/2026) — leer antes de tocar `pos_core/voz_*` o la app de Leo
 
 Leo toca el micrófono, pregunta («¿a cuánto está la natura grande?», «¿y el costo?») y la app contesta en
-voz alta y por escrito. **Está en la rama `claude/voz-consultas`, que sale de la del pull request 8: se
-mergea después de ese. Nada desplegado, y sin probar con la IA de verdad, con la voz de Microsoft ni en un
+voz alta y por escrito. **Está en la rama `claude/voz-consultas`, que ya trae lo de la fase 1 y no se mergeó
+a `main`. Nada desplegado, y sin probar con la IA de verdad, con la voz de Microsoft ni en un
 celular** (las pruebas usan la librería real contra servidores de mentira, `tests/_ia_de_mentira.py`).
 Contrato 5, API 2.5.0, app 2.4.0. Cómo se usa y cómo se cargan las claves: `apps/movil_dueno/README.md`,
 secciones 3.5 y 5.1.
@@ -1944,7 +1946,10 @@ suben** (repo público).
       build de `main` (cambian `pos_core`, `sql` —solo tablas nuevas, las crea el servicio— y `ApiCelular`),
       cargar la clave en la PC, el tag `movil-v2.4.0` y el APK en el celular de Leo. Probar en el celular de
       Matías antes: es lo primero que se prueba con un micrófono de verdad.
-- [ ] **Desplegar la app de Leo completa (30/12/2026).** Primero la PC del local (build completo de
+- [ ] **Desplegar la app de Leo completa (30/12/2026).** En `main` desde el 31/12 (`68cef6b`, pull
+      request 8; desde el `738adde` no cambió ni la base ni cómo se graba una venta). Pasos:
+      `scripts/actualizar_por_ssh_PASOS.txt`, al día en la rama de la voz (la de `main` habla del build
+      del 12/12 y guardaría la vuelta atrás equivocada). Primero la PC del local (build completo de
       `main` por SSH: cambian `pos_core` y `ApiCelular`), después el tag `movil-v2.3.0` desde la laptop de
       Matías y el APK en el celular de Leo. La app nueva contra la PC de hoy (contrato 3) anda igual, y en
       lo nuevo dice que falta el Actualizador. Con esto en `main`, `pasar_build_al_pendrive.sh` pide el
@@ -1962,8 +1967,8 @@ suben** (repo público).
       "Modo claro" cambie todo, y al cerrar y abrir siga en claro (y conecte: el token sigue ahí).
 - [ ] **Leo no puede entrar con el Dueño Remoto aunque tiene internet (22/12/2026).** Está
       `OtterConexion.exe` (ver su sección). **En `main` desde el 22/12 (`e4b9a35`, CI en verde,
-      build completo incluido).** Falta: que Matías suba el tag
-      `conexion-v1.0.0` desde su laptop, mandarle a Leo el link del Release y que lo corra **como
+      build completo incluido).** El Release `conexion-v1.0.0` está publicado desde el 24/12, con el
+      arreglo del 23/12. Falta: mandarle a Leo el link y que lo corra **como
       administrador**; pedir la foto de la línea grande o el informe del Escritorio. Después,
       actualizar el Dueño Remoto de la laptop (sin proxy) con el build de `main` (`e4b9a35`; el
       13/12 NO se actualizó, sigue el del 28/11). Se le dio a Matías (22/12) un solo pendrive para
@@ -1972,8 +1977,7 @@ suben** (repo público).
       Actualizador (tiene que decir "laptop del dueño"), probar el Dueño Remoto, OtterSSH.
       **22/12 a la noche:** desde el pendrive dijo "no tiene guardada la conexión" (revisaba la
       copia del build, ver su sección); se le pidió correrlo desde el Escritorio. El arreglo está
-      en `main` desde el 23/12 (`6da4472`): **el tag `conexion-v1.0.0` va sobre ese commit o uno
-      posterior**. El build del pendrive (`e4b9a35`) sigue sirviendo: el arreglo solo cambia
+      en `main` desde el 23/12 (`6da4472`). El build del pendrive (`e4b9a35`) sigue sirviendo: el arreglo solo cambia
       `pos_core/diagnostico_conexion.py`, que no lo usa ninguna de las 8 apps (solo OtterConexion
       y OtterSSH), pero `pasar_build_al_pendrive.sh` ahora pide el build nuevo.
 - [ ] **El SSH de la laptop de Leo: correr `OtterSSH.exe` desde el pendrive** (22/12/2026, ver su
