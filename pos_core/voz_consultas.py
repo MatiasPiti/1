@@ -229,6 +229,11 @@ def _sin_periodo(texto: str) -> tuple:
     return frase, "ninguno"
 
 
+# "Lo que más se vende" o "los más vendidos", sin decir cuándo, no es lo de hoy: a la mañana daría que
+# no hay ventas. Son los últimos siete días. "Lo que más se vendió" sí es lo de hoy.
+_SE_VENDIO = re.compile(r"\b(?:vendio|vendi|vendimos|vendieron|salio|fue|fueron)\b")
+
+
 def _del_negocio(texto: str, venian_hablando: str = None):
     """La ficha de una pregunta del negocio dicha derecho, o None. Con el hilo:
     "¿cuánto vendí hoy?" y después "¿y ayer?"."""
@@ -588,12 +593,15 @@ class _Charla:
         dato = next((d for d in f.datos if d in vr.DATOS_NEGOCIO), None)
         if dato is None:
             return self._no_se()
-        decir, tarjeta = vr.negocio([dato], f.periodo)
+        periodo = f.periodo
+        if dato == "mas_vendidos" and periodo == "ninguno" and not _SE_VENDIO.search(_plano(self.texto)):
+            periodo = "7dias"
+        decir, tarjeta = vr.negocio([dato], periodo)
         if dato == "ventas" and self.antes.entrada and (f.periodo == "ninguno" or _plano(self.texto).startswith("y ")):
             # Venían hablando de la coca: "¿y cuánto vendí?" puede ser de esa.
             decir = f"De un producto solo todavía no lo sé. En total: {decir[0].lower()}{decir[1:]}"
         return self._respuesta(RESPONDIDA, decir, mostrar=tarjeta, abrir={"pantalla": dato},
-                               contexto=_contexto(negocio=dato, periodo=f.periodo))
+                               contexto=_contexto(negocio=dato, periodo=periodo))
 
     def _de_producto(self, f: Ficha) -> dict:
         datos = [d for d in f.datos if d in vr.DATOS_PRODUCTO]

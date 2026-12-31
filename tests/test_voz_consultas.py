@@ -575,6 +575,10 @@ verificar("últimos siete días" in r["decir"] and vt.pesos_en_palabras(sum(d["t
           "\"y en la semana\"", str(r))
 r = leo.dice("qué fue lo más vendido hoy")
 verificar(r["mostrar"]["renglones"][0]["etiqueta"] == hoy["top_productos"][0]["nombre"], "lo mas vendido, igual que el Panel", str(r))
+for frase, cuando in (("qué es lo que más se vende", "En los últimos siete días"), ("los más vendidos", "En los últimos siete días"),
+                      ("qué se vendió más", "Hoy"), ("qué vendí", "Hoy")):
+    r = Charla().dice(frase)
+    verificar(r["decir"].startswith(cuando + " lo que más se vendió"), f"\"{frase}\": {cuando.lower()}", str(r))
 r = leo.dice("cuánto entró en efectivo")
 verificar({x["etiqueta"].upper(): x["valor"] for x in r["mostrar"]["renglones"]}
           == {m["metodo_pago"]: "$ " + f"{m['total']:,.0f}".replace(",", ".") for m in hoy["hoy"]["por_metodo"]},
