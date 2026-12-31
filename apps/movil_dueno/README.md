@@ -211,8 +211,8 @@ habla, la pantalla muestra lo que entendió, y la app contesta en voz alta y lo 
 - **Los números salen de la base, nunca de la IA**: ella solo entiende qué quiso saber y de qué
   producto. A la IA le llegan la frase y nombres de productos, nunca un precio, un costo ni una venta.
   (Con la voz de Microsoft, el texto de la respuesta sí pasa por Microsoft, que es quien lo lee.)
-- **Queda anotado en la PC** qué se preguntó y qué contestó, en `C:\SistemaDual\logs\api_celular_voz.log`:
-  es lo que hay que mirar cuando Leo diga «no me entiende».
+- **Queda anotado en la PC** qué se preguntó, qué entendió y cuánto tardó (sin precios), en
+  `C:\SistemaDual\logs\api_celular_voz.log`: es lo que hay que mirar cuando Leo diga «no me entiende».
 - La voz a texto la hace el celular con el reconocimiento de Google, y necesita internet.
 
 **No** se puede desde el celular (a propósito): cargar o ver el token del bot de Telegram (se carga en
@@ -362,6 +362,9 @@ El contrato con la API son respuestas reales, en `test/fixtures/`:
 Si cambia un endpoint, se cambian los dos lados y `test/servidor_falso.dart` (lo del contrato 4, en
 `test/servidor_falso_4.dart`, y la voz, en `servidor_falso_5.dart`). Una PC vieja **ignora sin avisar**
 los datos que un pedido trae de más: por eso lo que depende del contrato 4 mira antes `contratoDeLaPc()`.
+
+**Probar la app en un celular sin tocar el local**: `scripts/probar_voz_PASOS.txt`. La laptop hace de PC
+del local, con una copia de la base (`scripts/probar_voz.py`).
 
 **La voz.** El micrófono y el parlante se usan a través de `lib/voz/aparato.dart` (el de verdad,
 `aparato_celular.dart`; el de las pruebas, `test/aparato_falso.dart`), y el turno de cada uno lo lleva

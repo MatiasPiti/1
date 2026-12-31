@@ -1918,6 +1918,11 @@ ellas la voz anda igual, sin acordarse). La charla no vive en la PC: el `context
 - En Flutter, un `late final x = context.read(...)` que recién se usa en `dispose` revienta al salir de la
   pantalla: se lee en `initState`.
 
+**Probarla en un celular sin tocar el local:** `scripts/probar_voz_PASOS.txt`. La laptop de Matías hace de
+PC del local (`scripts/probar_voz.py`), con su propio PIN y una copia del respaldo del local, y sirve para
+toda la app, no solo la voz. El 31/12 se ensayó acá entera: fish, Python 3.14 y dos aparatos en una red
+simulada con direcciones de Tailscale. Falta con un celular de verdad.
+
 **El examen** (`scripts/examen_voz.py`) les hace a las tres IA las mismas preguntas con el código de la PC y
 los nombres reales, y dice cuántas entendió cada una, los segundos y lo que cuesta. Con 79 frases escritas
 por Claude (no por Leo), la PC sola: 48 bien, 30 preguntó y ofreció la correcta, 1 no entendió, 0

@@ -103,9 +103,10 @@ SOLO_EN_EL_SCRIPT = [":(exclude)scripts/pasar_build_al_pendrive.sh",
                      # PC en cada corrida, no adentro de un .exe.
                      ":(exclude)scripts/actualizar_por_ssh.sh", ":(exclude)scripts/otter_remoto.ps1",
                      ":(exclude)tests/test_actualizar_por_ssh.py",
-                     # El examen de la voz (31/12/2026): se corre en una computadora, con una copia
-                     # de la base; ningún .exe lo lleva.
-                     ":(exclude)scripts/examen_voz.py", ":(exclude)tests/test_examen_voz.py"]
+                     # El examen de la voz y la prueba en un celular (31/12/2026): se corren en una
+                     # computadora, con una copia de la base; ningún .exe los lleva.
+                     ":(exclude)scripts/examen_voz.py", ":(exclude)tests/test_examen_voz.py",
+                     ":(exclude)scripts/probar_voz.py", ":(exclude)tests/test_probar_voz.py"]
 esperar(rutas_workflow and sorted(rutas_workflow + SOLO_EN_EL_SCRIPT) == rutas_script,
         f"el script decide qué entra en el build con {rutas_script} y el workflow se dispara con "
         f"{rutas_workflow}: tienen que ser lo mismo (salvo {SOLO_EN_EL_SCRIPT}), o el script toma un "

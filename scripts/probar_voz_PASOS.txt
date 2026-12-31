@@ -1,0 +1,173 @@
+===========================================================
+ PROBAR LA VOZ EN TU CELULAR, SIN TOCAR EL LOCAL (31/12/2026)
+ Otter - El Galpon Del Nono
+===========================================================
+
+Este archivo alcanza solo: no hace falta abrir ningun otro.
+
+Tu laptop hace de PC del local: corre la misma API, con su
+propia base y su propio PIN, y la app de tu celular se conecta
+a ella por Tailscale. Nada de lo que hagas llega al negocio, ni
+lo que preguntes ni lo que cambies (la app entera anda, no solo
+la voz).
+
+Todo es en la laptop (fish), de a una linea. Unos 15 minutos la
+primera vez. Hace falta el celular Android con su cable, y que
+la laptop y el celular esten en Tailscale con TU cuenta.
+
+
+-----------------------------------------------------------
+PASO 1. El codigo de la voz, en una carpeta aparte (una vez)
+-----------------------------------------------------------
+La carpeta de siempre (~/SistemaDual-src) no se toca: sigue en
+main, que es lo que usan los scripts del local.
+
+    git clone -b claude/voz-consultas https://github.com/MatiasPiti/1 ~/otter-voz
+
+    cd ~/otter-voz
+
+    python -m venv venv
+
+    venv/bin/pip install -r requirements.txt
+
+
+-----------------------------------------------------------
+PASO 2. Los productos del local (recomendado)
+-----------------------------------------------------------
+Trae la copia de respaldo de ayer: solo la lee, no cambia nada
+alla. Con eso preguntas por los productos de verdad.
+
+    mkdir -p ~/otter-prueba-voz
+
+    scp -i ~/.ssh/otter_soporte otter_soporte@(tailscale ip -4 caja):/C:/SistemaDual/backups/stock_(date -d yesterday +%F).db ~/otter-prueba-voz/copia.db
+
+Si dice "No such file", ayer la PC estuvo apagada: cambia
+"yesterday" por "today". Si no queres sacar nada del local,
+saltea este paso: la prueba arma unos 50 productos inventados.
+
+
+-----------------------------------------------------------
+PASO 3. Prenderla
+-----------------------------------------------------------
+Con la copia del local:
+
+    venv/bin/python scripts/probar_voz.py --base ~/otter-prueba-voz/copia.db
+
+O con los inventados:
+
+    venv/bin/python scripts/probar_voz.py
+
+Pide un PIN para la prueba: inventa uno, que NO sea el de Leo.
+Cuando dice "Escuchando en el 8766", ya esta. Esa consola queda
+ocupada: deja la ventana abierta y, para lo que sigue, abri otra.
+
+Para seguir otro dia es el segundo comando, sin --base: usa lo
+que ya esta armado y no pide el PIN de nuevo.
+
+
+-----------------------------------------------------------
+PASO 4. La app en tu celular
+-----------------------------------------------------------
+Con el celular por cable y la Depuracion USB prendida (como con
+el del deposito). En la consola nueva:
+
+    cd ~/otter-voz
+
+    rm -rf ~/otter-prueba-voz/app; gh run download (gh run list -b claude/voz-consultas -s success -L 1 --json databaseId -q '.[0].databaseId') -n panel-dueno-apk -D ~/otter-prueba-voz/app
+
+    adb install -r ~/otter-prueba-voz/app/panel-dueno.apk
+
+Si el celular pregunta, acepta la depuracion y repeti el ultimo.
+Si dice INSTALL_FAILED_UPDATE_INCOMPATIBLE, habia una firmada con
+otra clave: sacala con esto y repeti:
+
+    adb uninstall com.sistemadual.panel_dueno
+
+
+-----------------------------------------------------------
+PASO 5. Conectarla
+-----------------------------------------------------------
+1. En la app de Tailscale del celular: mantene apretada TU
+   LAPTOP -> Copy IP.
+2. En Panel Dueno, pegala en "Direccion de la PC del local" y
+   toca "Probar". Tiene que decir:
+
+       Conectado a "PRUEBA en la laptop"
+
+   Si dice otro nombre, no sigas: no es la prueba.
+3. El PIN que inventaste.
+
+Si "Probar" no conecta: que Tailscale este prendido en los dos.
+Si sigue igual, es el firewall de la laptop:
+
+    sudo ufw allow in on tailscale0 to any port 8766 proto tcp
+
+
+-----------------------------------------------------------
+PASO 6. Que probar
+-----------------------------------------------------------
+El microfono es el boton grande de abajo. La primera vez el
+celular pide permiso para usarlo.
+
+  Deci                                Tiene que
+  ----------------------------------  -------------------------
+  a cuanto esta la mayonesa natura    preguntar cual
+  la de 475                           decir el precio
+  y el costo                          decir el de esa misma
+  y la de 950                         decir el costo de esa, si
+                                      lo tiene cargado
+  la mayonesa natura grande           preguntar cual; la
+                                      proxima vez ya se acuerda
+  (toca "No era ese")                 olvidarlo y preguntar
+  que es lo que mas se vende          decir los tres primeros
+                                      (con los inventados, nada)
+  subile 300 pesos al costo           decir que por voz todavia
+                                      no, sin cambiar nada
+
+Despues, lo que importa: preguntale por lo que se vende todos
+los dias, como lo diria Leo, con ruido y a un metro del celular.
+Sin la IA (paso 7) entiende menos y pregunta mas: es lo
+esperado. Casi todo el stock va a dar 0: falta el inventario. Y
+las ventas llegan hasta la hora en que se hizo la copia.
+
+Lo que me sirve de lo que salga mal: que dijiste, que entendio
+el celular (lo muestra arriba de la respuesta) y que contesto.
+Lo que preguntaste y lo que entendio queda anotado en
+
+    ~/otter-prueba-voz/logs/api_celular_voz.log
+
+y ese archivo se puede mandar: no tiene precios, claves ni
+direcciones.
+
+
+-----------------------------------------------------------
+PASO 7. Con la IA (cuando tengas la cuenta)
+-----------------------------------------------------------
+Con la prueba prendida, en la otra consola. Pega la clave con
+Ctrl+Shift+V (no se ve) y Enter. Nunca en un chat, ni en el
+comando: queda en esta laptop.
+
+    venv/bin/python services/api_celular_servicio.py definir-clave-ia --base ~/otter-prueba-voz
+
+La prueba al cargarla: si no la aceptan, no la guarda y lo dice.
+Desde ahi la proxima pregunta ya la usa. Cada una sale centavos
+o menos. Para cambiar de modelo:
+
+    venv/bin/python services/api_celular_servicio.py elegir-ia haiku --base ~/otter-prueba-voz
+
+(o sonnet, u opus, que es la que viene).
+
+
+-----------------------------------------------------------
+PASO 8. Al terminar
+-----------------------------------------------------------
+Ctrl+C en la consola del paso 3. La carpeta de la prueba tiene
+los precios y los costos del local (y la clave de la IA, si la
+cargaste): cuando no la uses mas, borrala.
+
+    rm -rf ~/otter-prueba-voz
+
+En el celular, desinstala la app o cerra la sesion. Si en el paso
+5 abriste el firewall:
+
+    sudo ufw delete allow in on tailscale0 to any port 8766 proto tcp
