@@ -157,6 +157,46 @@ tabla("los nombres, dichos", vt.nombre_hablado, [
     ("PLAYADITO 1KG.", "Playadito, un kilo"),
     ("475", "Cuatrocientos setenta y cinco"),
 ])
+
+# --------------------------------------------------------------------- #
+# Lo que lee en la pantalla
+# --------------------------------------------------------------------- #
+
+tabla("la plata en cifras", vt.pesos_en_cifras, [
+    (4600, "$ 4.600"), (2450.5, "$ 2.450,50"), (0, "$ 0"), (None, "$ 0"), (-300, "-$ 300"), (1250000, "$ 1.250.000"),
+])
+tabla("porcentajes en cifras", vt.porcentaje_en_cifras, [
+    (40, "40 %"), (44.63, "44,63 %"), (10.5, "10,5 %"), (0, "0 %"), (100, "100 %"), (-0.001, "0 %"), (12345.67, "12345,67 %"),
+])
+tabla("cantidades en cifras", vt.cantidad_en_cifras, [
+    (1, "1 unidad"), (1200, "1.200 unidades"), (0, "0 unidades"), ((1, "producto", "productos"), "1 producto"),
+])
+tabla("los nombres, escritos", vt.nombre_en_cifras, [
+    ("NATURA MAYO 475G.", "Natura mayonesa, 475 g"),
+    ("COCA COLA 1,5L.", "Coca cola, 1,5 L"),
+    ("KB PERFUME ROPA", "KB perfume ropa"),                  # para la voz, "K B"
+    ("HEINEKEN 0% LATA", "Heineken lata, 0%"),
+    ("LV TE 25U.", "La Virginia té, 25 u"),
+    ("Mate cocido y té", "Mate cocido y té"),                # lo escribió Leo: queda como lo puso
+    ("Yerba Mate 1kg", "Yerba Mate 1kg"),
+    ("...", "..."),
+])
+frase = vt.nombre_en_frase("NATURA MAYO 475G.") + ": sale " + vt.pesos_en_frase(4600)
+tabla("la misma frase, de las dos formas", lambda f: f(frase), [
+    (vt.para_la_voz, "Natura mayonesa, cuatrocientos setenta y cinco gramos: sale cuatro mil seiscientos pesos"),
+    (vt.para_la_pantalla, "Natura mayonesa, 475 g: sale $ 4.600"),
+])
+tabla("una lista de números, de las dos formas",
+      lambda f: f(vt.lista_en_palabras([vt.numero_en_frase(7), vt.medida_en_frase(("g", 8.0))], "o")), [
+          (vt.para_la_voz, "Siete u ocho gramos"), (vt.para_la_pantalla, "7 u 8 g"),
+      ])
+tabla("empezando con un número, de las dos formas", lambda f: f(vt.cantidad_en_frase(2, "producto", "productos", False)), [
+    (vt.para_la_voz, "Dos productos"), (vt.para_la_pantalla, "2 productos"),
+])
+tabla("una fecha, de las dos formas", lambda f: f(vt.fecha_en_frase(date(2028, 3, 31), HOY)), [
+    (vt.para_la_voz, "Treinta y uno de marzo de dos mil veintiocho"), (vt.para_la_pantalla, "31 de marzo de 2028"),
+])
+
 raros = [n for n in ("...", "-", "/", "%", "A", "1/2", "Ñ", "  X  ") if not vt.nombre_hablado(n).strip()]
 if raros:
     fallos.append(f"nombres raros que quedan mudos: {raros}")

@@ -218,7 +218,8 @@ class _Contexto:
         self.negocio = crudo.get("negocio") if crudo.get("negocio") in vr.DATOS_NEGOCIO else None
         self.periodo = crudo.get("periodo") if crudo.get("periodo") in vr.PERIODOS else "ninguno"
         self.datos = [d for d in _textos(crudo.get("datos"), 6) if d in vr.DATOS_PRODUCTO]
-        self.dicho = str(crudo.get("dicho") or "")[:MAX_TEXTO]
+        dicho = crudo.get("dicho")
+        self.dicho = dicho[:MAX_TEXTO] if isinstance(dicho, str) else ""
         self.opciones, self.preguntado = [], False
         pregunta = crudo.get("pregunta")
         if isinstance(pregunta, dict):
@@ -311,7 +312,7 @@ class _Charla:
             hay = self.filtros.entradas
             if 0 < len(hay) <= MAX_OPCIONES:
                 return self._preguntar(hay, ["resumen"], "")
-            decir = (f"Tenés {vt.entero_en_palabras(len(hay))} filtros. Decime «filtro» y el nombre del que querés."
+            decir = (f"Tenés {vt.entero_en_frase(len(hay))} filtros. Decime «filtro» y el nombre del que querés."
                      if hay else "No tenés filtros guardados.")
             return self._respuesta(RESPONDIDA, decir, abrir={"pantalla": "filtros"})
         if _OTRA_VEZ.fullmatch(plano):
@@ -570,7 +571,7 @@ class _Charla:
     def _lo_que_no_tiene(self, f: Ficha, m: vb.Mencion, entradas: list) -> str:
         """Pidió algo que ninguna de esas es: "No encontré una que diga zero"."""
         if all(vb.medida_de(m, e) == vb.DISTINTA for e in entradas):
-            return f"No encontré una de {vt.medida_hablada(m.medidas[0])}."
+            return f"No encontré una de {vt.medida_en_frase(m.medidas[0])}."
         falta = [p for p in vb.mencion(f.no_tiene).palabras
                  if p in m.palabras and not any(p in self.productos.cubre(m, e) for e in entradas)]
         return f"No encontré una que diga {vt.lista_en_palabras(falta)}." if falta else ""
@@ -612,7 +613,7 @@ class _Charla:
         abrir = {"pantalla": "producto", "codigo": entradas[0].codigos[0]} if len(entradas) == 1 else None
         decir = "Los cambios todavía no los hago por voz."
         if abrir:
-            decir += f" Te dejo el botón para abrir {vt.nombre_hablado(entradas[0].nombre)}."
+            decir += f" Te dejo el botón para abrir {vt.nombre_en_frase(entradas[0].nombre)}."
         return self._respuesta(NO_SE, decir, abrir=abrir, contexto=self.antes.igual())
 
     # -- las respuestas -------------------------------------------------- #
@@ -673,18 +674,19 @@ class _Charla:
 
     def _respuesta(self, estado: str, decir: str, *, mostrar=None, opciones=(), escuchar=False, contexto=None, apodo=None,
                    abrir=None) -> dict:
-        return {"estado": estado, "decir": decir, "escuchar": escuchar, "mostrar": mostrar, "opciones": list(opciones),
-                "contexto": contexto or _contexto(), "apodo": apodo, "abrir": abrir, "aviso": self.aviso}
+        return {"estado": estado, "decir": vt.para_la_voz(decir), "leer": vt.para_la_pantalla(decir), "escuchar": escuchar,
+                "mostrar": mostrar, "opciones": list(opciones), "contexto": contexto or _contexto(), "apodo": apodo,
+                "abrir": abrir, "aviso": self.aviso}
 
 
 def _como_preguntar(entradas: list, m: vb.Mencion) -> str:
     if len(entradas) == 1:
-        return f"¿Decís {vt.nombre_hablado(entradas[0].nombre)}?"
+        return f"¿Decís {vt.nombre_en_frase(entradas[0].nombre)}?"
     familias = {}
     for e in entradas:
         familias.setdefault(e.base, []).append(e)
     if len(entradas) > MAX_OPCIONES_DICHAS or len(familias) > MAX_NOMBRES_DICHOS:
-        cuantas = f"Hay {vt.entero_en_palabras(len(entradas), 'una')} que pueden ser."
+        cuantas = f"Hay {vt.entero_en_frase(len(entradas), 'una')} que pueden ser."
         if len(entradas) <= MAX_OPCIONES:
             return f"{cuantas} Te los dejo en pantalla: ¿cuál?"
         falta = "la marca o el tamaño" if vb.solo_la_clase(m) else "qué es, o el tamaño"
@@ -702,12 +704,12 @@ def _como_preguntar(entradas: list, m: vb.Mencion) -> str:
         solo = " solo, o" if con_medida and len(con_medida) < len(grupo) else ""
         partes.append(f"{nombre}{solo} de {_medidas_dichas(con_medida, 'o')}" if con_medida else nombre)
     # Con comas adentro, las opciones se separan con una pausa más larga.
-    pausa = "; " if any("," in p or " o " in p for p in partes) else ", "
+    pausa = "; " if any("," in vt.para_la_voz(p) or " o " in p for p in partes) else ", "
     return f"¿Cuál? {pausa.join(partes[:-1])}{';' if pausa == '; ' else ''} o {partes[-1]}."
 
 
 def _familia_dicha(e: vb.Entrada) -> str:
-    return vt.nombre_hablado(vt.separar_medidas(e.nombre)[1]) if e.palabras else vt.nombre_hablado(e.nombre)
+    return vt.familia_en_frase(e.nombre) if e.palabras else vt.nombre_en_frase(e.nombre)
 
 
 def _medidas_dichas(entradas: list, conector: str = "y") -> str:
@@ -716,9 +718,9 @@ def _medidas_dichas(entradas: list, conector: str = "y") -> str:
     if all(len(m) == 1 and not isinstance(m[0][1], str) for m in medidas) and len({m[0][0] for m in medidas}) == 1:
         unidad = medidas[0][0][0]
         if unidad not in (vt.SUELTA, "%") and all(m[0][1] < 1000 or unidad not in ("g", "ml") for m in medidas):
-            numeros = [vt.medida_hablada(m[0], con_unidad=False) for m in medidas[:-1]]
-            return vt.lista_en_palabras([*numeros, vt.medida_hablada(medidas[-1][0])], conector)
-    return vt.lista_en_palabras([" ".join(vt.medida_hablada(x) for x in m) for m in medidas], conector)
+            numeros = [vt.medida_en_frase(m[0], con_unidad=False) for m in medidas[:-1]]
+            return vt.lista_en_palabras([*numeros, vt.medida_en_frase(medidas[-1][0])], conector)
+    return vt.lista_en_palabras([" ".join(vt.medida_en_frase(x) for x in m) for m in medidas], conector)
 
 
 # --------------------------------------------------------------------- #

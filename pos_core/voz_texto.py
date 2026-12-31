@@ -11,8 +11,9 @@ Dos mitades, las dos sin base de datos ni internet (se prueban solas):
   como "NATURA MAYO 475G." se dice "Natura mayonesa, cuatrocientos setenta y
   cinco gramos".
 
-En pantalla se muestra siempre el nombre y el número tal cual están en el
-sistema: esto es solo para la voz.
+La misma frase va también escrita en la pantalla, con los números en cifras:
+ahí las palabras cansan. Se arma una sola vez (ver "La misma frase, para la
+voz y para la pantalla").
 """
 
 import re
@@ -400,7 +401,7 @@ def lista_en_palabras(partes: list, conector: str = "y") -> str:
     partes = [p for p in partes if p]
     if len(partes) < 2:
         return "".join(partes)
-    ultima = sin_tildes(partes[-1])
+    ultima = sin_tildes(para_la_voz(partes[-1]))
     if conector == "y" and re.match(r"h?i(?![aeou])", ultima):
         conector = "e"
     elif conector == "o" and re.match(r"h?o", ultima):
@@ -442,8 +443,6 @@ _CON_TILDE = {sin_tildes(p): p for p in (
     "ébano ámbar maquinita débil fácil móvil útil frágil fútbol lápiz lápices ajíes champiñón jengibre "
     "plátano maracuyá fragancia pájaro tónica tónico cosmético mágico mágica gástrico aloé eucalipto orgánico "
     "orgánica pastelón cañón rincón sartén imán almacén desinfección solución expresión ración edición").split()}
-# Lo que ya está bien dicho sin tocar, pero sin tilde sería otra palabra.
-_CON_TILDE.pop("te", None)
 
 _RE_SIGLA = re.compile(r"^[bcdfghjklmnpqrstvwxyzñ]{1,4}$")
 _UNIDAD_HABLADA = {"g": ("gramo", "gramos"), "ml": ("mililitro", "mililitros"), "u": ("unidad", "unidades"),
@@ -499,7 +498,7 @@ def palabras_del_nombre(resto: str) -> list:
     return [p for p in texto.replace("&", " y ").replace("+", " ").split() if p != "/"]
 
 
-def _palabra_hablada(palabra: str) -> str:
+def _palabra_hablada(palabra: str, deletrear: bool = True) -> str:
     if palabra in ABREVIATURAS:
         return ABREVIATURAS[palabra]
     if palabra in _CON_TILDE:
@@ -507,14 +506,14 @@ def _palabra_hablada(palabra: str) -> str:
     if re.search(r"[a-z]{2}(c|s)ion$", palabra):
         return palabra[:-2] + "ón"
     if _RE_SIGLA.match(palabra) and palabra not in ("y", "x"):
-        return " ".join(palabra.upper())        # "KB" se deletrea
+        return (" " if deletrear else "").join(palabra.upper())
     return palabra
 
 
-def palabras_habladas(texto: str) -> str:
+def palabras_habladas(texto: str, deletrear: bool = True) -> str:
     """Un texto de la lista (un rubro, el nombre sin medidas) como se dice:
-    "ALMACEN" -> "almacén"."""
-    dicho = " ".join(_palabra_hablada(p) for p in palabras_del_nombre(texto))
+    "ALMACEN" -> "almacén". Una sigla se deletrea ("K B") solo para la voz."""
+    dicho = " ".join(_palabra_hablada(p, deletrear) for p in palabras_del_nombre(texto))
     return re.sub(r"\bsin sin TACC\b", "sin TACC", dicho)
 
 
@@ -530,3 +529,111 @@ def nombre_hablado(nombre: str) -> str:
     dichas = [medida_hablada(m) for m in medidas]
     completo = ", ".join(p for p in (texto, *dichas) if p) or (nombre or "").strip().lower()
     return completo[:1].upper() + completo[1:]
+
+
+# --------------------------------------------------------------------- #
+# La misma frase, para la voz y para la pantalla
+# --------------------------------------------------------------------- #
+
+# Lo que se dice de una forma y se lee de otra (un importe, un tamaño) va
+# adentro de la frase de las dos, entre marcas que ningún teclado escribe. Al
+# final sale una para la voz y otra para la pantalla: como se armaron juntas,
+# no pueden decir números distintos.
+_LAS_DOS = re.compile("\ue000([^\ue001]*)\ue001([^\ue002]*)\ue002")
+
+
+def _las_dos(escrito: str, dicho: str) -> str:
+    return dicho if escrito == dicho else f"\ue000{escrito}\ue001{dicho}\ue002"
+
+
+def _con_mayuscula(frase: str) -> str:
+    return frase[:1].upper() + frase[1:]
+
+
+def para_la_voz(frase: str) -> str:
+    return _con_mayuscula(_LAS_DOS.sub(r"\2", frase))
+
+
+def para_la_pantalla(frase: str) -> str:
+    return _con_mayuscula(_LAS_DOS.sub(r"\1", frase))
+
+
+def numero_en_cifras(valor: float, decimales: int = 2) -> str:
+    texto = f"{round(float(valor), decimales) + 0.0:.{decimales}f}"
+    return (texto.rstrip("0").rstrip(".") if "." in texto else texto).replace(".", ",")
+
+
+def entero_en_cifras(n: int) -> str:
+    return f"{int(n):,}".replace(",", ".")
+
+
+def pesos_en_cifras(valor: float) -> str:
+    """"$ 4.600", o "$ 2.450,50" si tiene centavos: igual que en la app."""
+    valor = round(float(valor or 0), 2)
+    texto = f"{abs(valor):,.2f}".replace(",", "#").replace(".", ",").replace("#", ".")
+    return ("-" if valor < 0 else "") + "$ " + texto.removesuffix(",00")
+
+
+def porcentaje_en_cifras(valor: float) -> str:
+    return numero_en_cifras(valor) + " %"
+
+
+def cantidad_en_cifras(n: int, singular: str = "unidad", plural: str = "unidades") -> str:
+    return f"{entero_en_cifras(n)} {singular if abs(int(n)) == 1 else plural}"
+
+
+def nombre_en_cifras(nombre: str) -> str:
+    """"NATURA MAYO 475G." -> "Natura mayonesa, 475 g". Uno con minúsculas lo
+    escribió una persona: ya se lee bien como está."""
+    if any(c.islower() for c in nombre or ""):
+        return nombre.strip()
+    medidas, resto = separar_medidas(nombre)
+    partes = [palabras_habladas(resto, deletrear=False), *map(medida_corta, medidas)]
+    return _con_mayuscula(", ".join(p for p in partes if p) or (nombre or "").strip())
+
+
+def pesos_en_frase(valor: float) -> str:
+    return _las_dos(pesos_en_cifras(valor), pesos_en_palabras(valor))
+
+
+def porcentaje_en_frase(valor: float) -> str:
+    return _las_dos(porcentaje_en_cifras(valor), porcentaje_en_palabras(valor))
+
+
+def numero_en_frase(valor: float, decimales: int = 2) -> str:
+    return _las_dos(numero_en_cifras(valor, decimales), numero_en_palabras(valor, decimales))
+
+
+def entero_en_frase(n: int, genero: str = "uno") -> str:
+    return _las_dos(entero_en_cifras(n), entero_en_palabras(n, genero))
+
+
+def cantidad_en_frase(n: int, singular: str = "unidad", plural: str = "unidades", femenino: bool = True) -> str:
+    return _las_dos(cantidad_en_cifras(n, singular, plural), cantidad_en_palabras(n, singular, plural, femenino))
+
+
+def fecha_en_frase(dia: date, hoy: date = None) -> str:
+    dicha = fecha_en_palabras(dia, hoy)
+    con_el_ano = f" de {dia.year}" if dicha.count(" de ") > 1 else ""
+    return _las_dos(f"{dia.day} de {MESES[dia.month - 1]}{con_el_ano}", dicha)
+
+
+def nombre_en_frase(nombre: str) -> str:
+    return _las_dos(nombre_en_cifras(nombre), nombre_hablado(nombre))
+
+
+def palabras_en_frase(texto: str) -> str:
+    return _las_dos(palabras_habladas(texto, deletrear=False), palabras_habladas(texto))
+
+
+def familia_en_frase(nombre: str) -> str:
+    """El nombre sin sus medidas: "NATURA MAYO 475G." -> "Natura mayonesa"."""
+    resto = separar_medidas(nombre)[1]
+    return _las_dos(_con_mayuscula(palabras_habladas(resto, deletrear=False)), _con_mayuscula(palabras_habladas(resto)))
+
+
+def medida_en_frase(medida: tuple, con_unidad: bool = True) -> str:
+    corta = medida_corta(medida)
+    if not con_unidad and not isinstance(medida[1], str):
+        corta = numero_en_cifras(medida[1], 3)
+    return _las_dos(corta, medida_hablada(medida, con_unidad))

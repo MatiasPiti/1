@@ -5,8 +5,9 @@ mismas funciones que usan el Panel, la Caja y el resto de la app. Ningún númer
 que se escucha lo dijo la IA.
 
 Cada respuesta trae dos cosas:
-- `decir`: la frase para la voz (los números en palabras, ver voz_texto).
-- `mostrar`: la tarjeta para la pantalla, con el nombre y los números exactos.
+- la frase, con cada número en palabras para la voz y en cifras para leerla
+  (las dos formas viajan juntas hasta el final, ver voz_texto).
+- la tarjeta para la pantalla, con el nombre y los números exactos.
 
 Es de SOLO LECTURA: acá no hay ninguna función que escriba.
 """
@@ -36,21 +37,7 @@ QUE_SE = ("Te puedo decir precios, costos, ganancias, IVA, stock, ofertas, alert
 # Lo que se muestra
 # --------------------------------------------------------------------- #
 
-def pesos(valor) -> str:
-    """"$ 4.600", o "$ 2.450,50" si tiene centavos: igual que en la app."""
-    valor = round(float(valor or 0), 2)
-    texto = f"{abs(valor):,.2f}".replace(",", "#").replace(".", ",").replace("#", ".")
-    if texto.endswith(",00"):
-        texto = texto[:-3]
-    return ("-" if valor < 0 else "") + "$ " + texto
-
-
-def porciento(valor) -> str:
-    return f"{round(float(valor), 2):g}".replace(".", ",") + " %"
-
-
-def cantidad(n, singular="unidad", plural="unidades") -> str:
-    return f"{n:,}".replace(",", ".") + " " + (singular if abs(n) == 1 else plural)
+pesos, porciento, cantidad = vt.pesos_en_cifras, vt.porcentaje_en_cifras, vt.cantidad_en_cifras
 
 
 def _fecha_corta(iso: str) -> str:
@@ -98,8 +85,8 @@ class Grupo:
     def dicho(self, campo) -> str:
         valores = self.valores(campo)
         if len(valores) < 2:
-            return vt.pesos_en_palabras(valores[0] if valores else 0)
-        return (f"entre {vt.pesos_en_palabras(valores[0])} y {vt.pesos_en_palabras(valores[-1])}, según el código")
+            return vt.pesos_en_frase(valores[0] if valores else 0)
+        return (f"entre {vt.pesos_en_frase(valores[0])} y {vt.pesos_en_frase(valores[-1])}, según el código")
 
     def escrito(self, campo) -> str:
         valores = self.valores(campo)
@@ -147,7 +134,7 @@ def _iva(g: Grupo) -> tuple:
         return ("no puedo saber el IVA, porque no tiene cargados los dos costos",
                 [renglon("IVA", "No se puede saber", detalle="faltan los costos")])
     iva, monto = ivas.pop(), lambda p: p["precio_compra"] - p["costo_sin_iva"]
-    return (f"lleva {vt.porcentaje_en_palabras(iva)} de IVA: {g.dicho(monto)} por unidad",
+    return (f"lleva {vt.porcentaje_en_frase(iva)} de IVA: {g.dicho(monto)} por unidad",
             [renglon("IVA", porciento(iva), detalle=f"{g.escrito(monto)} por unidad")])
 
 
@@ -180,8 +167,8 @@ def _ganancia(g: Grupo) -> tuple:
                    tono="alerta" if montos[0] < 0 else "normal")
     if en_oferta:
         return f"con la oferta le ganás {g.dicho(por_unidad)} por unidad", [fila]
-    porcentaje = vt.porcentaje_en_palabras(margenes[0]) if len(margenes) == 1 else (
-        f"entre {vt.numero_en_palabras(margenes[0], 1)} y {vt.porcentaje_en_palabras(margenes[-1])}")
+    porcentaje = vt.porcentaje_en_frase(margenes[0]) if len(margenes) == 1 else (
+        f"entre {vt.numero_en_frase(margenes[0], 1)} y {vt.porcentaje_en_frase(margenes[-1])}")
     return f"le ganás {porcentaje}: {g.dicho(por_unidad)} por unidad", [fila]
 
 
@@ -203,10 +190,10 @@ def _stock(g: Grupo) -> tuple:
     local = sum(int(p["stock"] or 0) for p in g.productos)
     afuera = _en_depositos(g)
     filas = [renglon("Stock en el local", cantidad(local))] + [renglon(f"En {n}", cantidad(u)) for n, u in afuera]
-    texto = f"hay {vt.cantidad_en_palabras(local)} en el local" if local else "el sistema tiene cero en el local"
+    texto = f"hay {vt.cantidad_en_frase(local)} en el local" if local else "el sistema tiene cero en el local"
     if afuera:
         total = sum(u for _, u in afuera)
-        texto += f", y {vt.entero_en_palabras(total, 'una')} en {_deposito_dicho(afuera[0][0]) if len(afuera) == 1 else 'los depósitos'}"
+        texto += f", y {vt.entero_en_frase(total, 'una')} en {_deposito_dicho(afuera[0][0]) if len(afuera) == 1 else 'los depósitos'}"
     return texto, filas
 
 
@@ -221,12 +208,12 @@ def _oferta(g: Grupo) -> tuple:
     if not con:
         return "no tiene ninguna oferta", [renglon("Oferta", "No tiene")]
     p, o = con[0], con[0]["oferta"]
-    que = {"PORCENTAJE": f"{vt.porcentaje_en_palabras(o['valor'])} de descuento",
-           "MONTO_FIJO": f"{vt.pesos_en_palabras(o['valor'])} menos",
+    que = {"PORCENTAJE": f"{vt.porcentaje_en_frase(o['valor'])} de descuento",
+           "MONTO_FIJO": f"{vt.pesos_en_frase(o['valor'])} menos",
            "PRECIO_FIJO": "un precio fijo"}.get(o["tipo_descuento"], "una oferta")
     hasta = date.fromisoformat(o["fecha_fin"][:10])
-    todos = "" if len(con) == len(g.productos) else f" en {vt.cantidad_en_palabras(len(con), 'código', 'códigos', False)}"
-    return (f"tiene {que}{todos}: queda en {vt.pesos_en_palabras(p['precio_efectivo'])}, hasta el {vt.fecha_en_palabras(hasta)}",
+    todos = "" if len(con) == len(g.productos) else f" en {vt.cantidad_en_frase(len(con), 'código', 'códigos', False)}"
+    return (f"tiene {que}{todos}: queda en {vt.pesos_en_frase(p['precio_efectivo'])}, hasta el {vt.fecha_en_frase(hasta)}",
             [renglon("Oferta", pesos(p["precio_efectivo"]),
                      detalle=f"{o['descripcion'] + ' · ' if o['descripcion'] else ''}hasta el {_fecha_corta(o['fecha_fin'])}")])
 
@@ -239,10 +226,10 @@ def _alerta(g: Grupo) -> tuple:
         return "no tiene ninguna alerta de stock", [renglon("Alerta de stock", "No tiene")]
     dichas, escritas = [], []
     if minimo:
-        dichas.append(f"cuando quedan {vt.entero_en_palabras(minimo)} o menos")
+        dichas.append(f"cuando quedan {vt.entero_en_frase(minimo)} o menos")
         escritas.append(f"con {minimo} o menos")
     if maximo:
-        dichas.append(f"cuando hay {vt.entero_en_palabras(maximo)} o más")
+        dichas.append(f"cuando hay {vt.entero_en_frase(maximo)} o más")
         escritas.append(f"con {maximo} o más")
     return (f"avisa {' y '.join(dichas)}, por {'una' if p['umbral_propio'] else 'la'} {propio}",
             [renglon("Alerta de stock", " y ".join(escritas).capitalize(), detalle=propio)])
@@ -250,9 +237,9 @@ def _alerta(g: Grupo) -> tuple:
 
 def _cuando_vence(dias: int) -> str:
     if dias < -1:
-        return f"venció hace {vt.cantidad_en_palabras(-dias, 'día', 'días', False)}"
+        return f"venció hace {vt.cantidad_en_frase(-dias, 'día', 'días', False)}"
     return {-1: "venció ayer", 0: "vence hoy", 1: "vence mañana"}.get(
-        dias) or f"vence en {vt.cantidad_en_palabras(dias, 'día', 'días', False)}"
+        dias) or f"vence en {vt.cantidad_en_frase(dias, 'día', 'días', False)}"
 
 
 def _fila_vencimiento(v: dict, con_nombre: bool) -> dict:
@@ -276,11 +263,11 @@ def _vencimiento(g: Grupo) -> tuple:
     lista = sorted(vistos.values(), key=lambda v: (v["fecha"], v["id"]))
     primero = lista[0]
     fecha = date.fromisoformat(primero["fecha"])
-    texto = f"{_cuando_vence(primero['dias_restantes'])}, el {vt.fecha_en_palabras(fecha)}"
+    texto = f"{_cuando_vence(primero['dias_restantes'])}, el {vt.fecha_en_frase(fecha)}"
     if primero["cantidad"]:
-        texto += f": son {vt.cantidad_en_palabras(primero['cantidad'])}" if primero["cantidad"] > 1 else ": es una unidad"
+        texto += f": son {vt.cantidad_en_frase(primero['cantidad'])}" if primero["cantidad"] > 1 else ": es una unidad"
     if len(lista) > 1:
-        texto += f". Tiene {vt.cantidad_en_palabras(len(lista) - 1, 'fecha más anotada', 'fechas más anotadas')}"
+        texto += f". Tiene {vt.cantidad_en_frase(len(lista) - 1, 'fecha más anotada', 'fechas más anotadas')}"
     return texto, [_fila_vencimiento(v, con_nombre=False) for v in lista]
 
 
@@ -299,7 +286,7 @@ def _movimientos(g: Grupo) -> tuple:
     n = abs(int(ultimo["cantidad"] or 0))
     plural, singular, _ = _TIPOS_DE_MOVIMIENTO.get(ultimo["tipo"], ("se ajustaron", "se ajustó", ""))
     cuando = _dia_dicho(date.fromisoformat(ultimo["fecha_hora"][:10]))
-    texto = f"el último movimiento fue {cuando}: {singular if n == 1 else plural} {vt.entero_en_palabras(n, 'una')}"
+    texto = f"el último movimiento fue {cuando}: {singular if n == 1 else plural} {vt.entero_en_frase(n, 'una')}"
     return texto, [renglon(_TIPOS_DE_MOVIMIENTO.get(m["tipo"], ("", "", "Ajuste"))[2],
                            f"{int(m['cantidad'] or 0):+d}",
                            detalle=datetime.fromisoformat(m["fecha_hora"]).strftime("%d/%m %H:%M")) for m in filas]
@@ -310,13 +297,13 @@ def _rubro(g: Grupo) -> tuple:
     if not p["categoria"]:
         return "no tiene rubro cargado", [renglon("Rubro", "Sin cargar")]
     sub = p["subrubro"]
-    return (f"está en {vt.palabras_habladas(p['categoria'])}" + (f", {vt.palabras_habladas(sub)}" if sub else ""),
+    return (f"está en {vt.palabras_en_frase(p['categoria'])}" + (f", {vt.palabras_en_frase(sub)}" if sub else ""),
             [renglon("Rubro", p["categoria"], detalle=sub)])
 
 
 def _codigo(g: Grupo) -> tuple:
     if len(g.codigos) > 1:
-        return (f"tiene {vt.cantidad_en_palabras(len(g.codigos), 'código', 'códigos', False)}, te los dejo en pantalla",
+        return (f"tiene {vt.cantidad_en_frase(len(g.codigos), 'código', 'códigos', False)}, te los dejo en pantalla",
                 [renglon("Código", c) for c in g.codigos])
     return "te dejo el código en pantalla", [renglon("Código", g.codigos[0])]
 
@@ -343,8 +330,8 @@ def producto(g: Grupo, datos: list) -> tuple:
     # Sin costo, "no tiene costo cargado" se dice una sola vez.
     frases = [leidos[d][0] for d in pedidos if not (d == "ganancia" and "costo" in pedidos and not _con_costo(g))]
     # "Natura mayonesa...: sale tanto; te cuesta tanto; y le ganás tanto."
-    corridas = len(frases) < 3 and not any(c in f for f in frases for c in ",:.")
-    decir = _frase(vt.nombre_hablado(g.nombre) + ":", vt.lista_en_palabras(frases) if corridas or len(frases) < 2 else
+    corridas = len(frases) < 3 and not any(c in vt.para_la_voz(f) for f in frases for c in ",:.")
+    decir = _frase(vt.nombre_en_frase(g.nombre) + ":", vt.lista_en_palabras(frases) if corridas or len(frases) < 2 else
                    "; ".join(frases[:-1]) + "; y " + frases[-1])
     renglones = []
     for d in pedidos:
@@ -378,10 +365,10 @@ def varios(grupos: list, dato: str) -> tuple:
     """(decir, tarjeta) de una lista: "todas las Natura"."""
     dato = dato if dato in _LEER else "precio"
     filas = [(g, _LEER[dato](g)) for g in grupos]
-    dichos = [f"{vt.nombre_hablado(g.nombre)}, {texto}" for g, (texto, _) in filas[:MAX_DICHOS]]
+    dichos = [f"{vt.nombre_en_frase(g.nombre)}, {texto}" for g, (texto, _) in filas[:MAX_DICHOS]]
     if len(grupos) > MAX_DICHOS:
-        decir = _frase(f"Son {vt.cantidad_en_palabras(len(grupos), 'producto', 'productos', False)}.",
-                       f"Te digo los primeros {vt.entero_en_palabras(MAX_DICHOS)} y te dejo el resto en pantalla.",
+        decir = _frase(f"Son {vt.cantidad_en_frase(len(grupos), 'producto', 'productos', False)}.",
+                       f"Te digo los primeros {vt.entero_en_frase(MAX_DICHOS)} y te dejo el resto en pantalla.",
                        ". ".join(dichos))
     else:
         decir = _frase(". ".join(dichos))
@@ -399,13 +386,13 @@ def filtro(nombre: str, datos: list):
     if f is None:
         return None
     productos = f["productos"]
-    dicho = f"El filtro {vt.nombre_hablado(nombre)}"
+    dicho = f"El filtro {vt.nombre_en_frase(nombre)}"
     if not productos:
         return _frase(dicho, "no tiene ningún producto activo"), tarjeta(nombre, [renglon("Productos", "0")])
     precios_f = sorted({round(p["precio_efectivo"], 2) for p in productos})
     costos = precios.resumen_costos(productos)
     unidades = sum(int(p["stock"] or 0) for p in productos)
-    cuantos = vt.cantidad_en_palabras(len(productos), "producto", "productos", False)
+    cuantos = vt.cantidad_en_frase(len(productos), "producto", "productos", False)
     escrito = pesos(precios_f[0]) if len(precios_f) == 1 else f"{pesos(precios_f[0])} a {pesos(precios_f[-1])}"
     filas = [renglon("Productos", str(len(productos)), tono="fuerte"), renglon("Precio", escrito, tono="fuerte"),
              renglon("Ganancia promedio", porciento(costos["ganancia_promedio"]) if costos["ganancia_promedio"] is not None
@@ -415,16 +402,16 @@ def filtro(nombre: str, datos: list):
     if costos["bajo_costo"]:
         filas.append(renglon("Por debajo del costo", cantidad(costos["bajo_costo"], "producto", "productos"), tono="alerta"))
     if "stock" in datos and "resumen" not in datos:
-        texto = f"suma {vt.cantidad_en_palabras(unidades)} en el local, entre {cuantos}"
+        texto = f"suma {vt.cantidad_en_frase(unidades)} en el local, entre {cuantos}"
         filas[3]["tono"] = "fuerte"
     else:
-        a_cuanto = ("todos a " if len(productos) > 1 else "a ") + vt.pesos_en_palabras(precios_f[0]) if len(precios_f) == 1 \
-            else f"de {vt.pesos_en_palabras(precios_f[0])} a {vt.pesos_en_palabras(precios_f[-1])}"
+        a_cuanto = ("todos a " if len(productos) > 1 else "a ") + vt.pesos_en_frase(precios_f[0]) if len(precios_f) == 1 \
+            else f"de {vt.pesos_en_frase(precios_f[0])} a {vt.pesos_en_frase(precios_f[-1])}"
         texto = f"tiene {cuantos}, {a_cuanto}"
         if costos["ganancia_promedio"] is not None:
-            texto += f". La ganancia promedio es {vt.porcentaje_en_palabras(costos['ganancia_promedio'])}"
+            texto += f". La ganancia promedio es {vt.porcentaje_en_frase(costos['ganancia_promedio'])}"
         if costos["bajo_costo"]:
-            texto += (f". Ojo: {vt.cantidad_en_palabras(costos['bajo_costo'], 'se vende', 'se venden', False)} "
+            texto += (f". Ojo: {vt.cantidad_en_frase(costos['bajo_costo'], 'se vende', 'se venden', False)} "
                       "por debajo del costo")
     nota = f"{len(f['faltantes'])} códigos de este filtro ya no existen." if len(f["faltantes"]) > 1 else (
         "Un código de este filtro ya no existe." if f["faltantes"] else None)
@@ -442,8 +429,8 @@ def _dia_dicho(dia: date, hoy: date = None) -> str:
     if diferencia in (0, 1):
         return ("hoy", "ayer")[diferencia]
     if 1 < diferencia < 7:
-        return f"el {vt.DIAS_SEMANA[dia.weekday()]} {vt.entero_en_palabras(dia.day)}"
-    return f"el {vt.fecha_en_palabras(dia, hoy)}"
+        return f"el {vt.DIAS_SEMANA[dia.weekday()]} {vt.entero_en_frase(dia.day)}"
+    return f"el {vt.fecha_en_frase(dia, hoy)}"
 
 
 def _dia_escrito(dia: date) -> str:
@@ -451,7 +438,7 @@ def _dia_escrito(dia: date) -> str:
 
 
 def _tickets(n: int) -> str:
-    return vt.cantidad_en_palabras(n, "ticket", "tickets", False)
+    return vt.cantidad_en_frase(n, "ticket", "tickets", False)
 
 
 def _ventas(periodo: str) -> tuple:
@@ -464,9 +451,9 @@ def _ventas(periodo: str) -> tuple:
             return "En los últimos siete días no hay ninguna venta registrada.", tarjeta(
                 "Ventas de los últimos 7 días", [renglon("Total", pesos(0), tono="fuerte")])
         mejor = max(dias, key=lambda d: d["total"])
-        texto = f"En los últimos siete días vendiste {vt.pesos_en_palabras(total)}, en {_tickets(tickets)}"
+        texto = f"En los últimos siete días vendiste {vt.pesos_en_frase(total)}, en {_tickets(tickets)}"
         if total:
-            texto += f". El mejor día fue {_dia_dicho(mejor['fecha'], hoy)}, con {vt.pesos_en_palabras(mejor['total'])}"
+            texto += f". El mejor día fue {_dia_dicho(mejor['fecha'], hoy)}, con {vt.pesos_en_frase(mejor['total'])}"
         filas = [renglon("Total", pesos(total), detalle=cantidad(tickets, "ticket", "tickets"), tono="fuerte")]
         filas += [renglon(_dia_escrito(d["fecha"]), pesos(d["total"]), detalle=cantidad(d["tickets"], "ticket", "tickets"))
                   for d in reversed(dias)]
@@ -487,8 +474,8 @@ def _ventas(periodo: str) -> tuple:
         return _frase(f"{cuando} no hay ninguna venta registrada"), tarjeta(
             f"Ventas: {_dia_escrito(elegido['fecha'])}", [renglon("Total", pesos(0), tono="fuerte")])
     promedio = elegido["total"] / elegido["tickets"]
-    texto = (f"{cuando} vendiste {vt.pesos_en_palabras(elegido['total'])}, en {_tickets(elegido['tickets'])}. "
-             f"El promedio es {vt.pesos_en_palabras(promedio)}")
+    texto = (f"{cuando} vendiste {vt.pesos_en_frase(elegido['total'])}, en {_tickets(elegido['tickets'])}. "
+             f"El promedio es {vt.pesos_en_frase(promedio)}")
     filas = [renglon("Total", pesos(elegido["total"]), tono="fuerte"), renglon("Tickets", str(elegido["tickets"])),
              renglon("Promedio por ticket", pesos(promedio))]
     if elegido is dias[-1]:
@@ -502,7 +489,7 @@ def _metodos_de_pago(periodo: str) -> tuple:
     if not por_metodo:
         return aviso + "Hoy todavía no hay ninguna venta registrada.", tarjeta(
             "Medios de pago de hoy", [renglon("Total", pesos(0))])
-    dichos = [f"en {m['metodo_pago'].lower()}, {vt.pesos_en_palabras(m['total'])}" for m in por_metodo]
+    dichos = [f"en {m['metodo_pago'].lower()}, {vt.pesos_en_frase(m['total'])}" for m in por_metodo]
     return aviso + _frase("Hoy se cobró", vt.lista_en_palabras(dichos)), tarjeta(
         "Medios de pago de hoy", [renglon(m["metodo_pago"].capitalize(), pesos(m["total"]),
                                           detalle=cantidad(m["tickets"], "ticket", "tickets"), tono="fuerte")
@@ -519,7 +506,7 @@ def _mas_vendidos(periodo: str) -> tuple:
     top = panel_celular.resumen_dashboard(clave, limite_top=10)["top_productos"]
     if not top:
         return _frase(f"{cuando} no hay ninguna venta registrada"), tarjeta(titulo, [renglon("Sin ventas", "0")])
-    dichos = [f"{vt.nombre_hablado(t['nombre'])}, con {vt.cantidad_en_palabras(int(t['cantidad']))}" for t in top[:3]]
+    dichos = [f"{vt.nombre_en_frase(t['nombre'])}, con {vt.cantidad_en_frase(int(t['cantidad']))}" for t in top[:3]]
     return _frase(f"{cuando} lo que más se vendió fue", "; ".join(dichos)), tarjeta(
         titulo, [renglon(t["nombre"], cantidad(int(t["cantidad"])), detalle=pesos(t["importe"])) for t in top])
 
@@ -531,12 +518,12 @@ def _alertas_del_negocio(periodo: str) -> tuple:
     bajos, altos = [a for a in lista if a["tipo"] == "BAJO"], [a for a in lista if a["tipo"] != "BAJO"]
     partes = []
     if bajos:
-        partes.append(f"{vt.cantidad_en_palabras(len(bajos), 'producto', 'productos', False)} con stock bajo")
+        partes.append(f"{vt.cantidad_en_frase(len(bajos), 'producto', 'productos', False)} con stock bajo")
     if altos:
-        partes.append(f"{vt.cantidad_en_palabras(len(altos), 'producto', 'productos', False)} con stock de más")
+        partes.append(f"{vt.cantidad_en_frase(len(altos), 'producto', 'productos', False)} con stock de más")
     texto = f"Hay {vt.lista_en_palabras(partes)}"
     if len(lista) <= MAX_DICHOS:
-        texto += ": " + "; ".join(vt.nombre_hablado(a["nombre"]) for a in lista)
+        texto += ": " + "; ".join(vt.nombre_en_frase(a["nombre"]) for a in lista)
     return _frase(texto), tarjeta("Alertas de stock", [
         renglon(a["nombre"], cantidad(a["stock"]), detalle="stock bajo" if a["tipo"] == "BAJO" else "stock de más")
         for a in lista], subtitulo=cantidad(len(lista), "producto", "productos"),
@@ -546,15 +533,15 @@ def _alertas_del_negocio(periodo: str) -> tuple:
 def _vencimientos_del_negocio(periodo: str) -> tuple:
     vista = vencimientos.vista("avisar")
     if not vista["lista"]:
-        cuando = vt.cantidad_en_palabras(vista["dias_aviso"], "día", "días", False)
+        cuando = vt.cantidad_en_frase(vista["dias_aviso"], "día", "días", False)
         return f"No hay nada vencido ni que venza en los próximos {cuando}.", tarjeta(
             "Vencimientos", [renglon("Para mirar", "Nada")])
     partes = []
     if vista["vencidos"]:
-        partes.append(f"{vt.entero_en_palabras(vista['vencidos'])} vencido{'' if vista['vencidos'] == 1 else 's'}")
+        partes.append(f"{vt.entero_en_frase(vista['vencidos'])} vencido{'' if vista['vencidos'] == 1 else 's'}")
     if vista["por_vencer"]:
-        partes.append(f"{vt.entero_en_palabras(vista['por_vencer'])} por vencer")
-    dichos = [f"{vt.nombre_hablado(v['nombre'])}, que {_cuando_vence(v['dias_restantes'])}" for v in vista["lista"][:3]]
+        partes.append(f"{vt.entero_en_frase(vista['por_vencer'])} por vencer")
+    dichos = [f"{vt.nombre_en_frase(v['nombre'])}, que {_cuando_vence(v['dias_restantes'])}" for v in vista["lista"][:3]]
     return _frase(f"Hay {vt.lista_en_palabras(partes)}. Lo más urgente:", "; ".join(dichos)), tarjeta(
         "Vencimientos", [_fila_vencimiento(v, con_nombre=True) for v in vista["lista"]])
 
@@ -563,8 +550,8 @@ def _ofertas_del_negocio(periodo: str) -> tuple:
     lista = [o for o in panel_celular.ofertas_para_pantalla("activas") if o["vigente"]]
     if not lista:
         return "No hay ninguna oferta andando.", tarjeta("Ofertas", [renglon("Ofertas", "Ninguna")])
-    dichos = [f"{vt.nombre_hablado(o['nombre'])} a {vt.pesos_en_palabras(o['precio_que_cobra'])}" for o in lista[:MAX_DICHOS]]
-    texto = f"Hay {vt.cantidad_en_palabras(len(lista), 'oferta', 'ofertas')}"
+    dichos = [f"{vt.nombre_en_frase(o['nombre'])} a {vt.pesos_en_frase(o['precio_que_cobra'])}" for o in lista[:MAX_DICHOS]]
+    texto = f"Hay {vt.cantidad_en_frase(len(lista), 'oferta', 'ofertas')}"
     texto += ": " if len(lista) <= MAX_DICHOS else ". Las últimas son "
     return _frase(texto + "; ".join(dichos)), tarjeta("Ofertas", [
         renglon(o["nombre"], pesos(o["precio_que_cobra"]),
@@ -579,8 +566,8 @@ def _quitados(periodo: str) -> tuple:
         texto = "Hoy no se quitó nada del carrito"
     else:
         n = r["hoy"]["lineas"]
-        texto = (f"Hoy se {'quitó' if n == 1 else 'quitaron'} {vt.cantidad_en_palabras(n, 'línea', 'líneas')} del carrito, "
-                 f"por {vt.pesos_en_palabras(r['hoy']['importe'])}. Lo último fue {vt.nombre_hablado(de_hoy[0]['nombre'])}")
+        texto = (f"Hoy se {'quitó' if n == 1 else 'quitaron'} {vt.cantidad_en_frase(n, 'línea', 'líneas')} del carrito, "
+                 f"por {vt.pesos_en_frase(r['hoy']['importe'])}. Lo último fue {vt.nombre_en_frase(de_hoy[0]['nombre'])}")
     return _frase(texto), tarjeta("Quitado del carrito", [
         renglon(x["nombre"], pesos(x["subtotal"]),
                 detalle=datetime.fromisoformat(x["fecha_hora"]).strftime("%d/%m %H:%M") + f" · {cantidad(int(x['cantidad']))}")
@@ -591,9 +578,9 @@ def _depositos(periodo: str) -> tuple:
     lista = depositos.listar_depositos()
     if not lista:
         return "No hay ningún depósito cargado.", tarjeta("Depósitos", [renglon("Depósitos", "Ninguno")])
-    dichos = [f"{d['nombre']}, con {vt.cantidad_en_palabras(d['unidades'])} de "
-              f"{vt.cantidad_en_palabras(d['productos_con_stock'], 'producto', 'productos', False)}" for d in lista[:MAX_DICHOS]]
-    return _frase(f"Hay {vt.cantidad_en_palabras(len(lista), 'depósito', 'depósitos', False)}:", "; ".join(dichos)), tarjeta(
+    dichos = [f"{d['nombre']}, con {vt.cantidad_en_frase(d['unidades'])} de "
+              f"{vt.cantidad_en_frase(d['productos_con_stock'], 'producto', 'productos', False)}" for d in lista[:MAX_DICHOS]]
+    return _frase(f"Hay {vt.cantidad_en_frase(len(lista), 'depósito', 'depósitos', False)}:", "; ".join(dichos)), tarjeta(
         "Depósitos", [renglon(d["nombre"], cantidad(d["unidades"]),
                               detalle=cantidad(d["productos_con_stock"], "producto", "productos")) for d in lista])
 

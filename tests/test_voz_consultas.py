@@ -16,6 +16,8 @@ Lo que se cuida, en orden de lo que más caro saldría:
   se entendió.
 - Sin la IA (sin clave, sin internet, sin saldo) contesta igual lo que entiende
   sola, y en lo demás pregunta.
+- Lo que se lee en la pantalla ("$ 4.200") es lo mismo que se escucha ("cuatro
+  mil doscientos pesos"), en TODAS las respuestas de esta prueba.
 """
 import json
 import os
@@ -46,6 +48,24 @@ def verificar(condicion, texto_ok, texto_falla):
     return condicion
 
 
+respuestas = []
+
+
+def lo_que_no_coincide(r):
+    """Lo que se lee y no es lo que se escucha (o al revés). Vacío si está bien."""
+    dicho, leido = r["decir"], r["leer"]
+    mal = [c for c in dicho + leido if "\ue000" <= c <= "\ue002"]
+    # el nombre de un depósito es el que le puso el empleado, con sus números
+    mal += re.findall(r"\d+", re.sub(r"[Dd]epósito \d+", "", dicho))
+    mal += [p for p in ("pesos", "por ciento", "gramos", "litros") if p in leido]
+    for importe in re.findall(r"\$ ([\d.]+(?:,\d\d)?)", leido):
+        if vt.pesos_en_palabras(float(importe.replace(".", "").replace(",", "."))) not in dicho:
+            mal.append(f"$ {importe}")
+    mal += [f"{p} %" for p in re.findall(r"([\d,]+) %", leido)
+            if vt.porcentaje_en_palabras(float(p.replace(",", "."))) not in dicho]
+    return mal
+
+
 class Charla:
     """Leo hablando: cada frase lleva el contexto que devolvió la anterior,
     como lo hace el celular."""
@@ -57,6 +77,7 @@ class Charla:
         # Lo que viaja al celular y vuelve es JSON: si algo no lo es, se ve acá.
         self.ultima = json.loads(json.dumps(r))
         self.contexto = self.ultima["contexto"]
+        respuestas.append(self.ultima)
         return self.ultima
 
     def dice(self, texto, *alternativas):
@@ -447,6 +468,12 @@ verificar(r["estado"] == vc.NO_ENTENDI and "No encontré ese filtro" in r["decir
 r = Charla().dice("el filtro mate cocido y té")
 verificar(titulo(r) == "Mate cocido y té" and r["abrir"] == {"pantalla": "filtro", "nombre": "Mate cocido y té"}
           and "un producto" in r["decir"], "con el nombre completo contesta y deja abrirlo", str(r))
+
+print("\n== Lo que se lee es lo que se escucha ==")
+distintas = [(lo_que_no_coincide(r), r["decir"], r["leer"]) for r in respuestas if lo_que_no_coincide(r)]
+verificar(not distintas, f"en las {len(respuestas)} respuestas de esta prueba", str(distintas[:5]))
+verificar(sum("$ " in r["leer"] for r in respuestas) > 40, "y la mayoria trae algun importe",
+          f"solo {sum('$ ' in r['leer'] for r in respuestas)} de {len(respuestas)} traen un importe")
 
 print()
 print("TODO OK" if not fallos else f"{len(fallos)} FALLAS")

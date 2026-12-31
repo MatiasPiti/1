@@ -16,6 +16,7 @@
     {
      "estado": "respondida",
      "decir": "Natura mayonesa, cuatrocientos setenta y cinco gramos: sale cuatro mil doscientos pesos.",
+     "leer": "Natura mayonesa, 475 g: sale $ 4.200.",
      "escuchar": false,
      "mostrar": {
       "titulo": "NATURA MAYO 475G.",
@@ -77,6 +78,7 @@
     {
      "estado": "respondida",
      "decir": "Hoy vendiste nueve mil pesos, en dos tickets. El promedio es cuatro mil quinientos pesos.",
+     "leer": "Hoy vendiste $ 9.000, en 2 tickets. El promedio es $ 4.500.",
      "escuchar": false,
      "mostrar": {
       "titulo": "Ventas: Miércoles 30/12",
@@ -129,6 +131,7 @@
     {
      "estado": "respondida",
      "decir": "El filtro Mayonesas tiene cuatro productos, de mil cuatrocientos pesos a siete mil pesos. La ganancia promedio es cuarenta por ciento.",
+     "leer": "El filtro Mayonesas tiene 4 productos, de $ 1.400 a $ 7.000. La ganancia promedio es 40 %.",
      "escuchar": false,
      "mostrar": {
       "titulo": "Mayonesas",
@@ -184,6 +187,7 @@
     {
      "estado": "pregunta",
      "decir": "¿Cuál? Lavandinas o Mayonesas.",
+     "leer": "¿Cuál? Lavandinas o Mayonesas.",
      "escuchar": true,
      "mostrar": null,
      "opciones": [
@@ -227,6 +231,7 @@
     {
      "estado": "no_se",
      "decir": "Los cambios todavía no los hago por voz. Te dejo el botón para abrir Natura mayonesa, cuatrocientos setenta y cinco gramos.",
+     "leer": "Los cambios todavía no los hago por voz. Te dejo el botón para abrir Natura mayonesa, 475 g.",
      "escuchar": false,
      "mostrar": null,
      "opciones": [],
@@ -252,6 +257,7 @@
     {
      "estado": "pregunta",
      "decir": "Hola. ¿Qué querés saber?",
+     "leer": "Hola. ¿Qué querés saber?",
      "escuchar": true,
      "mostrar": null,
      "opciones": [],
@@ -272,6 +278,7 @@
     {
      "estado": "respondida",
      "decir": "Te puedo decir precios, costos, ganancias, IVA, stock, ofertas, alertas y vencimientos de un producto, los datos de un filtro, y lo que se vendió hoy o en los últimos siete días.",
+     "leer": "Te puedo decir precios, costos, ganancias, IVA, stock, ofertas, alertas y vencimientos de un producto, los datos de un filtro, y lo que se vendió hoy o en los últimos siete días.",
      "escuchar": false,
      "mostrar": {
       "titulo": "Qué me podés preguntar",
@@ -297,6 +304,7 @@
     {
      "estado": "no_entendi",
      "decir": "No te entendí. ¿Me lo decís de nuevo?",
+     "leer": "No te entendí. ¿Me lo decís de nuevo?",
      "escuchar": true,
      "mostrar": null,
      "opciones": [],
@@ -320,6 +328,7 @@
     {
      "estado": "pregunta",
      "decir": "¿Cuál? Coca cola de quinientos mililitros, un litro y medio o dos litros y cuarto; o Coca cola lata.",
+     "leer": "¿Cuál? Coca cola de 500 ml, 1,5 L o 2,25 L; o Coca cola lata.",
      "escuchar": true,
      "mostrar": null,
      "opciones": [
@@ -379,6 +388,7 @@
     {
      "estado": "pregunta",
      "decir": "Natura mayonesa hay de ciento dieciocho, doscientos treinta y siete, cuatrocientos setenta y cinco y novecientos cincuenta gramos. ¿Cuál?",
+     "leer": "Natura mayonesa hay de 118, 237, 475 y 950 g. ¿Cuál?",
      "escuchar": true,
      "mostrar": null,
      "opciones": [
@@ -438,6 +448,7 @@
     {
      "estado": "respondida",
      "decir": "Natura mayonesa, cuatrocientos setenta y cinco gramos: sale cuatro mil doscientos pesos.",
+     "leer": "Natura mayonesa, 475 g: sale $ 4.200.",
      "escuchar": false,
      "mostrar": {
       "titulo": "NATURA MAYO 475G.",
@@ -503,6 +514,7 @@
     {
      "estado": "pregunta",
      "decir": "No te entendí del todo. Natura mayonesa hay de ciento dieciocho, doscientos treinta y siete, cuatrocientos setenta y cinco y novecientos cincuenta gramos. ¿Cuál?",
+     "leer": "No te entendí del todo. Natura mayonesa hay de 118, 237, 475 y 950 g. ¿Cuál?",
      "escuchar": true,
      "mostrar": null,
      "opciones": [
@@ -565,6 +577,7 @@
     {
      "estado": "respondida",
      "decir": "Natura mayonesa, cuatrocientos setenta y cinco gramos: sale cuatro mil doscientos pesos.",
+     "leer": "Natura mayonesa, 475 g: sale $ 4.200.",
      "escuchar": false,
      "mostrar": {
       "titulo": "NATURA MAYO 475G.",
@@ -621,11 +634,12 @@
       "codigo": "2002"
      },
      "aviso": null,
-     "audio": "07b5087123588078"
+     "audio": "ee574516c0946f96"
     },
     {
      "estado": "pregunta",
      "decir": "¿De qué producto?",
+     "leer": "¿De qué producto?",
      "escuchar": true,
      "mostrar": null,
      "opciones": [],
@@ -648,6 +662,7 @@
     {
      "estado": "respondida",
      "decir": "Natura mayonesa, cuatrocientos setenta y cinco gramos: sale cuatro mil doscientos pesos; te cuesta tres mil pesos; y le ganás cuarenta por ciento: mil doscientos pesos por unidad.",
+     "leer": "Natura mayonesa, 475 g: sale $ 4.200; te cuesta $ 3.000; y le ganás 40 %: $ 1.200 por unidad.",
      "escuchar": false,
      "mostrar": {
       "titulo": "NATURA MAYO 475G.",
@@ -707,6 +722,7 @@
     {
      "estado": "pregunta",
      "decir": "Decime cuál es, entonces.",
+     "leer": "Decime cuál es, entonces.",
      "escuchar": true,
      "mostrar": null,
      "opciones": [],
@@ -725,71 +741,9 @@
      "audio": null
     },
     {
-     "estado": "respondida",
-     "decir": "Natura mayonesa, cuatrocientos setenta y cinco gramos: sale cuatro mil doscientos pesos; te cuesta tres mil pesos; y le ganás cuarenta por ciento: mil doscientos pesos por unidad.",
-     "escuchar": false,
-     "mostrar": {
-      "titulo": "NATURA MAYO 475G.",
-      "subtitulo": "ALMACEN",
-      "renglones": [
-       {
-        "etiqueta": "Precio",
-        "valor": "$ 4.200",
-        "detalle": null,
-        "tono": "fuerte"
-       },
-       {
-        "etiqueta": "Costo",
-        "valor": "$ 3.000",
-        "detalle": "con IVA",
-        "tono": "fuerte"
-       },
-       {
-        "etiqueta": "Ganancia",
-        "valor": "40 %",
-        "detalle": "$ 1.200 por unidad",
-        "tono": "fuerte"
-       },
-       {
-        "etiqueta": "IVA",
-        "valor": "21 %",
-        "detalle": "$ 520,66 por unidad",
-        "tono": "normal"
-       },
-       {
-        "etiqueta": "Stock en el local",
-        "valor": "0 unidades",
-        "detalle": null,
-        "tono": "normal"
-       }
-      ],
-      "nota": null
-     },
-     "opciones": [],
-     "contexto": {
-      "codigo": "2002",
-      "filtro": null,
-      "negocio": null,
-      "periodo": "ninguno",
-      "datos": [],
-      "dicho": "{'a': 1}",
-      "pregunta": null
-     },
-     "apodo": {
-      "id": 3,
-      "dicho": "{'a': 1}",
-      "nuevo": true
-     },
-     "abrir": {
-      "pantalla": "producto",
-      "codigo": "2002"
-     },
-     "aviso": null,
-     "audio": null
-    },
-    {
      "estado": "no_entendi",
      "decir": "Eso ya no está en la lista.",
+     "leer": "Eso ya no está en la lista.",
      "escuchar": false,
      "mostrar": null,
      "opciones": [],
@@ -810,6 +764,7 @@
     {
      "estado": "pregunta",
      "decir": "No te entendí del todo. ¿Decís Natura mayonesa, cuatrocientos setenta y cinco gramos?",
+     "leer": "No te entendí del todo. ¿Decís Natura mayonesa, 475 g?",
      "escuchar": true,
      "mostrar": null,
      "opciones": [
@@ -904,7 +859,7 @@
       "dicho": "la mayonesa natura grande",
       "codigo": "2002",
       "nombre": "NATURA MAYO 475G.",
-      "creado_en": "2026-12-30T23:10:21.666"
+      "creado_en": "2026-12-30T23:45:31.932"
      }
     ]
    ]
