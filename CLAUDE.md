@@ -63,7 +63,11 @@ como artefacto, y `scripts/pasar_build_al_pendrive.sh` lo pasa al pendrive desde
    "Otter - PIN del celular"), nunca por SSH ni en un chat. El del **empleado del depósito** igual:
    en la PC ("Otter - PIN del depósito"), lo escribe Leo o el empleado con Leo al lado, y **tiene que
    ser distinto del de Leo** (con el mismo, el empleado entraría a la app de Leo; el sistema no lo deja). El `bot_token` nunca viaja al celular;
-   `ApiCelular.exe diagnostico` no imprime IPs y la app muestra la IP de la PC tapada.
+   `ApiCelular.exe diagnostico` no imprime IPs y la app muestra la IP de la PC tapada. **Las claves de la
+   voz** (la de la IA y la de Microsoft, 31/12/2026) cuestan plata: se cargan en la PC con
+   `ApiCelular.exe definir-clave-ia` / `definir-voz-microsoft` (por SSH se puede: llegan por la entrada,
+   nunca como argumento) y viven solo en `api_celular\voz.json`. Nunca van a un chat, a `config.ini` (la
+   API remota lo entrega entero) ni al celular.
 5. La cuenta de Tailscale es de Matías y es la llave de la red de todos los clientes:
    **2FA activado**, y **escribir las ACLs antes de sumar un segundo cliente** — si no, los
    clientes se ven entre sí. Lo mismo antes de sumar **el celular del empleado del depósito**
@@ -1815,10 +1819,9 @@ que decir el nombre exacto ("subí 300 pesos al costo de la mayonesa natura gran
 está claro **pregunte las veces que haga falta: "es preferible que pregunte antes de equivocarse"**.
 Y antes, que la app de Leo tenga **todas** las funciones que él ya tiene en la laptop.
 
-**El plan, en 4 fases. Aprobó y se hizo SOLO la 1; las otras no se empiezan sin su OK:**
-1. **Completar la app de Leo** (hecha, abajo).
-2. Voz para **consultas** (no cambia nada). Ahí se elige la voz y hace falta la clave de la IA, que se
-   paga por uso.
+**El plan, en 4 fases. Aprobó la 1 y la 2; la 3 y la 4 no se empiezan sin su OK:**
+1. **Completar la app de Leo** (hecha, abajo; pull request 8).
+2. Voz para **consultas**, que no cambia nada (programada el 31/12/2026: ver la sección siguiente).
 3. Voz para **órdenes**, con confirmación y "deshacé lo último".
 4. Voz en **Otter Depósito**, sin costos ni cambios de precio.
 
@@ -1862,9 +1865,75 @@ TODOS los umbrales propios".
   PC, copiadas; `servidor_falso_test.dart` las compara con las respuestas reales).
 - **No se probó en un celular real** (solo en el CI y en pruebas con la pantalla de un celular).
 
+### LA VOZ: CONSULTAS (fase 2, 31/12/2026) — leer antes de tocar `pos_core/voz_*` o la app de Leo
+
+Leo toca el micrófono, pregunta («¿a cuánto está la natura grande?», «¿y el costo?») y la app contesta en
+voz alta y por escrito. **Está en la rama `claude/voz-consultas`, que sale de la del pull request 8: se
+mergea después de ese. Nada desplegado, y sin probar con la IA de verdad, con la voz de Microsoft ni en un
+celular** (las pruebas usan la librería real contra servidores de mentira, `tests/_ia_de_mentira.py`).
+Contrato 5, API 2.5.0, app 2.4.0. Cómo se usa y cómo se cargan las claves: `apps/movil_dueno/README.md`,
+secciones 3.5 y 5.1.
+
+**Decisiones (las aprobó Matías con el plan, no re-litigar):**
+- **La IA no contesta: llena una ficha** (qué quiso saber y de qué producto de una lista de ~40 nombres).
+  El número lo lee la PC de la base y lo dice con frases propias. Así una IA que se equivoca puede, a lo
+  sumo, entender otra cosa —y el nombre del producto se dice siempre—, nunca inventar un precio. No le
+  llega ningún precio, costo, stock ni venta. Las voces "en vivo" todo en uno se descartaron por eso.
+- **Primero la PC sola, después la IA, y ante la duda pregunta.** Si TODAS las palabras de la frase se
+  explican, contesta la PC (al instante y gratis); si queda una sin explicar, va a la IA; y si entra más
+  de un producto o un tamaño que no dijo, pregunta, **haya elegido lo que haya elegido la IA** (`aclarar`).
+  Sin IA (sin clave, saldo, internet o pasado el tope de 300 por día) sigue andando y pregunta más.
+- **"La grande" se aprende** (`Voz_Apodos`) solo si con eso alcanza para saber cuál es la próxima vez, y
+  "No era ese" lo olvida. Va por `uuid_unico`, como los depósitos.
+- **Es de solo lectura**: "subile 300 pesos" se entiende y contesta que por voz todavía no.
+- **Lo que se escucha va en palabras y lo que se lee en cifras** (`decir` / `leer`): "4.600" leído por una
+  voz sintética puede salir "cuatro punto seiscientos".
+- Lo escrito no se contesta en voz alta (hay clientes adelante). Lo que se preguntó queda en
+  `logs\api_celular_voz.log`: es lo que se mira cuando Leo diga "no me entiende".
+
+**Cómo está hecho:** `voz_texto` (medidas y números dichos), `voz_buscador` (los nombres, y cuándo hay que
+preguntar), `voz_consultas` (la charla), `voz_respuestas` (las frases y las tarjetas), `voz_ia`, `voz_apodos`
+y `voz_microsoft`; rutas `/api/voz/...`; en la app, `lib/voz/` y `pantallas/voz.dart`. Tablas nuevas
+`Voz_Apodos` y `Voz_Uso` (`CREATE TABLE IF NOT EXISTS`; `db.TABLAS_VOZ` está entre las opcionales: sin
+ellas la voz anda igual, sin acordarse). La charla no vive en la PC: el `contexto` va y viene con el celular.
+
+**Lo que costó, para la próxima:**
+- La librería `anthropic` va con la versión fija, como todo lo de `requirements.txt` que usa ApiCelular, y se
+  importa recién al usarla: si faltara, la API arranca igual. `temperature`, `top_p` y `top_k` dan error 400.
+- **Una frase corta quiere decir otra cosa según de qué venían hablando**: "¿cuánto hay?" después de un
+  producto contestaba las ventas del día. Y una cantidad cambia la respuesta: "¿cuánto salen dos cocas?" se
+  contesta "la unidad". Al sumarle frases a la PC sola, probarlas también **en medio de una charla**.
+- El 22 % de los nombres se diferencia de otro solo por el tamaño: por eso el tamaño se pregunta siempre.
+- **El celular pega y separa las marcas como le parece**: "bonobon" es BON O BON y "rosa monte", ROSAMONTE.
+  Se arregla al entrar la frase (`Indice.como_en_la_lista`), porque a la IA solo le llegan los nombres que
+  la PC encuentra parecidos: lo que la PC no encuentra, la IA tampoco lo puede elegir. Ojo con las palabras
+  de preguntar: "¿a cuánto la COMPRO?" no es la marca COM PRO, ni "casi NO", CASINO.
+- **Un número puede ser del nombre y no un tamaño** (9 DE ORO, MACH 3, 0000, 70%, N°40, DOS ANCLAS), y
+  "cero" es cuál, no cuánto (coca CERO). "Filtro" también es el de armar cigarrillos: "el filtro OCB" es un
+  producto; "el grupo", siempre uno de Otter.
+- En Flutter, un `late final x = context.read(...)` que recién se usa en `dispose` revienta al salir de la
+  pantalla: se lee en `initState`.
+
+**El examen** (`scripts/examen_voz.py`) les hace a las tres IA las mismas preguntas con el código de la PC y
+los nombres reales, y dice cuántas entendió cada una, los segundos y lo que cuesta. Con 79 frases escritas
+por Claude (no por Leo), la PC sola: 48 bien, 30 preguntó y ofreció la correcta, 1 no entendió, 0
+equivocadas. Y nombrándole los 2.456 nombres de la lista vieja como los diría una persona: 2.426 los contestó
+de una, 30 preguntó y **ninguno lo contestó por otro**. El archivo de las frases y el catálogo **nunca se
+suben** (repo público).
+
 ## Lo que falta hacer
 
 **Pendiente:**
+- [ ] **La voz (fase 2): lo que falta de Matías** (31/12/2026). (1) 30 a 50 preguntas como las haría Leo,
+      en audio o escritas; (2) una cuenta en platform.claude.com con saldo prepago y la recarga automática
+      apagada (la clave **no** va por chat: en la sesión de Claude, con el formulario seguro); (3) qué voz
+      (Elena o Tomás, de Microsoft, que necesitan una cuenta de Azure; mientras tanto habla la del
+      celular) y quién paga. Con 1 y 2 se corre el examen y se elige la IA: hasta entonces viene puesta
+      `opus`, que es la más cara y la que Anthropic obliga a guardar 30 días lo que se le manda.
+- [ ] **Desplegar la voz**, después de lo de Leo (abajo): mergear `claude/voz-consultas`, la PC del local con el
+      build de `main` (cambian `pos_core`, `sql` —solo tablas nuevas, las crea el servicio— y `ApiCelular`),
+      cargar la clave en la PC, el tag `movil-v2.4.0` y el APK en el celular de Leo. Probar en el celular de
+      Matías antes: es lo primero que se prueba con un micrófono de verdad.
 - [ ] **Desplegar la app de Leo completa (30/12/2026).** Primero la PC del local (build completo de
       `main` por SSH: cambian `pos_core` y `ApiCelular`), después el tag `movil-v2.3.0` desde la laptop de
       Matías y el APK en el celular de Leo. La app nueva contra la PC de hoy (contrato 3) anda igual, y en
@@ -2422,8 +2491,8 @@ for app in movil_comun movil_dueno movil_deposito; do (cd apps/$app && flutter p
   las del `paths` del workflow (`!scripts/**.txt` allá es `:(exclude)scripts/*.txt` acá): si cambia
   una, cambiar la otra. La única diferencia: el script saltea también a sí mismo, su prueba,
   `tests/README.md`, **las apps del celular (`apps/movil_*`, desde el 5/12/2026)** y lo de actualizar
-  por SSH (`actualizar_por_ssh.sh`, `otter_remoto.ps1` y su prueba, 12/12/2026), que no cambian
-  ningún `.exe` (el workflow sí corre con ellos, para probarlos y armar los APK). Así, un arreglo del
+  por SSH (`actualizar_por_ssh.sh`, `otter_remoto.ps1` y su prueba, 12/12/2026) y el examen de la voz
+  (`examen_voz.py` y su prueba, 31/12/2026), que no cambian ningún `.exe` (el workflow sí corre con ellos, para probarlos y armar los APK). Así, un arreglo del
   script o de una app del celular no obliga a bajar otros 750 MB: si hay varios builds del mismo
   código, usa el ya bajado. **Ojo: lo que cuenta es el script de la laptop**: con uno anterior al
   5/12, un cambio de la app del depósito en `main` le pide el build nuevo; `git pull` antes. **La vuelta atrás, sin otra computadora** (el Actualizador borra

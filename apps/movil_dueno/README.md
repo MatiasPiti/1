@@ -3,6 +3,7 @@
 App para el celular de Leo con lo mismo que tiene en la laptop: dashboard, stock (con el lector de
 códigos por cámara), precios con la cadena Costo S/IVA → Precio Costo → % Ganancia → Precio Final,
 filtros y edición masiva, ofertas, facturas PDF, alertas, vencimientos y lo que se quitó del carrito.
+Y se le puede **preguntar hablando**: «¿a cuánto está la coca de litro y medio?», «¿y el costo?» (sección 5.1).
 
 Habla con **ApiCelular**, un servicio de Windows aparte que corre en la PC del local en el puerto
 **8766** y usa el `pos_core` de Otter sobre la base real (`C:\SistemaDual\database\stock.db`).
@@ -108,6 +109,54 @@ Get-ScheduledTaskInfo OtterWatchdogCelular | Select-Object LastRunTime, LastTask
 Tiene que dar `Running` / `Automatic`, `otter-api-celular`, todo `[SI]` en el diagnóstico y
 `LastTaskResult` 0 (a los 5 minutos).
 
+### 3.5 La voz: la IA y la voz argentina (opcional)
+
+Sin nada de esto la voz anda igual: entiende las frases simples («precio de la natura de 475»), en lo
+demás pregunta más, y contesta con la voz del celular. Con la IA entiende como Leo hable.
+
+**Las dos son claves que cuestan plata: van solo en la PC. Nunca por un chat, en una captura ni escritas
+adentro del comando** (quedan en el historial). Se prueban al cargarlas: si no las aceptan, no se
+guardan. Viven en `C:\SistemaDual\api_celular\voz.json`; al celular no viajan nunca.
+
+1. **La cuenta de la IA:** en platform.claude.com, aparte de cualquier suscripción a Claude. Se carga
+   saldo por adelantado, con la **recarga automática apagada**: lo cargado es lo máximo que puede gastar.
+   Ahí se crea una clave (*API key*) para esto solo.
+2. **Cargarla en la PC**, de una de estas dos formas. En la PC, en PowerShell, y se pega (no se ve):
+
+   ```powershell
+   & 'C:\SistemaDual\ApiCelular\ApiCelular.exe' definir-clave-ia
+   ```
+
+   O desde la laptop de Matías por SSH (la consola es fish), los tres en orden. El primero pide la
+   clave sin mostrarla:
+
+   ```fish
+   read -s -P 'Clave de la IA: ' clave
+   ```
+
+   ```fish
+   printf '%s\n' $clave | ssh -i ~/.ssh/otter_soporte otter_soporte@(tailscale ip -4 caja) 'C:\SistemaDual\ApiCelular\ApiCelular.exe definir-clave-ia'
+   ```
+
+   ```fish
+   set -e clave
+   ```
+
+3. **Elegir cuál de las tres usa** (`haiku`, `sonnet` u `opus`; de fábrica viene `opus`), según el examen
+   con las frases de Leo (sección 11):
+
+   ```powershell
+   & 'C:\SistemaDual\ApiCelular\ApiCelular.exe' elegir-ia sonnet
+   ```
+
+4. **La voz argentina de Microsoft (Elena o Tomás):** igual que la de la IA, con el verbo
+   `definir-voz-microsoft --region <la del recurso>` (por ejemplo `brazilsouth`). Cuál habla lo elige Leo
+   en el celular: Ajustes → *Voz*. Sin esto, o si un día no contesta, habla la del celular.
+5. `ApiCelular.exe diagnostico` dice si están cargadas y cuántas preguntas se le hicieron a la IA hoy y
+   en el mes (nunca la clave). Para cortarla: `quitar-clave-ia` y `quitar-voz-microsoft`.
+
+Hay un tope de **300 preguntas a la IA por día** (`tope_diario` en `voz.json`): pasado eso, sigue sin ella.
+
 ## 4. En el celular de Leo
 
 1. Instalar **Tailscale** e iniciar sesión. **Apenas aparece, etiquetarlo** `tag:galpon-celular` desde
@@ -143,13 +192,37 @@ dashboard tiene que cargar.
 | Vencimientos | Las fechas que anota el empleado en Otter Depósito: qué venció, qué está por vencer y qué falta. Leo también puede anotar una, darla por resuelta y elegir **con cuántos días de anticipación se avisa** (vale para el aviso del empleado). A Leo no le llega ningún aviso: es un apartado para mirar cuando quiera. |
 | Quitado del carrito | Lo que el cajero sacó del ticket antes de cobrar (la pestaña Auditoría del Panel): hoy cuánto, y la lista. Solo se mira. |
 
+### 5.1 Preguntar hablando
+
+El botón del **micrófono** (el grande de abajo en Inicio, el de arriba en las otras pestañas): Leo
+habla, la pantalla muestra lo que entendió, y la app contesta en voz alta y lo deja escrito.
+
+- **Qué contesta:** precio, costo, costo sin IVA, IVA, ganancia, stock, oferta, alerta, vencimientos,
+  rubro y código de un producto; los datos de un filtro («¿cómo está el filtro limpieza?»); y del
+  negocio, lo que se vendió hoy, un día de esta semana o en los últimos 7, lo más vendido, los medios de
+  pago de hoy, las alertas, los vencimientos, las ofertas, lo quitado del carrito y los depósitos.
+- **No hace falta el nombre exacto** («la mayonesa natura grande»). Si no queda claro cuál es,
+  **pregunta**, con las opciones en botones: se contesta hablando («la de 475») o tocando. Lo que Leo
+  elige se recuerda para la próxima. Si se equivocó de producto, **«No era ese»**; y todo lo que
+  aprendió se ve y se borra en Ajustes → *Voz*.
+- **Sigue el hilo:** «¿y el costo?», «¿y la de 950?», «¿y ayer?».
+- **Todavía no cambia nada**: si le pide subir un precio, lo dice y deja el botón para abrir ese producto.
+- **Con clientes adelante**, se puede **escribir** la pregunta: lo escrito nunca se contesta en voz alta.
+- **Los números salen de la base, nunca de la IA**: ella solo entiende qué quiso saber y de qué
+  producto. A la IA le llegan la frase y nombres de productos, nunca un precio, un costo ni una venta.
+  (Con la voz de Microsoft, el texto de la respuesta sí pasa por Microsoft, que es quien lo lee.)
+- **Queda anotado en la PC** qué se preguntó y qué contestó, en `C:\SistemaDual\logs\api_celular_voz.log`:
+  es lo que hay que mirar cuando Leo diga «no me entiende».
+- La voz a texto la hace el celular con el reconocimiento de Google, y necesita internet.
+
 **No** se puede desde el celular (a propósito): cargar o ver el token del bot de Telegram (se carga en
 el Panel de la PC), "Quitar TODOS los umbrales propios", Excel ni ARCA.
 
 **Qué necesita la PC actualizada.** El alta de productos y los filtros, la API con contrato 3; el
 nombre y el rubro, los costos en el alta, elegir costo o ganancia, las ofertas, la alerta de un
-producto, los vencimientos y lo quitado del carrito, la del contrato 4 (API 2.4.0). Con una PC
-anterior la app dice en esas pantallas que falta correr el Actualizador, y todo lo demás anda igual.
+producto, los vencimientos y lo quitado del carrito, la del contrato 4 (API 2.4.0); la voz, la del
+contrato 5 (API 2.5.0). Con una PC anterior la app dice en esas pantallas que falta correr el
+Actualizador, y todo lo demás anda igual.
 
 ## 6. Operación
 
@@ -216,6 +289,10 @@ Remove-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Otter\Otter 
 | Sin nombre de negocio al probar | ApiCelular no encuentra el config.ini real: está en otra carpeta. |
 | Secreto ilegible | `C:\SistemaDual\api_celular\secreto.json` está dañado. |
 | "La PC está ocupada" | Demasiados pedidos a la vez: esperar unos segundos. |
+| La voz: "Falta el permiso del micrófono" | En los ajustes del celular: Aplicaciones → Panel Dueño → Permisos → Micrófono → Permitir. |
+| La voz: "Este celular no tiene con qué pasar la voz a texto" | Falta instalar o activar «Servicios de voz de Google» (Play Store). Mientras tanto se puede escribir la pregunta. |
+| La voz pregunta más que de costumbre | La IA no contestó (la respuesta lo dice abajo: sin saldo, sin internet, clave que no anda, tope del día). `diagnostico` y `logs\api_celular.log` en la PC. |
+| La voz no se acuerda de cuál es «la grande», aunque se lo contesten | Las tablas de la voz las crea el servicio de stock al arrancar: falta el Actualizador, o reiniciar `SistemaDualStockService`. |
 | No conecta con Tailscale en verde | Abrir `http://<IP de Tailscale de la PC>:8766/api/salud` en el navegador del celular: si no carga, la PC está dormida o la API caída (ver sección 6). |
 
 ## 9. Seguridad
@@ -230,7 +307,10 @@ Remove-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Otter\Otter 
 - Cambiar el PIN o correr `cerrar-sesiones` cierra la sesión de todos los celulares.
 - La app se **bloquea sola** después de 2 minutos en segundo plano (huella o PIN).
 - Las facturas PDF pueden pesar **hasta 20 MB**.
-- **Regla 4:** el token del bot de Telegram nunca viaja al celular, y Ajustes muestra la IP de la PC
+- **La voz es de solo lectura**: del otro lado de `/api/voz/...` no hay ninguna función que cambie algo.
+  Lo que dice la IA se toma como una lista de opciones cerrada, así que una respuesta rara no puede
+  hacer nada ni inventar un número.
+- **Regla 4:** las claves de la IA y de Microsoft viven solo en la PC (sección 3.5). El token del bot de Telegram nunca viaja al celular, y Ajustes muestra la IP de la PC
   tapada. Una captura de pantalla es un chat.
 
 ## 10. Firma del APK (para actualizar sin desinstalar)
@@ -276,10 +356,23 @@ El contrato con la API son respuestas reales, en `test/fixtures/`:
   `tests/test_api_celular_contrato.py` y lo parsea `test/contrato_test.dart`.
 - `contrato_api_celular_v4.json`: lo que se sumó después. Lo escribe
   `tests/test_api_celular_contrato_4.py --escribir` y lo parsea `test/contrato_4_test.dart`.
+- `contrato_api_celular_v5.json`: la voz. Lo escribe `tests/test_api_celular_contrato_5.py --escribir` y
+  lo parsea `test/contrato_5_test.dart`.
 
 Si cambia un endpoint, se cambian los dos lados y `test/servidor_falso.dart` (lo del contrato 4, en
-`test/servidor_falso_4.dart`). Una PC vieja **ignora sin avisar** los datos que un pedido trae de más:
-por eso lo que depende del contrato 4 mira antes `contratoDeLaPc()`.
+`test/servidor_falso_4.dart`, y la voz, en `servidor_falso_5.dart`). Una PC vieja **ignora sin avisar**
+los datos que un pedido trae de más: por eso lo que depende del contrato 4 mira antes `contratoDeLaPc()`.
+
+**La voz.** El micrófono y el parlante se usan a través de `lib/voz/aparato.dart` (el de verdad,
+`aparato_celular.dart`; el de las pruebas, `test/aparato_falso.dart`), y el turno de cada uno lo lleva
+`lib/voz/charla.dart`. El examen que compara las tres IA con frases de Leo se corre en una computadora,
+con una copia de la base del local y la clave en `ANTHROPIC_API_KEY` (cuesta unos dólares). El archivo
+de las frases **no se sube**: el repositorio es público.
+
+```bash
+python scripts/examen_voz.py --base stock_AAAA-MM-DD.db --frases frases.txt --ia sin-ia   # sin gastar nada
+python scripts/examen_voz.py --base stock_AAAA-MM-DD.db --frases frases.txt --informe resultado.txt
+```
 
 API en desarrollo (desde la raíz del repo; **nunca** `consola` en la PC del local):
 
