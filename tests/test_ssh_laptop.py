@@ -88,6 +88,14 @@ if not [f for f in fallos if f.startswith("script")]:
     print("OK: el script no pide nada, no muestra IPs, firewall solo Tailscale, llave por otter_remoto, "
           "prueba el sftp y deshace lo que no sirvió")
 
+# El 31/12/2026 la prueba de verdad dio NO con el SSH andando: era la primera entrada de un usuario recién
+# creado, Windows le estaba armando el perfil, y a los 20 segundos sin respuesta el ssh se cansó.
+primera = re.search(r"\$probado = Probar\b([^\n]*)", codigo).group(1).strip()
+cada = int(re.search(r"ServerAliveInterval=(\d+)", codigo).group(1))
+if esperar("primera entrada", primera.isdigit() and int(primera) * cada >= 120,
+           f"la primera entrada no tiene paciencia (Probar {primera}, cada {cada} s): le da NO a un SSH que anda"):
+    print("OK: la primera entrada espera a que Windows arme el perfil del usuario")
+
 pwsh = shutil.which("pwsh") or (os.environ.get("OTTER_PWSH") or "")
 if pwsh and os.path.isfile(pwsh):
     r = subprocess.run([pwsh, "-NoProfile", "-Command",
@@ -96,6 +104,35 @@ if pwsh and os.path.isfile(pwsh):
                        capture_output=True, text=True, timeout=120)
     if esperar("parsea", r.returncode == 0, f"ssh_soporte.ps1 no parsea: {r.stdout} {r.stderr}"):
         print("OK: ssh_soporte.ps1 parsea en PowerShell")
+    # Y con un servidor de mentira que la primera vez tarda 100 segundos (sin esperarlos: el ssh de mentira
+    # saca la cuenta de cuánto aguantaría, como el de verdad, con la primera opción de cada una).
+    tmp = tempfile.mkdtemp(prefix="otter_ssh_")
+    try:
+        with open(os.path.join(tmp, "ssh.ps1"), "w", encoding="ascii") as f:
+            f.write("""$o = @{}
+foreach ($a in $args) { if ("$a" -match '^(ServerAlive\\w+)=(\\d+)$' -and -not $o.ContainsKey($Matches[1])) { $o[$Matches[1]] = [int]$Matches[2] } }
+$ya = Join-Path $PSScriptRoot 'perfil'
+$anda = (Test-Path $ya) -or ($o['ServerAliveInterval'] * ($o['ServerAliveCountMax'] + 1) -gt 100)
+New-Item $ya -ItemType File -Force | Out-Null
+if (-not $anda) { exit 255 }
+if ("$args" -cmatch 'OTTER_\\w+') { $Matches[0] }
+exit 0
+""")
+        with open(os.path.join(tmp, "correr.ps1"), "w", encoding="utf-8") as f:
+            f.write(f"""$t = $null; $e = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile('{ruta}', [ref]$t, [ref]$e)
+$funciones = $ast.FindAll({{ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -in 'Correr', 'Probar' }}, $true)
+foreach ($f in $funciones) {{ . ([scriptblock]::Create($f.Extent.Text)) }}
+$USUARIO = 'otter_soporte'; $dirPrueba = $PSScriptRoot; $ssh = $sftp = Join-Path $PSScriptRoot 'ssh.ps1'
+$r = Probar {primera}
+"comando=$($r.Comando) powershell=$($r.PowerShell) sftp=$($r.Sftp)"
+""")
+        r = subprocess.run([pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(tmp, "correr.ps1")], capture_output=True, text=True, timeout=120)
+        if esperar("primera entrada", "comando=True powershell=True sftp=True" in r.stdout,
+                   f"con la primera entrada lenta da NO: {r.stdout.strip()} {r.stderr.strip()[:400]}"):
+            print("OK: con la primera entrada lenta, la prueba de verdad da SI")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 else:
     print("(sin pwsh en esta máquina: el parseo lo hace el CI de Windows)")
 
