@@ -54,9 +54,10 @@ WORKFLOW="panel-dueno.yml"
 # 750 MB. Las apps del celular (apps/movil_*) tampoco: son los APK, ningun .exe las lleva, y sin esto
 # mostrar algo nuevo en el celular obligaba a bajar otro build igual al anterior (5/12/2026). Ni lo
 # de actualizar por SSH (scripts/actualizar_por_ssh.sh, scripts/otter_remoto.ps1 y su prueba): corre
-# en la laptop, y el ayudante viaja a la PC en cada corrida, no adentro de un .exe.
+# en la laptop, y el ayudante viaja a la PC en cada corrida, no adentro de un .exe. Ni el examen de la
+# voz (scripts/examen_voz.py y su prueba), que se corre en una computadora con una copia de la base.
 # Si cambia uno, cambiar el otro (tests/test_build_al_pendrive.py los compara).
-RUTAS_BUILD=(apps ':(exclude)apps/movil_*' pos_core services sql tests build scripts ':(exclude)scripts/*.txt' requirements.txt .github/workflows/panel-dueno.yml ':(exclude)scripts/pasar_build_al_pendrive.sh' ':(exclude)tests/test_build_al_pendrive.py' ':(exclude)tests/README.md' ':(exclude)scripts/actualizar_por_ssh.sh' ':(exclude)scripts/otter_remoto.ps1' ':(exclude)tests/test_actualizar_por_ssh.py')
+RUTAS_BUILD=(apps ':(exclude)apps/movil_*' pos_core services sql tests build scripts ':(exclude)scripts/*.txt' requirements.txt .github/workflows/panel-dueno.yml ':(exclude)scripts/pasar_build_al_pendrive.sh' ':(exclude)tests/test_build_al_pendrive.py' ':(exclude)tests/README.md' ':(exclude)scripts/actualizar_por_ssh.sh' ':(exclude)scripts/otter_remoto.ps1' ':(exclude)tests/test_actualizar_por_ssh.py' ':(exclude)scripts/examen_voz.py' ':(exclude)tests/test_examen_voz.py')
 # Las que el Actualizador busca al lado suyo (las 8 del paso 3 de la guia de despliegue).
 APPS_ACTUALIZADOR=(OtterActualizador MaestroCaja MaestroDueno StockService DuenoRemoto ApiCelular OtterBlindaje USB_Mantenimiento)
 # Las herramientas: van en el pendrive, pero no se instalan en el local (el Actualizador es el que
