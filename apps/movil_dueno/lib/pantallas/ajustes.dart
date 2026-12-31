@@ -5,10 +5,11 @@ import '../api/cliente_api.dart';
 import '../api/modelos.dart';
 import '../estado.dart';
 import '../widgets/comunes.dart';
+import 'ajustes_voz.dart';
 import 'login.dart';
 
 /// La misma de pubspec.yaml (lo cuida unidad_test.dart).
-const versionApp = '2.3.0';
+const versionApp = '2.4.0';
 
 /// "http://100.101.102.103:8766" -> "100.•••.•••.•••". Una captura de esta
 /// pantalla es un chat igual (regla 4): la IP de la PC no se muestra entera
@@ -90,6 +91,17 @@ class _PantallaAjustesState extends State<PantallaAjustes> {
           ],
           selected: {ajustes.modoTema},
           onSelectionChanged: (s) => ajustes.cambiarTema(s.first),
+        ),
+        const Seccion('Voz'),
+        Card(
+          child: ListTile(
+            key: const Key('ajustes_voz'),
+            leading: const Icon(Icons.record_voice_over_outlined),
+            title: const Text('Cómo contesta cuando le preguntás'),
+            subtitle: const Text('En voz alta o no, con qué voz, y cómo le decís a cada producto'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PantallaAjustesVoz())),
+          ),
         ),
         const Seccion('Seguridad'),
         Card(

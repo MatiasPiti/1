@@ -9,6 +9,8 @@ import 'pantallas/bloqueo.dart';
 import 'pantallas/inicio.dart';
 import 'pantallas/login.dart';
 import 'tema.dart';
+import 'voz/aparato.dart';
+import 'voz/aparato_celular.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,9 +22,13 @@ Future<void> main() async {
 }
 
 class PanelDuenoApp extends StatelessWidget {
-  const PanelDuenoApp({super.key, required this.sesion, required this.ajustes});
+  const PanelDuenoApp({super.key, required this.sesion, required this.ajustes, this.aparato});
   final SesionEstado sesion;
   final AjustesEstado ajustes;
+
+  /// El micrófono y la voz. Sin pasarlo, los del celular (que se prenden recién
+  /// cuando Leo pregunta algo).
+  final Aparato? aparato;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +37,7 @@ class PanelDuenoApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: sesion),
         ChangeNotifierProvider.value(value: ajustes),
         ChangeNotifierProvider(create: (_) => AlertasEstado()),
+        Provider<Aparato>(create: (_) => aparato ?? aparatoDelCelular()),
       ],
       child: const Raiz(),
     );

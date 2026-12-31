@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api/cliente_api.dart';
 import 'api/modelos.dart';
+import 'voz/charla.dart';
 
 /// Almacenamiento de la sesión (token, servidor). En el celular es el
 /// llavero cifrado de Android; en los tests, un mapa en memoria.
@@ -230,18 +231,64 @@ class SesionEstado extends ChangeNotifier {
   }
 }
 
-/// Preferencias visuales: Leo elige claro u oscuro elegante.
+/// Qué tan rápido contesta la voz.
+enum VelocidadVoz {
+  lenta('Lenta', 0.85),
+  normal('Normal', 1),
+  rapida('Rápida', 1.2);
+
+  const VelocidadVoz(this.etiqueta, this.valor);
+  final String etiqueta;
+  final double valor;
+}
+
+/// Lo que Leo elige en este celular: claro u oscuro elegante, y cómo le contesta
+/// la voz.
 class AjustesEstado extends ChangeNotifier {
-  AjustesEstado(this._prefs) : modoTema = _prefs.getString(_kTema) == 'claro' ? ThemeMode.light : ThemeMode.dark;
+  AjustesEstado(this._prefs)
+      : modoTema = _prefs.getString(_kTema) == 'claro' ? ThemeMode.light : ThemeMode.dark,
+        vozAlta = _prefs.getBool(_kVozAlta) ?? true,
+        voz = _prefs.getString(_kVoz) ?? 'elena',
+        velocidadVoz = VelocidadVoz.values.asNameMap()[_prefs.getString(_kVelocidadVoz)] ?? VelocidadVoz.normal;
 
   final SharedPreferences _prefs;
   static const _kTema = 'tema';
+  static const _kVozAlta = 'voz_alta';
+  static const _kVoz = 'voz';
+  static const _kVelocidadVoz = 'voz_velocidad';
   ThemeMode modoTema;
+
+  /// Contesta hablando, además de mostrarlo.
+  bool vozAlta;
+
+  /// La que prefiere: `elena` o `tomas` si la PC las tiene, o [vozDelCelular].
+  String voz;
+  VelocidadVoz velocidadVoz;
+
+  ComoHabla get comoHabla => ComoHabla(enVozAlta: vozAlta, voz: voz, velocidad: velocidadVoz.valor);
 
   Future<void> cambiarTema(ThemeMode modo) async {
     modoTema = modo;
     notifyListeners();
     await _prefs.setString(_kTema, modo == ThemeMode.light ? 'claro' : 'oscuro');
+  }
+
+  Future<void> cambiarVozAlta(bool v) async {
+    vozAlta = v;
+    notifyListeners();
+    await _prefs.setBool(_kVozAlta, v);
+  }
+
+  Future<void> cambiarVoz(String cual) async {
+    voz = cual;
+    notifyListeners();
+    await _prefs.setString(_kVoz, cual);
+  }
+
+  Future<void> cambiarVelocidadVoz(VelocidadVoz v) async {
+    velocidadVoz = v;
+    notifyListeners();
+    await _prefs.setString(_kVelocidadVoz, v.name);
   }
 }
 

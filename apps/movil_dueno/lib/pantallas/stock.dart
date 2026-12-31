@@ -237,6 +237,7 @@ class _PantallaStockState extends State<PantallaStock> {
           icon: const Icon(Icons.add_box_outlined),
           onPressed: () => _darDeAlta(),
         ),
+        const BotonVoz(),
         const BotonAjustes(),
       ]),
       body: RefreshIndicator(

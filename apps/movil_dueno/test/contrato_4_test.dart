@@ -197,8 +197,9 @@ final _casos = <String, Caso>{
 };
 
 void main() {
-  test('el fixture es el del contrato que habla la app, con la misma firma', () {
-    expect(fixture4['contrato'], contratoApp);
+  test('el fixture es de un contrato que la app entiende, con la misma firma', () {
+    expect(fixture4['contrato'], 4);
+    expect(contratoApp, greaterThanOrEqualTo(4));
     expect(fixture4['firma'], firmaApi);
   });
 

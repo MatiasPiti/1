@@ -1,18 +1,23 @@
 // La app entera contra el servidor falso, para las pruebas de las pantallas
-// del contrato 4 (lo que Leo hacía en la laptop y ahora también en el celular).
+// del contrato 4 (lo que Leo hacía en la laptop y ahora también en el celular) y
+// de la voz, con un micrófono y una voz de mentira.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:panel_dueno/estado.dart';
 import 'package:panel_dueno/main.dart';
+import 'package:panel_dueno/voz/aparato.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'aparato_falso.dart';
 import 'servidor_falso.dart';
 
 late ServidorFalso servidor;
 late SesionEstado sesion;
 late AjustesEstado ajustes;
+late OidoFalso oido;
+late BocaFalsa boca;
 
 /// Va al principio de main(): un servidor nuevo para cada prueba.
 void prepararApp() {
@@ -22,6 +27,8 @@ void prepararApp() {
     servidor = ServidorFalso();
     sesion = SesionEstado(almacen: AlmacenMemoria(), biometria: BiometriaFalsa(), crearCliente: servidor.crear);
     ajustes = AjustesEstado(await SharedPreferences.getInstance());
+    oido = OidoFalso();
+    boca = BocaFalsa();
   });
 }
 
@@ -32,7 +39,7 @@ Future<void> arrancar(WidgetTester tester) async {
   addTearDown(tester.view.reset);
   await sesion.cargar();
   await sesion.ingresar(ServidorFalso.direccion, ServidorFalso.pin);
-  await tester.pumpWidget(PanelDuenoApp(sesion: sesion, ajustes: ajustes));
+  await tester.pumpWidget(PanelDuenoApp(sesion: sesion, ajustes: ajustes, aparato: Aparato(oido: oido, boca: boca)));
   await tester.pumpAndSettle();
 }
 

@@ -145,6 +145,7 @@ class _PantallaPreciosState extends State<PantallaPrecios> {
           icon: const Icon(Icons.filter_list),
           onPressed: _abrirFiltros,
         ),
+        const BotonVoz(),
         const BotonAjustes(),
       ]),
       body: Column(children: [

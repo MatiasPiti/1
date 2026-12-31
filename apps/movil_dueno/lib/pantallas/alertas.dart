@@ -73,6 +73,7 @@ class _PantallaAlertasState extends State<PantallaAlertas> {
         title: const Text('Alertas'),
         actions: [
           IconButton(tooltip: 'Configurar alertas', icon: const Icon(Icons.tune), onPressed: _abrirConfig),
+          const BotonVoz(),
           const BotonAjustes(),
         ],
       ),

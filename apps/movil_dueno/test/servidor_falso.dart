@@ -8,6 +8,7 @@ import 'package:panel_dueno/estado.dart';
 import 'package:panel_dueno/formato.dart';
 
 part 'servidor_falso_4.dart';
+part 'servidor_falso_5.dart';
 
 /// El contrato que escribe el backend (fuente de verdad, §8.4 de la espec).
 /// Lo leen test_api_celular_contrato.py, contrato_test.dart y este servidor.
@@ -17,6 +18,10 @@ final Map<String, dynamic> fixture =
 /// Lo que sumó el contrato 4 (test_api_celular_contrato_4.py, contrato_4_test.dart).
 final Map<String, dynamic> fixture4 =
     jsonDecode(File('test/fixtures/contrato_api_celular_v4.json').readAsStringSync()) as Map<String, dynamic>;
+
+/// Lo que sumó el contrato 5, la voz (test_api_celular_contrato_5.py, contrato_5_test.dart).
+final Map<String, dynamic> fixture5 =
+    jsonDecode(File('test/fixtures/contrato_api_celular_v5.json').readAsStringSync()) as Map<String, dynamic>;
 
 /// El contrato de la app del depósito (respuestas reales de las rutas de
 /// depósitos): las de Leo tienen la misma forma.
@@ -101,10 +106,10 @@ num nuevoPrecioComoLaPc(double anterior, {double? porcentaje, double? montoFijo,
   return redondear ? (nuevo / 100).ceil() * 100 : nuevo;
 }
 
-/// Imita a services/api_celular.py (contrato 4): las formas salen del
+/// Imita a services/api_celular.py (contrato 5): las formas salen del
 /// fixture y el estado (stock, precios crudos, umbrales, Telegram, facturas
 /// aplicadas, filtros) vive en memoria. Lo del contrato 4 está en
-/// servidor_falso_4.dart.
+/// servidor_falso_4.dart y la voz, en servidor_falso_5.dart.
 class ServidorFalso {
   static const pin = '482915';
   static const direccion = '100.101.102.103';
@@ -117,11 +122,13 @@ class ServidorFalso {
   /// Cuerpo JSON de cada pedido, por "MÉTODO /ruta".
   final cuerpos = <String, List<dynamic>>{};
 
-  /// Lo que contesta /api/salud (con el contrato que le dejan [contrato3] y
-  /// [contrato4]).
+  /// Lo que contesta /api/salud (con el contrato que le dejan [contrato3],
+  /// [contrato4] y [contrato5]).
   Map<String, dynamic> salud = ejemplo('salud') as Map<String, dynamic>;
-  Map<String, dynamic> get _salud =>
-      {...salud, 'contrato': !contrato3 ? 2 : !contrato4 ? 3 : fixture4['contrato']};
+  Map<String, dynamic> get _salud => {
+        ...salud,
+        'contrato': !contrato3 ? 2 : !contrato4 ? 3 : !contrato5 ? 4 : fixture5['contrato'],
+      };
 
   /// false: el login da 503 pin_no_definido (con el texto del fixture).
   bool pinDefinido = true;
@@ -203,6 +210,26 @@ class ServidorFalso {
   /// false: la PC tiene el contrato 3: no conoce las rutas nuevas y, lo que un
   /// pedido trae de más (el costo en el alta, el IVA), lo ignora sin avisar.
   bool contrato4 = true;
+
+  /// false: la PC tiene el contrato 4 y no conoce la voz.
+  bool contrato5 = true;
+
+  // --- la voz (contrato 5) ---
+  /// Lo que contesta a las próximas preguntas, en orden. Sin nada: "no te entendí".
+  final respuestasVoz = <Map<String, dynamic>>[];
+
+  /// La próxima respuesta espera a esto.
+  Future<void>? demoraVoz;
+  bool conIa = true;
+
+  /// Tiene cargada la cuenta de Microsoft (Elena y Tomás).
+  bool conMicrosoft = false;
+
+  /// La tiene, pero Microsoft no contesta.
+  bool microsoftCaido = false;
+  final apodos = <Map<String, dynamic>>[
+    for (final a in (fixture5['ejemplos'] as Map)['voz_apodos']['respuestas'][0] as List) {...a as Map<String, dynamic>},
+  ];
 
   /// La fecha de la PC, para las ofertas y los vencimientos.
   String hoy = '2026-10-06';
@@ -606,6 +633,7 @@ class ServidorFalso {
     if (nuevas && !contrato3) {
       return errorApi(404, 'ruta_inexistente', 'Esa función no existe en la PC del local: hay que actualizarla.');
     }
+    if (_Contrato5.esNueva(ruta) && contrato3 && contrato4 && contrato5) return atender5(r.method, ruta, q);
     if (_Contrato4.esNueva(ruta) && contrato3 && contrato4) {
       final hecho = atender4(r.method, ruta, q, datos is Map<String, dynamic> ? datos : const {});
       if (hecho != null) return hecho;

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
@@ -9,22 +10,24 @@ import 'package:otter_comun/modelos_deposito.dart';
 import 'package:otter_comun/red.dart';
 
 import 'modelos.dart';
+import 'modelos_voz.dart';
 
 // Puertos, firma, normalizarServidor y esDireccionTailscale viven en el paquete
 // común (los usa también la app del depósito): se reexportan para los imports de siempre.
 export 'package:otter_comun/red.dart';
 
 /// El contrato más viejo con el que la app todavía anda: con una PC de
-/// contrato 2 funciona todo menos lo nuevo del 3 y del 4.
+/// contrato 2 funciona todo menos lo nuevo del 3, del 4 y del 5.
 const contratoMinimo = 2;
 
 /// El contrato que habla esta app entera. El 3 sumó el alta de productos y los
 /// filtros guardados; el 4, lo que Leo hacía en la laptop y le faltaba acá: el
 /// nombre y el rubro, el costo en el alta, el ajuste sobre el costo o la
 /// ganancia, ofertas, el umbral de un producto, vencimientos y lo que se quitó
-/// del carrito. Una PC anterior contesta `ruta_inexistente` solo en eso (ver
-/// [ApiError.pcVieja] y [ClienteApi.contratoDeLaPc]).
-const contratoApp = 4;
+/// del carrito; el 5, preguntarle por voz. Una PC anterior contesta
+/// `ruta_inexistente` solo en eso (ver [ApiError.pcVieja] y
+/// [ClienteApi.contratoDeLaPc]).
+const contratoApp = 5;
 
 /// Desde este contrato la PC guarda los costos en el alta y ajusta los precios
 /// sobre el costo o la ganancia. Hay que preguntarlo antes de ofrecerlo
@@ -79,14 +82,14 @@ class ApiError implements Exception {
 
   /// La PC tiene una versión anterior que no conoce esta función (alta de
   /// productos y filtros son del contrato 3; ofertas, vencimientos y lo demás
-  /// que tiene la laptop, del 4).
+  /// que tiene la laptop, del 4; la voz, del 5).
   bool get pcVieja => codigo == 'ruta_inexistente';
   bool get sinConexion => status == null && codigo == null;
   @override
   String toString() => mensaje;
 }
 
-/// Cliente HTTP de la API del celular (services/api_celular.py, contrato 4).
+/// Cliente HTTP de la API del celular (services/api_celular.py, contrato 5).
 class ClienteApi {
   ClienteApi({
     required String servidor,
@@ -117,6 +120,13 @@ class ClienteApi {
   /// antes de tiempo deja la duda de si se aplicaron.
   final Duration timeoutEscritura;
 
+  /// La PC le da a la IA hasta 17 segundos (dos intentos): más que eso.
+  static const _timeoutVoz = Duration(seconds: 25);
+
+  /// Leer la respuesta con la voz de Microsoft le lleva a la PC 7 como mucho. Si
+  /// no llega, la dice el celular con la suya.
+  static const _timeoutAudio = Duration(seconds: 8);
+
   static const _mensajeSinConexion =
       'No se pudo conectar con la PC del local. Revisá que esté prendida, con internet, y que Tailscale esté activo en los dos equipos.';
   static const _mensajeIncierto =
@@ -141,9 +151,9 @@ class ClienteApi {
   /// [escritura]: el pedido cambia datos en la PC (stock, precios, config).
   /// Ante un corte o un timeout no se sabe si llegó a aplicarse, así que en
   /// vez de "probá de nuevo" se tira un [ApiError.incierto]. Ninguna
-  /// escritura se reintenta sola.
+  /// escritura se reintenta sola. [crudo]: lo que contesta no es JSON (un mp3).
   Future<dynamic> _enviar(Future<http.Response> Function() pedido,
-      {bool autenticado = true, bool escritura = false, Duration? timeout}) async {
+      {bool autenticado = true, bool escritura = false, bool crudo = false, Duration? timeout}) async {
     // Antes de tocar la red: fuera de Tailscale no sale nada (ni el PIN ni el token).
     if (!esDireccionTailscale(servidor)) throw ApiError(mensajeNoTailscale, codigo: 'no_tailscale');
     http.Response r;
@@ -163,8 +173,10 @@ class ClienteApi {
     } on http.ClientException {
       throw ApiError(escritura ? _mensajeIncierto : _mensajeSinConexion, incierto: escritura);
     }
+    final bien = r.statusCode >= 200 && r.statusCode < 300;
+    if (bien && crudo) return r.bodyBytes;
     final cuerpo = r.bodyBytes.isEmpty ? null : _decodificar(r);
-    if (r.statusCode >= 200 && r.statusCode < 300) return cuerpo;
+    if (bien) return cuerpo;
     if (r.statusCode == 401 && autenticado) alVencerSesion?.call();
     throw _error(cuerpo, r.statusCode);
   }
@@ -574,6 +586,46 @@ class ClienteApi {
   /// la más vieja (contrato 4). Solo se miran: es el registro.
   Future<LineasEliminadas> lineasEliminadas({int limite = 200}) async => LineasEliminadas.fromJson(
       await _get('/api/lineas-eliminadas', {'limite': '$limite'}) as Map<String, dynamic>);
+
+  // -------------------------------- voz -------------------------------- //
+
+  // Preguntar no cambia nada (contrato 5): repetirlo tras un corte es seguro.
+  // `contexto` es el de la última respuesta, tal cual: con eso la PC entiende
+  // "¿y el costo?".
+
+  Future<RespuestaVoz> _voz(String ruta, Map<String, dynamic> cuerpo) async => RespuestaVoz.fromJson(
+      await _post(ruta, cuerpo, escritura: false, timeout: _timeoutVoz) as Map<String, dynamic>);
+
+  /// [otras]: las demás lecturas que hizo el celular de lo que dijo Leo.
+  Future<RespuestaVoz> preguntarPorVoz(String texto,
+          {List<String> otras = const [], Map<String, dynamic>? contexto}) =>
+      _voz('/api/voz/consulta', {'texto': texto, 'alternativas': otras, 'contexto': contexto});
+
+  /// Tocó una de las opciones en vez de decir cuál.
+  Future<RespuestaVoz> elegirPorVoz(OpcionVoz cual, {Map<String, dynamic>? contexto}) => _voz('/api/voz/elegir',
+      {if (cual.filtro == null) 'codigo': cual.codigo else 'filtro': cual.filtro, 'contexto': contexto});
+
+  /// Contestó sobre otro producto. Si lo eligió por un apodo, la PC lo olvida.
+  Future<RespuestaVoz> noEraEse({int? apodoId, Map<String, dynamic>? contexto}) =>
+      _voz('/api/voz/no-era-ese', {'apodo_id': apodoId, 'contexto': contexto});
+
+  /// Si la PC tiene la IA cargada, qué voces tiene y cuántos apodos sabe.
+  Future<EstadoVoz> estadoDeLaVoz() async =>
+      EstadoVoz.fromJson(await _get('/api/voz/estado') as Map<String, dynamic>);
+
+  Future<List<ApodoGuardado>> apodos() async => [
+        for (final a in await _get('/api/voz/apodos') as List) ApodoGuardado.fromJson(a as Map<String, dynamic>)
+      ];
+
+  /// Repetirlo no hace nada: si ya no estaba, también da bien.
+  Future<void> olvidarApodo(int id) async => await _delete('/api/voz/apodos/$id');
+
+  /// El mp3 de una respuesta ([RespuestaVoz.audio], o "muestra") leída por
+  /// `elena` o `tomas`. La PC no acepta cualquier texto: solo lee lo que armó.
+  Future<Uint8List> audioDeVoz(String numero, String voz) async => await _enviar(
+      () => _http.get(_uri('/api/voz/audio/$numero', {'voz': voz}), headers: _headers),
+      crudo: true,
+      timeout: _timeoutAudio) as Uint8List;
 
   // ----------------------------- depósitos ----------------------------- //
 

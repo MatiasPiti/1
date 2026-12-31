@@ -240,6 +240,7 @@ class _PantallaFacturasState extends State<PantallaFacturas> {
         title: const Text('Facturas'),
         actions: [
           if (f != null) IconButton(tooltip: 'Empezar de nuevo', onPressed: _reiniciar, icon: const Icon(Icons.restart_alt)),
+          const BotonVoz(),
           const BotonAjustes(),
         ],
       ),

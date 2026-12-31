@@ -80,6 +80,12 @@ class _PantallaDashboardState extends State<PantallaDashboard> {
         ]),
         actions: const [BotonAjustes()],
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        key: const Key('boton_preguntar'),
+        onPressed: () => abrirVoz(context),
+        icon: const Icon(Icons.mic),
+        label: const Text('Preguntar'),
+      ),
       body: d == null
           ? (_error != null
               ? ErrorConReintento(mensaje: _error!, reintentar: _cargar)
@@ -87,7 +93,8 @@ class _PantallaDashboardState extends State<PantallaDashboard> {
           : RefreshIndicator(
               onRefresh: _cargar,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                // abajo, lugar para que el botón de preguntar no tape lo último
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
                 children: [
                   if (_error != null) _AvisoSinConexion(mensaje: _error!),
                   _TarjetaHoy(d: d),
@@ -179,9 +186,8 @@ class _TarjetaHoy extends StatelessWidget {
                 style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: Colors.white)),
           ),
           const SizedBox(height: 16),
-          Row(children: [
+          Wrap(spacing: 28, runSpacing: 8, children: [
             _Dato(titulo: 'Tickets', valor: numero(d.ticketsHoy)),
-            const SizedBox(width: 28),
             _Dato(titulo: 'Ticket promedio', valor: moneda(d.ticketPromedio.round())),
           ]),
           if (d.porMetodo.isNotEmpty) ...[
@@ -194,7 +200,9 @@ class _TarjetaHoy extends StatelessWidget {
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(_metodo(m.metodo).$1, size: 16, color: Colors.white70),
                     const SizedBox(width: 6),
-                    Text('${_metodo(m.metodo).$2} ${moneda(m.total)}', style: const TextStyle(fontSize: 13)),
+                    Flexible(
+                      child: Text('${_metodo(m.metodo).$2} ${moneda(m.total)}', style: const TextStyle(fontSize: 13)),
+                    ),
                   ]),
                 ),
             ]),

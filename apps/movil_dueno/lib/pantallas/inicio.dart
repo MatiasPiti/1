@@ -8,6 +8,7 @@ import 'dashboard.dart';
 import 'facturas.dart';
 import 'precios.dart';
 import 'stock.dart';
+import 'voz.dart';
 
 /// Contenedor con la barra de navegación inferior. Las pestañas se
 /// mantienen vivas (IndexedStack) para no perder lo que Leo venía haciendo.
@@ -60,6 +61,26 @@ class _PantallaInicioState extends State<PantallaInicio> {
       ),
     );
   }
+}
+
+/// Abre la pantalla para preguntar hablando. Si desde ahí Leo pide ver algo de
+/// una pestaña ("Ver en Inicio"), al volver queda en esa.
+Future<void> abrirVoz(BuildContext context) async {
+  final inicio = context.findAncestorStateOfType<_PantallaInicioState>();
+  final pestana = await Navigator.of(context).push<int>(MaterialPageRoute(builder: (_) => const PantallaVoz()));
+  if (pestana != null && inicio != null && inicio.mounted) inicio._ir(pestana);
+}
+
+/// El micrófono de arriba de cada pestaña (en Inicio es el botón grande de abajo).
+class BotonVoz extends StatelessWidget {
+  const BotonVoz({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton.filledTonal(
+        tooltip: 'Preguntar hablando',
+        icon: const Icon(Icons.mic),
+        onPressed: () => abrirVoz(context),
+      );
 }
 
 /// Botón de engranaje que abre Ajustes (tema, huella, conexión).
