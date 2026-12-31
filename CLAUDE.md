@@ -1920,8 +1920,9 @@ ellas la voz anda igual, sin acordarse). La charla no vive en la PC: el `context
 
 **Probarla en un celular sin tocar el local:** `scripts/probar_voz_PASOS.txt`. La laptop de Matías hace de
 PC del local (`scripts/probar_voz.py`), con su propio PIN y una copia del respaldo del local, y sirve para
-toda la app, no solo la voz. El 31/12 se ensayó acá entera: fish, Python 3.14 y dos aparatos en una red
-simulada con direcciones de Tailscale. Falta con un celular de verdad.
+toda la app, no solo la voz. El 31/12 se ensayó acá: los comandos en fish con Python 3.14 y, en una red
+simulada con direcciones de Tailscale, una charla entera con el código de la app contra esa API. Falta lo
+que solo tiene un celular: el micrófono, el parlante e instalar el APK.
 
 **El examen** (`scripts/examen_voz.py`) les hace a las tres IA las mismas preguntas con el código de la PC y
 los nombres reales, y dice cuántas entendió cada una, los segundos y lo que cuesta. Con 79 frases escritas
